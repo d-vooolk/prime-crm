@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Empty, Input, Pagination, Segmented, Spin, Tooltip } from 'antd';
-import { CheckOutlined, EditOutlined, PaperClipOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CheckOutlined, EditOutlined, FilterOutlined, PaperClipOutlined, ReloadOutlined } from '@ant-design/icons';
 import cn from 'classnames';
 import { mailApi } from '@/api/mail.api';
 import { useInvalidateMail, useMailList, useMailStatus } from '@/hooks/useMail';
@@ -9,6 +9,8 @@ import { useNotify } from '@/hooks/useNotify';
 import { LoadError } from '@/components/Shared/LoadError';
 import { MailMessageDrawer } from './MailMessageDrawer';
 import { MailComposeModal, MailDraft } from './MailComposeModal';
+import { MailRulesModal, MailRuleDraft } from './MailRulesModal';
+import { MailFolder } from '@/types';
 import { formatMailDate, senderLabel } from './mail.utils';
 import styles from './MailPage.module.scss';
 
@@ -27,6 +29,9 @@ export const MailPage: React.FC = () => {
   const [openId, setOpenId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [draft, setDraft] = useState<MailDraft | null>(null);
+  const [folder, setFolder] = useState<MailFolder>('inbox');
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<MailRuleDraft | null>(null);
   const notify = useNotify();
   const invalidate = useInvalidateMail();
   const { data: status } = useMailStatus();
@@ -34,9 +39,20 @@ export const MailPage: React.FC = () => {
   const boxParam = searchParams.get('box');
   const current = accounts.find(a => a.user === boxParam) ?? accounts[0];
   const { data, isLoading, isFetching, isError, error, refetch } = useMailList(
-    { account: current?.user, page, pageSize: PAGE_SIZE, q: query, unread: unreadOnly },
+    { account: current?.user, folder, page, pageSize: PAGE_SIZE, q: query, unread: unreadOnly },
     !!status,
   );
+
+  const openRules = (preset: MailRuleDraft | null) => {
+    setRuleDraft(preset);
+    setRulesOpen(true);
+  };
+
+  const selectFolder = (next: MailFolder) => {
+    setFolder(next);
+    setPage(1);
+    setOpenId(null);
+  };
 
   const selectBox = (user: string) => {
     setSearchParams(prev => { const next = new URLSearchParams(prev); next.set('box', user); return next; }, { replace: true });
@@ -64,7 +80,7 @@ export const MailPage: React.FC = () => {
 
   const handleReadAll = async () => {
     try {
-      await mailApi.markAllRead(current?.user);
+      await mailApi.markAllRead(current?.user, folder);
       await invalidate();
     } catch (e) {
       notify.error(e, 'Не удалось отметить письма');
@@ -84,6 +100,9 @@ export const MailPage: React.FC = () => {
               Написать
             </Button>
           )}
+          <Tooltip title="Правила для входящих">
+            <Button icon={<FilterOutlined />} onClick={() => openRules(null)} />
+          </Tooltip>
           <Tooltip title={accounts.length > 1 ? 'Отметить все в этом ящике прочитанными' : 'Отметить все прочитанными'}>
             <Button icon={<CheckOutlined />} onClick={handleReadAll} />
           </Tooltip>
@@ -130,6 +149,23 @@ export const MailPage: React.FC = () => {
         />
       )}
 
+      <Segmented
+        className={styles.folders}
+        value={folder}
+        onChange={v => selectFolder(v as MailFolder)}
+        options={[
+          { value: 'inbox', label: <span className={styles.folder}>Входящие <Badge count={current?.unread ?? 0} size="small" overflowCount={99} /></span> },
+          {
+            value: 'notifications',
+            label: (
+              <span className={styles.folder}>
+                Уведомления <Badge count={current?.notificationsUnread ?? 0} size="small" overflowCount={99} color="var(--color-text-secondary)" />
+              </span>
+            ),
+          },
+        ]}
+      />
+
       <div className={styles.filters}>
         <Input.Search
           allowClear
@@ -149,7 +185,8 @@ export const MailPage: React.FC = () => {
 
       <Spin spinning={isLoading || (isFetching && !data)}>
         {!isLoading && items.length === 0 ? (
-          <Empty className={styles.empty} description={query || unreadOnly ? 'Ничего не найдено' : 'Писем пока нет'} />
+          <Empty className={styles.empty} description={query || unreadOnly ? 'Ничего не найдено'
+            : folder === 'notifications' ? 'Сюда попадают письма по правилу «В уведомления»' : 'Писем пока нет'} />
         ) : (
           <ul className={styles.list}>
             {items.map(m => (
@@ -185,8 +222,14 @@ export const MailPage: React.FC = () => {
         />
       )}
 
-      <MailMessageDrawer id={openId} onClose={() => setOpenId(null)} onReply={setDraft} />
+      <MailMessageDrawer
+        id={openId}
+        onClose={() => setOpenId(null)}
+        onReply={setDraft}
+        onCreateRule={openRules}
+      />
       <MailComposeModal draft={draft} accounts={accounts.map(a => a.user)} onClose={() => setDraft(null)} />
+      <MailRulesModal open={rulesOpen} draft={ruleDraft} accounts={accounts.map(a => a.user)} onClose={() => setRulesOpen(false)} />
     </div>
   );
 };

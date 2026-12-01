@@ -7,6 +7,8 @@ import { isEmailAddress, parseRecipients } from '../utils/mail';
 
 /** Адрес ящика; пусто — все ящики */
 const accountSchema = z.string().trim().max(300).optional();
+/** Вкладка: обычные письма или уведомления (правило «В уведомления») */
+const folderSchema = z.enum(['inbox', 'notifications']).default('inbox');
 
 const listQuery = z.object({
   account: accountSchema,
@@ -14,9 +16,21 @@ const listQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(30),
   q: z.string().trim().max(200).optional(),
   unread: z.enum(['1', 'true']).optional(),
+  folder: folderSchema,
 });
 
-const readBody = z.object({ isRead: z.boolean() });
+/** Отметка письма: прочитано и/или вкладка «Уведомления» */
+const readBody = z.object({ isRead: z.boolean().optional(), isNotification: z.boolean().optional() })
+  .refine(b => b.isRead !== undefined || b.isNotification !== undefined, 'Нечего менять');
+
+const ruleText = z.string().trim().max(300).nullish().transform(v => v || null);
+/** Правило для входящих: отправитель и/или тема содержат текст → действие */
+const ruleBody = z.object({
+  account: ruleText,
+  fromContains: ruleText,
+  subjectContains: ruleText,
+  action: z.enum(['READ', 'NOTIFICATIONS']),
+}).refine(r => r.fromContains || r.subjectContains, 'Укажите отправителя или тему');
 
 /** Получатели строкой «a@b.by, c@d.by» — в список адресов с проверкой формата */
 const recipients = (label: string, max: number) => z.string().max(5000).optional()
@@ -33,14 +47,14 @@ const sendBody = z.object({
   text: z.string().max(100_000).default(''),
   replyToId: z.string().trim().max(50).optional(),
 });
-const readAllBody = z.object({ account: accountSchema });
+const readAllBody = z.object({ account: accountSchema, folder: folderSchema });
 
 /** Почта из ящиков компании (services/mail.service.ts) — только создатель (routes/mail.routes.ts) */
 export const mailController = {
   async list(req: Request, res: Response) {
     const q = parse(listQuery, req.query);
     res.json({ data: await mailService.list({
-      account: q.account || undefined, page: q.page, pageSize: q.pageSize, q: q.q || undefined, unread: !!q.unread,
+      account: q.account || undefined, folder: q.folder, page: q.page, pageSize: q.pageSize, q: q.q || undefined, unread: !!q.unread,
     }) });
   },
 
@@ -62,14 +76,33 @@ export const mailController = {
   },
 
   async setRead(req: Request, res: Response) {
-    const { isRead } = parse(readBody, req.body);
-    await mailService.setRead(String(req.params.id), isRead);
+    const { isRead, isNotification } = parse(readBody, req.body);
+    const id = String(req.params.id);
+    if (isNotification !== undefined) await mailService.setNotification(id, isNotification);
+    if (isRead !== undefined) await mailService.setRead(id, isRead);
     res.json({ success: true });
   },
 
   async markAllRead(req: Request, res: Response) {
-    const { account } = parse(readAllBody, req.body ?? {});
-    await mailService.markAllRead(account || undefined);
+    const { account, folder } = parse(readAllBody, req.body ?? {});
+    await mailService.markAllRead(account || undefined, folder);
+    res.json({ success: true });
+  },
+
+  async listRules(_req: Request, res: Response) {
+    res.json({ data: await mailService.listRules() });
+  },
+
+  async createRule(req: Request, res: Response) {
+    res.json({ data: await mailService.saveRule(null, parse(ruleBody, req.body ?? {})) });
+  },
+
+  async updateRule(req: Request, res: Response) {
+    res.json({ data: await mailService.saveRule(String(req.params.id), parse(ruleBody, req.body ?? {})) });
+  },
+
+  async deleteRule(req: Request, res: Response) {
+    await mailService.deleteRule(String(req.params.id));
     res.json({ success: true });
   },
 

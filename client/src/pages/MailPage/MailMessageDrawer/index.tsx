@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Drawer, Grid, Popconfirm, Space, Spin, Tooltip } from 'antd';
-import { DeleteOutlined, EyeInvisibleOutlined, PaperClipOutlined, RollbackOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  BellOutlined, DeleteOutlined, EyeInvisibleOutlined, FilterOutlined, InboxOutlined, PaperClipOutlined, RollbackOutlined, StopOutlined,
+} from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { mailApi } from '@/api/mail.api';
 import { mailKeys, useInvalidateMail, useMailMessage } from '@/hooks/useMail';
@@ -9,6 +11,7 @@ import { formatDateTime } from '@/utils/formatters';
 import { MailAttachment } from '@/types';
 import { MailAttachmentViewer, LoadedAttachment } from '../MailAttachmentViewer';
 import { MailDraft } from '../MailComposeModal';
+import { MailRuleDraft } from '../MailRulesModal';
 import { buildMailSrcDoc, buildReplyQuote, formatSize, replySubject, senderLabel } from '../mail.utils';
 import styles from './MailMessageDrawer.module.scss';
 
@@ -18,10 +21,12 @@ interface Props {
   onClose: () => void;
   /** «Ответить»: окно нового письма с адресом, темой и цитатой */
   onReply: (draft: MailDraft) => void;
+  /** «Правило»: окно правил с отправителем этого письма */
+  onCreateRule: (draft: MailRuleDraft) => void;
 }
 
 /** Письмо целиком. На телефоне — на весь экран */
-export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply }) => {
+export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCreateRule }) => {
   const isMobile = !Grid.useBreakpoint().md;
   const { data: msg, isLoading } = useMailMessage(id);
   const invalidate = useInvalidateMail();
@@ -82,6 +87,23 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply }) => 
     void invalidate();
   };
 
+  // Письмо уходит из текущей вкладки — окно закрывается, как при удалении
+  const toggleNotification = async () => {
+    if (!msg) return;
+    try {
+      await mailApi.setNotification(msg.id, !msg.isNotification);
+      notify.toast.success(msg.isNotification ? 'Письмо во «Входящих»' : 'Письмо в «Уведомлениях»');
+      closeRemoved();
+    } catch (e) {
+      notify.error(e, 'Не удалось перенести письмо');
+    }
+  };
+
+  const createRule = () => {
+    if (!msg) return;
+    onCreateRule({ fromContains: msg.fromAddress ?? msg.fromName ?? '', action: 'NOTIFICATIONS', account: msg.account });
+  };
+
   const [movingToSpam, setMovingToSpam] = useState(false);
   const toSpam = async () => {
     if (!msg) return;
@@ -124,6 +146,12 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply }) => 
           )}
           <Tooltip title="Отметить непрочитанным">
             <Button icon={<EyeInvisibleOutlined />} onClick={markUnread} />
+          </Tooltip>
+          <Tooltip title={msg.isNotification ? 'Вернуть во «Входящие»' : 'Перенести в «Уведомления»'}>
+            <Button icon={msg.isNotification ? <InboxOutlined /> : <BellOutlined />} onClick={toggleNotification} />
+          </Tooltip>
+          <Tooltip title="Правило для этого отправителя">
+            <Button icon={<FilterOutlined />} onClick={createRule} />
           </Tooltip>
           <Popconfirm
             title="Перенести в спам?"

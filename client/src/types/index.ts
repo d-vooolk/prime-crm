@@ -768,6 +768,8 @@ export interface MailMessage {
   text: string | null;
   html: string | null;
   isRead: boolean;
+  /** Во вкладке «Уведомления» (правило или вручную) */
+  isNotification: boolean;
   attachments: MailAttachment[];
 }
 
@@ -776,8 +778,32 @@ export interface MailAccountStatus {
   connected: boolean;
   lastError: string | null;
   lastSyncAt: string | null;
+  /** Непрочитанные во «Входящих» — в бейдже меню */
   unread: number;
+  /** Непрочитанные во вкладке «Уведомления» — в меню не считаются */
+  notificationsUnread: number;
 }
+
+/** Вкладка почты: обычные письма или уведомления */
+export type MailFolder = 'inbox' | 'notifications';
+
+/** READ — сразу прочитано и без пуша; NOTIFICATIONS — во вкладку «Уведомления», без пуша и не в счётчиках */
+export type MailRuleAction = 'READ' | 'NOTIFICATIONS';
+
+/** Правило для входящих писем: все заданные условия сразу, без учёта регистра */
+export interface MailRule {
+  id: string;
+  /** Ящик; null — все */
+  account: string | null;
+  /** Отправитель (адрес или имя) содержит */
+  fromContains: string | null;
+  /** Тема содержит */
+  subjectContains: string | null;
+  action: MailRuleAction;
+  createdAt: string;
+}
+
+export type MailRuleInput = Pick<MailRule, 'account' | 'fromContains' | 'subjectContains' | 'action'>;
 
 export interface MailStatus {
   configured: boolean;

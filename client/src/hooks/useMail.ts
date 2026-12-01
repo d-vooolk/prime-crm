@@ -8,6 +8,7 @@ export const mailKeys = {
   message: (id: string) => ['mail', 'message', id] as const,
   unreadCount: ['mail', 'unreadCount'] as const,
   status: ['mail', 'status'] as const,
+  rules: ['mail', 'rules'] as const,
 };
 
 /** enabled: false — пока не известны ящики (иначе сначала загрузятся письма всех ящиков) */
@@ -44,6 +45,14 @@ export const useMailStatus = () => useQuery({
   queryFn: mailApi.getStatus,
   refetchInterval: 60 * 1000,
   meta: { silent: true },
+});
+
+/** Правила для входящих писем */
+export const useMailRules = (enabled = true) => useQuery({
+  queryKey: mailKeys.rules,
+  queryFn: mailApi.getRules,
+  enabled,
+  meta: { errorTitle: 'Не удалось загрузить правила' },
 });
 
 /** Перечитать всё о почте (список, письмо, счётчик) */

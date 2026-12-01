@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   makePreview, safeContentType, isViewableType, clip, pickNewUids,
   parseRecipients, isEmailAddress, replySubject, replyReferences, textToHtml,
+  matchMailRule, applyMailRules, type MailRuleMatch,
 } from '../utils/mail';
 import { isMailAttachmentPath } from '../utils/uploads';
 
@@ -108,5 +109,33 @@ describe('replyReferences', () => {
 describe('textToHtml', () => {
   it('экранирует и переносит строки', () => {
     expect(textToHtml('<b>\n&')).toContain('&lt;b&gt;<br>&amp;');
+  });
+});
+
+describe('почта — правила', () => {
+  const msg = { account: 'info@prime.by', fromName: 'Робот VDF', fromAddress: 'noreply@vdf.by', subject: 'Выгрузка товаров завершена успешно' };
+  const rule = (r: Partial<MailRuleMatch>): MailRuleMatch => ({ account: null, fromContains: null, subjectContains: null, action: 'READ', ...r });
+
+  it('отправитель — по адресу или имени, без учёта регистра', () => {
+    expect(matchMailRule(rule({ fromContains: 'VDF.BY' }), msg)).toBe(true);
+    expect(matchMailRule(rule({ fromContains: 'робот' }), msg)).toBe(true);
+    expect(matchMailRule(rule({ fromContains: 'shop.by' }), msg)).toBe(false);
+  });
+
+  it('все заданные условия сразу', () => {
+    expect(matchMailRule(rule({ fromContains: 'vdf.by', subjectContains: 'успешно' }), msg)).toBe(true);
+    expect(matchMailRule(rule({ fromContains: 'vdf.by', subjectContains: 'ошибка' }), msg)).toBe(false);
+  });
+
+  it('правило другого ящика и правило без условий не подходят', () => {
+    expect(matchMailRule(rule({ account: 'other@prime.by', fromContains: 'vdf' }), msg)).toBe(false);
+    expect(matchMailRule(rule({ fromContains: '  ', subjectContains: '' }), msg)).toBe(false);
+  });
+
+  it('«В уведомления» сильнее «Прочитано»', () => {
+    expect(applyMailRules([], msg)).toBeNull();
+    expect(applyMailRules([rule({ fromContains: 'vdf' })], msg)).toEqual({ isRead: true, isNotification: false });
+    expect(applyMailRules([rule({ fromContains: 'vdf' }), rule({ subjectContains: 'выгрузка', action: 'NOTIFICATIONS' })], msg))
+      .toEqual({ isRead: false, isNotification: true });
   });
 });

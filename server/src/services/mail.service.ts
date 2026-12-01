@@ -5,13 +5,15 @@ import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
+import type { MailRuleAction, Prisma } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { env, type MailAccountConfig } from '../config/env';
 import { logger } from '../utils/logger';
 import { AppError } from '../middleware/errorHandler';
 import { MAIL_ATTACHMENTS_DIR } from '../utils/uploads';
 import {
-  clip, isViewableType, makePreview, pickNewUids, replyReferences, safeContentType, textToHtml,
+  applyMailRules, clip, isViewableType, makePreview, pickNewUids, replyReferences, safeContentType, textToHtml,
+  type MailRuleMatch,
 } from '../utils/mail';
 import { pushService, pushInBackground } from './push.service';
 
@@ -114,34 +116,51 @@ class MailAccount {
     return { account_mailbox_uidValidity_uid: { account: this.user, mailbox: MAILBOX, uidValidity, uid } };
   }
 
-  /** Одно письмо → база. false — уже было (повторная синхронизация) */
-  private async storeMessage(imap: ImapFlow, uidValidity: bigint, uid: number, size: number | undefined, fallbackDate: Date) {
+  /** Правила для письма этого ящика: прочитано / в уведомления (utils/mail.ts applyMailRules) */
+  private ruleFlags(rules: MailRuleMatch[], head: NewMail) {
+    return applyMailRules(rules, { account: this.user, ...head });
+  }
+
+  /**
+   * Одно письмо → база. null — уже было (повторная синхронизация); silent — попало под правило,
+   * пуш о нём не нужен
+   */
+  private async storeMessage(
+    imap: ImapFlow, uidValidity: bigint, uid: number, size: number | undefined, fallbackDate: Date, rules: MailRuleMatch[],
+  ): Promise<{ head: NewMail; silent: boolean } | null> {
     const exists = await prisma.mailMessage.findUnique({ where: this.messageKey(uidValidity, uid), select: { id: true } });
-    if (exists) return false;
+    if (exists) return null;
 
     if (size && size > MAX_MESSAGE_BYTES) {
       const meta = await imap.fetchOne(String(uid), { envelope: true }, { uid: true });
       const env0 = meta ? meta.envelope : undefined;
       const text = `Письмо больше ${MAX_MESSAGE_BYTES / 1024 / 1024} МБ — откройте его в почте ${this.user}.`;
+      const head: NewMail = {
+        fromName: clip(env0?.from?.[0]?.name, 300),
+        fromAddress: clip(env0?.from?.[0]?.address, 300),
+        subject: clip(env0?.subject, 1000),
+      };
+      const flags = this.ruleFlags(rules, head);
       await prisma.mailMessage.create({
         data: {
           account: this.user, mailbox: MAILBOX, uidValidity, uid,
           messageId: clip(env0?.messageId, 500),
-          fromName: clip(env0?.from?.[0]?.name, 300),
-          fromAddress: clip(env0?.from?.[0]?.address, 300),
-          subject: clip(env0?.subject, 1000),
+          ...head,
+          ...flags,
           date: env0?.date ? new Date(env0.date) : fallbackDate,
           text, preview: text,
         },
       });
-      return true;
+      return { head, silent: !!flags };
     }
 
     const msg = await imap.fetchOne(String(uid), { source: true }, { uid: true });
-    if (!msg || !msg.source) return false;
+    if (!msg || !msg.source) return null;
     const parsed = await simpleParser(msg.source);
     const html = typeof parsed.html === 'string' && parsed.html.length <= MAX_HTML_CHARS ? parsed.html : null;
     const from = firstAddress(parsed.from);
+    const head: NewMail = { fromName: from.name, fromAddress: from.address, subject: clip(parsed.subject, 1000) };
+    const flags = this.ruleFlags(rules, head);
     const attachments = await saveAttachments(parsed);
 
     try {
@@ -149,10 +168,9 @@ class MailAccount {
         data: {
           account: this.user, mailbox: MAILBOX, uidValidity, uid,
           messageId: clip(parsed.messageId, 500),
-          fromName: from.name,
-          fromAddress: from.address,
+          ...head,
+          ...flags,
           to: addressText(parsed.to),
-          subject: clip(parsed.subject, 1000),
           date: parsed.date && !Number.isNaN(parsed.date.getTime()) ? parsed.date : fallbackDate,
           text: parsed.text ?? null,
           html,
@@ -165,7 +183,7 @@ class MailAccount {
       await Promise.all(attachments.map(a => fs.promises.unlink(path.join(MAIL_ATTACHMENTS_DIR, a.filename)).catch(() => undefined)));
       throw err;
     }
-    return true;
+    return { head, silent: !!flags };
   }
 
   private async syncInbox() {
@@ -201,20 +219,15 @@ class MailAccount {
       // Размеры и даты одним запросом, сами письма — по одному (не держим всё в памяти)
       const meta = await imap.fetchAll(uids.join(','), { uid: true, size: true, internalDate: true }, { uid: true });
       const metaByUid = new Map(meta.map(m => [m.uid, m]));
+      const rules = await loadRules(this.user);
       const added: NewMail[] = [];
       let maxUid = lastUid;
       for (const uid of uids) {
         const m = metaByUid.get(uid);
         const fallbackDate = m?.internalDate ? new Date(m.internalDate) : new Date();
-        if (await this.storeMessage(imap, uidValidity, uid, m?.size, fallbackDate)) {
-          if (!fresh) {
-            const row = await prisma.mailMessage.findUnique({
-              where: this.messageKey(uidValidity, uid),
-              select: { fromName: true, fromAddress: true, subject: true },
-            });
-            if (row) added.push(row);
-          }
-        }
+        const stored = await this.storeMessage(imap, uidValidity, uid, m?.size, fallbackDate, rules);
+        // Письма под правилом приходят молча
+        if (stored && !stored.silent && !fresh) added.push(stored.head);
         maxUid = Math.max(maxUid, uid);
         // Прогресс сохраняется после каждого письма: обрыв посередине не приведёт к повторам
         await this.saveState(uidValidity, maxUid);
@@ -271,6 +284,38 @@ async function saveAttachments(parsed: ParsedMail) {
 }
 
 type NewMail = { fromName: string | null; fromAddress: string | null; subject: string | null };
+
+/** Правила для ящика (свои и общие) — один раз на синхронизацию */
+function loadRules(user: string): Promise<MailRuleMatch[]> {
+  return prisma.mailRule.findMany({
+    where: { OR: [{ account: null }, { account: user }] },
+    select: { account: true, fromContains: true, subjectContains: true, action: true },
+  });
+}
+
+/** Условие правила для уже пришедших писем — то же, что matchMailRule (utils/mail.ts) */
+function ruleWhere(rule: { account: string | null; fromContains: string | null; subjectContains: string | null }): Prisma.MailMessageWhereInput {
+  const and: Prisma.MailMessageWhereInput[] = [];
+  if (rule.account) and.push({ account: rule.account });
+  if (rule.fromContains) {
+    and.push({ OR: [
+      { fromAddress: { contains: rule.fromContains, mode: 'insensitive' } },
+      { fromName: { contains: rule.fromContains, mode: 'insensitive' } },
+    ] });
+  }
+  if (rule.subjectContains) and.push({ subject: { contains: rule.subjectContains, mode: 'insensitive' } });
+  return { AND: and };
+}
+
+export interface MailRuleInput {
+  account: string | null;
+  fromContains: string | null;
+  subjectContains: string | null;
+  action: MailRuleAction;
+}
+
+/** Вкладка списка: обычные письма или попавшие под правило «В уведомления» */
+export type MailFolder = 'inbox' | 'notifications';
 
 /**
  * Пуш только сотрудникам с ролью «Создатель». При первом запуске (старые письма) не шлём.
@@ -390,8 +435,9 @@ export const mailService = {
 
   /** Ящики с числом непрочитанных — для выбора ящика на странице почты */
   async status() {
-    const unread = await prisma.mailMessage.groupBy({ by: ['account'], where: { isRead: false }, _count: { _all: true } });
-    const unreadBy = new Map(unread.map(u => [u.account, u._count._all]));
+    const unread = await prisma.mailMessage.groupBy({ by: ['account', 'isNotification'], where: { isRead: false }, _count: { _all: true } });
+    const countOf = (user: string, isNotification: boolean) =>
+      unread.find(u => u.account === user && u.isNotification === isNotification)?._count._all ?? 0;
     return {
       configured: accounts.length > 0,
       accounts: accounts.map(a => ({
@@ -399,7 +445,8 @@ export const mailService = {
         connected: !!a.client?.usable,
         lastError: a.lastError,
         lastSyncAt: a.lastSyncAt,
-        unread: unreadBy.get(a.user) ?? 0,
+        unread: countOf(a.user, false),
+        notificationsUnread: countOf(a.user, true),
       })),
     };
   },
@@ -410,8 +457,9 @@ export const mailService = {
     await Promise.all(accounts.map(a => (a.client ? a.requestSync() : a.connect())));
   },
 
-  async list(params: { account?: string; page: number; pageSize: number; q?: string; unread?: boolean }) {
+  async list(params: { account?: string; folder: MailFolder; page: number; pageSize: number; q?: string; unread?: boolean }) {
     const where = {
+      isNotification: params.folder === 'notifications',
       ...(params.account && { account: params.account }),
       ...(params.unread && { isRead: false }),
       ...(params.q && {
@@ -439,9 +487,9 @@ export const mailService = {
     };
   },
 
-  /** Непрочитанные во всех подключённых ящиках — бейдж в меню */
+  /** Непрочитанные во всех подключённых ящиках — бейдж в меню. Уведомления не считаются */
   unreadCount() {
-    return prisma.mailMessage.count({ where: { isRead: false, account: { in: accounts.map(a => a.user) } } });
+    return prisma.mailMessage.count({ where: { isRead: false, isNotification: false, account: { in: accounts.map(a => a.user) } } });
   },
 
   /** Письмо целиком; открытое письмо становится прочитанным */
@@ -450,7 +498,7 @@ export const mailService = {
       where: { id },
       select: {
         id: true, account: true, fromName: true, fromAddress: true, to: true, subject: true, date: true,
-        text: true, html: true, isRead: true,
+        text: true, html: true, isRead: true, isNotification: true,
         attachments: { select: { id: true, originalName: true, contentType: true, size: true }, orderBy: { originalName: 'asc' } },
       },
     });
@@ -467,9 +515,50 @@ export const mailService = {
     await prisma.mailMessage.update({ where: { id }, data: { isRead } });
   },
 
-  /** Без ящика — во всех */
-  async markAllRead(account?: string) {
-    await prisma.mailMessage.updateMany({ where: { isRead: false, ...(account && { account }) }, data: { isRead: true } });
+  /** Без ящика — во всех; только в выбранной вкладке */
+  async markAllRead(account: string | undefined, folder: MailFolder) {
+    await prisma.mailMessage.updateMany({
+      where: { isRead: false, isNotification: folder === 'notifications', ...(account && { account }) },
+      data: { isRead: true },
+    });
+  },
+
+  // ─── Правила для входящих ──────────────────────────
+
+  listRules() {
+    return prisma.mailRule.findMany({ orderBy: { createdAt: 'asc' } });
+  },
+
+  /**
+   * Новое или изменённое правило сразу применяется и к уже пришедшим письмам.
+   * «Прочитано» не трогает уведомления (там своя отметка), «В уведомления» не меняет прочитанность
+   */
+  async saveRule(id: string | null, input: MailRuleInput) {
+    if (!input.fromContains && !input.subjectContains) throw new AppError('Укажите отправителя или тему', 400);
+    return prisma.$transaction(async (tx) => {
+      if (id && !(await tx.mailRule.findUnique({ where: { id }, select: { id: true } }))) {
+        throw new AppError('Правило не найдено', 404);
+      }
+      const rule = id
+        ? await tx.mailRule.update({ where: { id }, data: input })
+        : await tx.mailRule.create({ data: input });
+      const where = ruleWhere(rule);
+      const applied = rule.action === 'READ'
+        ? await tx.mailMessage.updateMany({ where: { ...where, isRead: false, isNotification: false }, data: { isRead: true } })
+        : await tx.mailMessage.updateMany({ where: { ...where, isNotification: false }, data: { isNotification: true } });
+      return { rule, applied: applied.count };
+    });
+  },
+
+  /** Письма, уже попавшие под правило, остаются где были */
+  async deleteRule(id: string) {
+    const { count } = await prisma.mailRule.deleteMany({ where: { id } });
+    if (!count) throw new AppError('Правило не найдено', 404);
+  },
+
+  /** «Во входящие» / «В уведомления» для одного письма */
+  async setNotification(id: string, isNotification: boolean) {
+    await prisma.mailMessage.update({ where: { id }, data: { isNotification } });
   },
 
   /** Только из CRM: в ящике письмо остаётся, повторно не скачивается (UID уже пройден) */

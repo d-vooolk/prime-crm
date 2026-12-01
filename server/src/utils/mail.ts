@@ -85,3 +85,46 @@ export function textToHtml(text: string): string {
     .replace(/"/g, '&quot;');
   return `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escaped.replace(/\r?\n/g, '<br>')}</div>`;
 }
+
+/** Правило для входящих писем (модель MailRule) — только поля, нужные для совпадения */
+export interface MailRuleMatch {
+  account: string | null;
+  fromContains: string | null;
+  subjectContains: string | null;
+  action: 'READ' | 'NOTIFICATIONS';
+}
+
+const containsCi = (value: string | null | undefined, needle: string) =>
+  (value ?? '').toLocaleLowerCase('ru').includes(needle.toLocaleLowerCase('ru'));
+
+/**
+ * Подходит ли письмо под правило: все заданные условия сразу (отправитель — адрес или имя,
+ * тема), без учёта регистра. Правило без условий не подходит ни к чему
+ */
+export function matchMailRule(
+  rule: MailRuleMatch,
+  msg: { account: string; fromName: string | null; fromAddress: string | null; subject: string | null },
+): boolean {
+  const from = rule.fromContains?.trim();
+  const subject = rule.subjectContains?.trim();
+  if (!from && !subject) return false;
+  if (rule.account && rule.account !== msg.account) return false;
+  if (from && !containsCi(msg.fromAddress, from) && !containsCi(msg.fromName, from)) return false;
+  if (subject && !containsCi(msg.subject, subject)) return false;
+  return true;
+}
+
+/**
+ * Что сделать с новым письмом по правилам. Несколько правил — «В уведомления» сильнее «Прочитано».
+ * null — правил нет, обычное письмо
+ */
+export function applyMailRules(
+  rules: MailRuleMatch[],
+  msg: { account: string; fromName: string | null; fromAddress: string | null; subject: string | null },
+): { isRead: boolean; isNotification: boolean } | null {
+  const matched = rules.filter(r => matchMailRule(r, msg));
+  if (!matched.length) return null;
+  const toNotifications = matched.some(r => r.action === 'NOTIFICATIONS');
+  // В уведомлениях письмо остаётся непрочитанным: его видно в счётчике вкладки, но не в меню
+  return { isRead: !toNotifications, isNotification: toNotifications };
+}

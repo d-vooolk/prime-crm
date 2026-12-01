@@ -1111,12 +1111,30 @@ model MailMessage {
   text        String?
   html        String?
   isRead      Boolean          @default(false)
+  // Попало под правило «В уведомления» — вкладка «Уведомления», не в счётчиках и без пуша
+  isNotification Boolean       @default(false)
   createdAt   DateTime         @default(now())
   attachments MailAttachment[]
 
   @@unique([account, mailbox, uidValidity, uid])
   @@index([date])
   @@index([account, isRead])
+  @@index([account, isNotification, isRead])
+}
+
+// Правило для входящих писем (services/mail.service.ts, совпадение — utils/mail.ts matchMailRule)
+model MailRule {
+  id              String         @id @default(cuid())
+  account         String?        // ящик; null — все ящики
+  fromContains    String?        // отправитель (адрес или имя) содержит, без учёта регистра
+  subjectContains String?        // тема содержит, без учёта регистра
+  action          MailRuleAction
+  createdAt       DateTime       @default(now())
+}
+
+enum MailRuleAction {
+  READ          // Сразу прочитано, без пуша
+  NOTIFICATIONS // Во вкладку «Уведомления», без пуша и не в счётчиках
 }
 
 // Вложение письма. Файл — в UPLOADS_DIR/mail, наружу отдаётся только через API с входом

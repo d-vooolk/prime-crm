@@ -1,9 +1,10 @@
 import http from './http';
-import { MailListItem, MailMessage, MailStatus } from '@/types';
+import { MailFolder, MailListItem, MailMessage, MailRule, MailRuleInput, MailStatus } from '@/types';
 
 export interface MailListParams {
   /** Адрес ящика; не задан — все ящики */
   account?: string;
+  folder: MailFolder;
   page: number;
   pageSize: number;
   q?: string;
@@ -26,7 +27,7 @@ export interface SendMailPayload {
 export const mailApi = {
   getList: (params: MailListParams, signal?: AbortSignal) =>
     http.get<{ data: { items: MailListItem[]; total: number } }>('/mail', {
-      params: { account: params.account || undefined, page: params.page, pageSize: params.pageSize, q: params.q || undefined, unread: params.unread ? '1' : undefined },
+      params: { account: params.account || undefined, folder: params.folder, page: params.page, pageSize: params.pageSize, q: params.q || undefined, unread: params.unread ? '1' : undefined },
       signal,
     }).then(r => r.data.data),
 
@@ -46,8 +47,24 @@ export const mailApi = {
   setRead: (id: string, isRead: boolean) =>
     http.patch(`/mail/${id}`, { isRead }),
 
-  markAllRead: (account?: string) =>
-    http.post('/mail/read-all', { account }),
+  /** Все в выбранной вкладке ящика (без ящика — во всех) */
+  markAllRead: (account: string | undefined, folder: MailFolder) =>
+    http.post('/mail/read-all', { account, folder }),
+
+  /** Перенести письмо во вкладку «Уведомления» или обратно во «Входящие» */
+  setNotification: (id: string, isNotification: boolean) =>
+    http.patch(`/mail/${id}`, { isNotification }),
+
+  getRules: () =>
+    http.get<{ data: MailRule[] }>('/mail/rules').then(r => r.data.data),
+
+  /** Правило сразу применяется и к уже пришедшим письмам: applied — сколько писем изменилось */
+  saveRule: (id: string | null, input: MailRuleInput) =>
+    (id ? http.patch<{ data: { rule: MailRule; applied: number } }>(`/mail/rules/${id}`, input)
+      : http.post<{ data: { rule: MailRule; applied: number } }>('/mail/rules', input)).then(r => r.data.data),
+
+  deleteRule: (id: string) =>
+    http.delete(`/mail/rules/${id}`),
 
   /** Перенести в папку «Спам» в ящике и убрать из CRM */
   moveToSpam: (id: string) =>
