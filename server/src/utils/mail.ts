@@ -91,26 +91,36 @@ export interface MailRuleMatch {
   account: string | null;
   fromContains: string | null;
   subjectContains: string | null;
+  textContains: string | null;
   action: 'READ' | 'NOTIFICATIONS';
 }
 
 const containsCi = (value: string | null | undefined, needle: string) =>
   (value ?? '').toLocaleLowerCase('ru').includes(needle.toLocaleLowerCase('ru'));
 
+/** Письмо для проверки правил */
+export interface MailRuleTarget {
+  account: string;
+  fromName: string | null;
+  fromAddress: string | null;
+  subject: string | null;
+  /** Текст письма (у HTML-писем mailparser собирает его из HTML) */
+  text: string | null;
+}
+
 /**
  * Подходит ли письмо под правило: все заданные условия сразу (отправитель — адрес или имя,
- * тема), без учёта регистра. Правило без условий не подходит ни к чему
+ * тема, текст письма), без учёта регистра. Правило без условий не подходит ни к чему
  */
-export function matchMailRule(
-  rule: MailRuleMatch,
-  msg: { account: string; fromName: string | null; fromAddress: string | null; subject: string | null },
-): boolean {
+export function matchMailRule(rule: MailRuleMatch, msg: MailRuleTarget): boolean {
   const from = rule.fromContains?.trim();
   const subject = rule.subjectContains?.trim();
-  if (!from && !subject) return false;
+  const text = rule.textContains?.trim();
+  if (!from && !subject && !text) return false;
   if (rule.account && rule.account !== msg.account) return false;
   if (from && !containsCi(msg.fromAddress, from) && !containsCi(msg.fromName, from)) return false;
   if (subject && !containsCi(msg.subject, subject)) return false;
+  if (text && !containsCi(msg.text, text)) return false;
   return true;
 }
 
@@ -120,7 +130,7 @@ export function matchMailRule(
  */
 export function applyMailRules(
   rules: MailRuleMatch[],
-  msg: { account: string; fromName: string | null; fromAddress: string | null; subject: string | null },
+  msg: MailRuleTarget,
 ): { isRead: boolean; isNotification: boolean } | null {
   const matched = rules.filter(r => matchMailRule(r, msg));
   if (!matched.length) return null;

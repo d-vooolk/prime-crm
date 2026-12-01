@@ -113,8 +113,9 @@ describe('textToHtml', () => {
 });
 
 describe('почта — правила', () => {
-  const msg = { account: 'info@prime.by', fromName: 'Робот VDF', fromAddress: 'noreply@vdf.by', subject: 'Выгрузка товаров завершена успешно' };
-  const rule = (r: Partial<MailRuleMatch>): MailRuleMatch => ({ account: null, fromContains: null, subjectContains: null, action: 'READ', ...r });
+  const msg = { account: 'info@prime.by', fromName: 'Робот VDF', fromAddress: 'noreply@vdf.by', subject: 'Выгрузка товаров завершена успешно',
+    text: 'Здравствуйте!\nОТЧЁТ О ВЫГРУЗКЕ\nТоваров: 120' };
+  const rule = (r: Partial<MailRuleMatch>): MailRuleMatch => ({ account: null, fromContains: null, subjectContains: null, textContains: null, action: 'READ', ...r });
 
   it('отправитель — по адресу или имени, без учёта регистра', () => {
     expect(matchMailRule(rule({ fromContains: 'VDF.BY' }), msg)).toBe(true);
@@ -127,9 +128,16 @@ describe('почта — правила', () => {
     expect(matchMailRule(rule({ fromContains: 'vdf.by', subjectContains: 'ошибка' }), msg)).toBe(false);
   });
 
+  it('текст письма — заголовок и строки внутри письма', () => {
+    expect(matchMailRule(rule({ textContains: 'отчёт о выгрузке' }), msg)).toBe(true);
+    expect(matchMailRule(rule({ textContains: 'ошибка' }), msg)).toBe(false);
+    expect(matchMailRule(rule({ textContains: 'отчёт', subjectContains: 'успешно' }), msg)).toBe(true);
+    expect(matchMailRule(rule({ textContains: 'отчёт' }), { ...msg, text: null })).toBe(false);
+  });
+
   it('правило другого ящика и правило без условий не подходят', () => {
     expect(matchMailRule(rule({ account: 'other@prime.by', fromContains: 'vdf' }), msg)).toBe(false);
-    expect(matchMailRule(rule({ fromContains: '  ', subjectContains: '' }), msg)).toBe(false);
+    expect(matchMailRule(rule({ fromContains: '  ', subjectContains: '', textContains: ' ' }), msg)).toBe(false);
   });
 
   it('«В уведомления» сильнее «Прочитано»', () => {

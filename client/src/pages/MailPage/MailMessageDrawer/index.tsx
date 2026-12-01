@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Drawer, Grid, Popconfirm, Space, Spin, Tooltip } from 'antd';
+import { Button, Drawer, Dropdown, Grid, Popconfirm, Space, Spin, Tooltip } from 'antd';
 import {
   BellOutlined, DeleteOutlined, EyeInvisibleOutlined, FilterOutlined, InboxOutlined, PaperClipOutlined, RollbackOutlined, StopOutlined,
 } from '@ant-design/icons';
@@ -21,7 +21,7 @@ interface Props {
   onClose: () => void;
   /** «Ответить»: окно нового письма с адресом, темой и цитатой */
   onReply: (draft: MailDraft) => void;
-  /** «Правило»: окно правил с отправителем этого письма */
+  /** «Правило»: окно правил с отправителем или темой этого письма */
   onCreateRule: (draft: MailRuleDraft) => void;
 }
 
@@ -99,9 +99,11 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
     }
   };
 
-  const createRule = () => {
+  const createRule = (by: 'from' | 'subject') => {
     if (!msg) return;
-    onCreateRule({ fromContains: msg.fromAddress ?? msg.fromName ?? '', action: 'NOTIFICATIONS', account: msg.account });
+    onCreateRule(by === 'from'
+      ? { fromContains: msg.fromAddress ?? msg.fromName ?? '', action: 'NOTIFICATIONS', account: msg.account }
+      : { subjectContains: msg.subject ?? '', action: 'NOTIFICATIONS', account: msg.account });
   };
 
   const [movingToSpam, setMovingToSpam] = useState(false);
@@ -150,9 +152,20 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
           <Tooltip title={msg.isNotification ? 'Вернуть во «Входящие»' : 'Перенести в «Уведомления»'}>
             <Button icon={msg.isNotification ? <InboxOutlined /> : <BellOutlined />} onClick={toggleNotification} />
           </Tooltip>
-          <Tooltip title="Правило для этого отправителя">
-            <Button icon={<FilterOutlined />} onClick={createRule} />
-          </Tooltip>
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'from', label: 'Правило для этого отправителя' },
+                { key: 'subject', label: 'Правило для этой темы', disabled: !msg.subject },
+              ],
+              onClick: ({ key }) => createRule(key as 'from' | 'subject'),
+            }}
+          >
+            <Tooltip title="Правило для входящих">
+              <Button icon={<FilterOutlined />} />
+            </Tooltip>
+          </Dropdown>
           <Popconfirm
             title="Перенести в спам?"
             description="Письмо уйдёт в папку «Спам» в почтовом ящике и пропадёт из CRM"
@@ -180,6 +193,7 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
                 <a href={`mailto:${msg.fromAddress}`} className={styles.address}>&lt;{msg.fromAddress}&gt;</a>
               )}
             </div>
+            <div className={styles.secondary}>Тема: {msg.subject || '(без темы)'}</div>
             {msg.to && <div className={styles.secondary}>Кому: {msg.to}</div>}
             <div className={styles.secondary}>{formatDateTime(msg.date)}</div>
           </div>

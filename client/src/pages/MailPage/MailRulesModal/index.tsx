@@ -24,6 +24,7 @@ interface FormValues {
   account: string;
   fromContains?: string;
   subjectContains?: string;
+  textContains?: string;
   action: MailRuleAction;
 }
 
@@ -40,7 +41,7 @@ const ACTION_HINTS: Record<MailRuleAction, string> = {
 };
 
 /**
- * Правила для входящих писем: отправитель и/или тема содержат текст → «Сразу прочитано» или
+ * Правила для входящих писем: отправитель, тема и/или текст письма содержат текст → «Сразу прочитано» или
  * «В уведомления». Новое или изменённое правило сразу применяется и к уже пришедшим письмам
  */
 export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose }) => {
@@ -58,6 +59,7 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
       account: values.account ?? ALL_BOXES,
       fromContains: values.fromContains ?? '',
       subjectContains: values.subjectContains ?? '',
+      textContains: values.textContains ?? '',
       action: values.action ?? 'NOTIFICATIONS',
     });
     setEditing(id);
@@ -77,6 +79,7 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
       account: accounts.length > 1 ? values.account || null : null,
       fromContains: values.fromContains?.trim() || null,
       subjectContains: values.subjectContains?.trim() || null,
+      textContains: values.textContains?.trim() || null,
       action: values.action,
     };
     setSaving(true);
@@ -107,8 +110,8 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
   return (
     <Modal open={open} onCancel={onClose} title="Правила для входящих" footer={null} destroyOnHidden width={560}>
       <p className={styles.hint}>
-        Письма, которые подходят под правило, приходят без пуша. Отправитель ищется по адресу и имени,
-        регистр не важен. Новое правило сразу применяется и к уже пришедшим письмам.
+        Письма, которые подходят под правило, приходят без пуша. Заполненные условия должны совпасть все
+        сразу, регистр не важен. Новое правило сразу применяется и к уже пришедшим письмам.
       </p>
 
       <Spin spinning={isLoading}>
@@ -122,6 +125,7 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
                 <div className={styles.ruleText}>
                   {rule.fromContains && <div><span className={styles.label}>От:</span> {rule.fromContains}</div>}
                   {rule.subjectContains && <div><span className={styles.label}>Тема:</span> {rule.subjectContains}</div>}
+                  {rule.textContains && <div><span className={styles.label}>Текст:</span> {rule.textContains}</div>}
                   <div className={styles.ruleMeta}>
                     <Tag color={rule.action === 'NOTIFICATIONS' ? 'blue' : 'default'}>{ACTION_LABELS[rule.action]}</Tag>
                     {accounts.length > 1 && <span className={styles.box}>{rule.account ?? 'все ящики'}</span>}
@@ -149,17 +153,30 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
           <Form.Item
             name="fromContains"
             label="Отправитель содержит"
-            dependencies={['subjectContains']}
+            extra="Адрес или имя — строка над текстом письма"
+            dependencies={['subjectContains', 'textContains']}
             rules={[({ getFieldValue }) => ({
-              validator: (_, v?: string) => (v?.trim() || getFieldValue('subjectContains')?.trim()
-                ? Promise.resolve()
-                : Promise.reject(new Error('Укажите отправителя или тему'))),
+              validator: (_, v?: string) => (
+                v?.trim() || getFieldValue('subjectContains')?.trim() || getFieldValue('textContains')?.trim()
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('Укажите отправителя, тему или текст письма'))),
             })]}
           >
             <Input placeholder="например, noreply@shop.by" maxLength={300} allowClear />
           </Form.Item>
-          <Form.Item name="subjectContains" label="Тема содержит">
+          <Form.Item
+            name="subjectContains"
+            label="Тема содержит"
+            extra="Тема — жирная строка письма в списке и заголовок открытого письма"
+          >
             <Input placeholder="например, выгрузка завершена" maxLength={300} allowClear />
+          </Form.Item>
+          <Form.Item
+            name="textContains"
+            label="Текст письма содержит"
+            extra="Поиск по всему содержимому письма, в том числе по заголовку внутри письма"
+          >
+            <Input placeholder="например, отчёт о выгрузке" maxLength={300} allowClear />
           </Form.Item>
           {accounts.length > 1 && (
             <Form.Item name="account" label="Ящик">

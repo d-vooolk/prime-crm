@@ -799,11 +799,13 @@ export interface MailRule {
   fromContains: string | null;
   /** Тема содержит */
   subjectContains: string | null;
+  /** Текст письма содержит */
+  textContains: string | null;
   action: MailRuleAction;
   createdAt: string;
 }
 
-export type MailRuleInput = Pick<MailRule, 'account' | 'fromContains' | 'subjectContains' | 'action'>;
+export type MailRuleInput = Pick<MailRule, 'account' | 'fromContains' | 'subjectContains' | 'textContains' | 'action'>;
 
 export interface MailStatus {
   configured: boolean;

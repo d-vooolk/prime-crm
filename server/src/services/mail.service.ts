@@ -117,8 +117,8 @@ class MailAccount {
   }
 
   /** Правила для письма этого ящика: прочитано / в уведомления (utils/mail.ts applyMailRules) */
-  private ruleFlags(rules: MailRuleMatch[], head: NewMail) {
-    return applyMailRules(rules, { account: this.user, ...head });
+  private ruleFlags(rules: MailRuleMatch[], head: NewMail, text: string | null) {
+    return applyMailRules(rules, { account: this.user, ...head, text });
   }
 
   /**
@@ -140,7 +140,7 @@ class MailAccount {
         fromAddress: clip(env0?.from?.[0]?.address, 300),
         subject: clip(env0?.subject, 1000),
       };
-      const flags = this.ruleFlags(rules, head);
+      const flags = this.ruleFlags(rules, head, text);
       await prisma.mailMessage.create({
         data: {
           account: this.user, mailbox: MAILBOX, uidValidity, uid,
@@ -160,7 +160,7 @@ class MailAccount {
     const html = typeof parsed.html === 'string' && parsed.html.length <= MAX_HTML_CHARS ? parsed.html : null;
     const from = firstAddress(parsed.from);
     const head: NewMail = { fromName: from.name, fromAddress: from.address, subject: clip(parsed.subject, 1000) };
-    const flags = this.ruleFlags(rules, head);
+    const flags = this.ruleFlags(rules, head, parsed.text ?? null);
     const attachments = await saveAttachments(parsed);
 
     try {
@@ -289,12 +289,12 @@ type NewMail = { fromName: string | null; fromAddress: string | null; subject: s
 function loadRules(user: string): Promise<MailRuleMatch[]> {
   return prisma.mailRule.findMany({
     where: { OR: [{ account: null }, { account: user }] },
-    select: { account: true, fromContains: true, subjectContains: true, action: true },
+    select: { account: true, fromContains: true, subjectContains: true, textContains: true, action: true },
   });
 }
 
 /** Условие правила для уже пришедших писем — то же, что matchMailRule (utils/mail.ts) */
-function ruleWhere(rule: { account: string | null; fromContains: string | null; subjectContains: string | null }): Prisma.MailMessageWhereInput {
+function ruleWhere(rule: Omit<MailRuleMatch, 'action'>): Prisma.MailMessageWhereInput {
   const and: Prisma.MailMessageWhereInput[] = [];
   if (rule.account) and.push({ account: rule.account });
   if (rule.fromContains) {
@@ -304,6 +304,7 @@ function ruleWhere(rule: { account: string | null; fromContains: string | null; 
     ] });
   }
   if (rule.subjectContains) and.push({ subject: { contains: rule.subjectContains, mode: 'insensitive' } });
+  if (rule.textContains) and.push({ text: { contains: rule.textContains, mode: 'insensitive' } });
   return { AND: and };
 }
 
@@ -311,6 +312,7 @@ export interface MailRuleInput {
   account: string | null;
   fromContains: string | null;
   subjectContains: string | null;
+  textContains: string | null;
   action: MailRuleAction;
 }
 
@@ -534,7 +536,9 @@ export const mailService = {
    * «Прочитано» не трогает уведомления (там своя отметка), «В уведомления» не меняет прочитанность
    */
   async saveRule(id: string | null, input: MailRuleInput) {
-    if (!input.fromContains && !input.subjectContains) throw new AppError('Укажите отправителя или тему', 400);
+    if (!input.fromContains && !input.subjectContains && !input.textContains) {
+      throw new AppError('Укажите отправителя, тему или текст письма', 400);
+    }
     return prisma.$transaction(async (tx) => {
       if (id && !(await tx.mailRule.findUnique({ where: { id }, select: { id: true } }))) {
         throw new AppError('Правило не найдено', 404);

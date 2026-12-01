@@ -1128,6 +1128,7 @@ model MailRule {
   account         String?        // ящик; null — все ящики
   fromContains    String?        // отправитель (адрес или имя) содержит, без учёта регистра
   subjectContains String?        // тема содержит, без учёта регистра
+  textContains    String?        // текст письма содержит, без учёта регистра
   action          MailRuleAction
   createdAt       DateTime       @default(now())
 }

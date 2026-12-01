@@ -24,13 +24,14 @@ const readBody = z.object({ isRead: z.boolean().optional(), isNotification: z.bo
   .refine(b => b.isRead !== undefined || b.isNotification !== undefined, 'Нечего менять');
 
 const ruleText = z.string().trim().max(300).nullish().transform(v => v || null);
-/** Правило для входящих: отправитель и/или тема содержат текст → действие */
+/** Правило для входящих: отправитель, тема и/или текст письма содержат текст → действие */
 const ruleBody = z.object({
   account: ruleText,
   fromContains: ruleText,
   subjectContains: ruleText,
+  textContains: ruleText,
   action: z.enum(['READ', 'NOTIFICATIONS']),
-}).refine(r => r.fromContains || r.subjectContains, 'Укажите отправителя или тему');
+}).refine(r => r.fromContains || r.subjectContains || r.textContains, 'Укажите отправителя, тему или текст письма');
 
 /** Получатели строкой «a@b.by, c@d.by» — в список адресов с проверкой формата */
 const recipients = (label: string, max: number) => z.string().max(5000).optional()
