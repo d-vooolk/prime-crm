@@ -7,6 +7,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useNotify } from '@/hooks/useNotify';
 import { isManagerOrAbove } from '@/utils/roles';
 import { formatDate } from '@/utils/formatters';
+import { previewStrip } from '@/components/PreviewStrip';
+import { toolbarWithPrint } from '@/components/PhotoPrintButton';
 import styles from './RecordMediaGallery.module.scss';
 
 interface Props {
@@ -117,8 +119,13 @@ export const RecordMediaGallery: React.FC<Props> = ({ recordId, onCountChange })
       ) : media.length === 0 ? (
         uploads.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет файлов" className={styles.empty} />
       ) : (
-        // Сетка — сжатые превью, просмотр — полное фото (preview.src)
-        <Image.PreviewGroup>
+        // Сетка — сжатые превью, просмотр — полное фото (preview.src); в просмотре можно распечатать фото
+        <Image.PreviewGroup
+          preview={{
+            imageRender: previewStrip(media.filter(m => m.type === 'PHOTO').map(m => m.url)),
+            toolbarRender: toolbarWithPrint,
+          }}
+        >
           <div className={styles.grid}>
             {media.map(item => (
               <div key={item.id} className={styles.tile}>

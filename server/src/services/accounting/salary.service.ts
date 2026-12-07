@@ -3,6 +3,8 @@ import { prisma } from '../../prisma/client';
 import { AppError } from '../../middleware/errorHandler';
 import { baseSalaryFor, effectiveSalaryMonth, monthsWithBaseSalary, SalaryMonth, transferredAdjustmentMonth } from '../salaryRates';
 import { EMPLOYEE_SALARY_PREFIX, MONTH_NAMES_SHORT, roundMoney } from './shared';
+import { pushInBackground, pushService } from '../push.service';
+import { currentContext } from '../../utils/requestContext';
 import {
   adjustedTotal, effectivePercent, paymentFor, paymentType, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
 } from './salaryCalc';
@@ -329,7 +331,10 @@ export const salaryService = {
 
   async createAdjustment(data: { servicemanName: string; type: 'FINE' | 'BONUS'; amount: number; reason: string; year: number; month: number }) {
     const { servicemanName, ...rest } = data;
-    return prisma.salaryAdjustment.create({ data: { ...rest, serviceman: { connect: { name: servicemanName } } } });
+    const created = await prisma.salaryAdjustment.create({ data: { ...rest, serviceman: { connect: { name: servicemanName } } } });
+    const authorId = currentContext()?.userId;
+    pushInBackground(() => pushService.sendSalaryAdjustment(created, authorId));
+    return created;
   },
 
   /** Перенос штрафа или премии в расчёт другого месяца — как перенос работ по сделке */

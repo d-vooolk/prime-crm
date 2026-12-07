@@ -601,6 +601,8 @@ export interface WikiRevision {
   status: WikiRevisionStatus;
   /** Предложение оптовика vdf.by: до «Принять» в карточку ничего не попало, премии нет */
   isExternal: boolean;
+  /** Блок, который оптовик дописывает в конец раздела */
+  proposalText?: string | null;
   authorPhone?: string | null;
   /** Товары, которые оптовик предлагает прикрепить (до принятия) */
   addedProducts: WikiProduct[];

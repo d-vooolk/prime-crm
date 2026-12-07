@@ -76,6 +76,10 @@ export const wikiApi = {
   rejectProposal: (id: string) =>
     http.post(`/wiki/revisions/${id}/reject`),
 
+  /** Проверяющий сам правит текст правки (у оптовика — дописываемый блок) */
+  editRevisionText: (id: string, text: string) =>
+    http.put(`/wiki/revisions/${id}/text`, { text }),
+
   requestChanges: (id: string, comment: string) =>
     http.post(`/wiki/revisions/${id}/request-changes`, { comment }),
 

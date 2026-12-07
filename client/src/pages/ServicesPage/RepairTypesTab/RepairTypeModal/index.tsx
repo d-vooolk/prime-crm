@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Divider, Form, Image, Input, Modal, Popconfirm, Typography, Upload } from 'antd';
+import { previewStrip } from '@/components/PreviewStrip';
 import { DeleteOutlined, MinusCircleOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { servicesApi, RepairTypePayload } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
@@ -127,7 +128,7 @@ export const RepairTypeModal: React.FC<Props> = ({ open, repairType, onCreated, 
         {repairType ? (
           <>
             <div className={styles.photos}>
-              <Image.PreviewGroup>
+              <Image.PreviewGroup preview={{ imageRender: previewStrip(repairType.photos.map(p => p.url)) }}>
                 {repairType.photos.map(p => (
                   <div key={p.id} className={styles.photo}>
                     <Image src={p.url} width={104} height={78} className={styles.photoImg} />

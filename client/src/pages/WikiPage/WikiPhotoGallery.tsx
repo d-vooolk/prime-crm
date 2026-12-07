@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Image } from 'antd';
+import { previewStrip } from '@/components/PreviewStrip';
 import { FileImageOutlined, ExpandOutlined } from '@ant-design/icons';
 import cn from 'classnames';
 import styles from './WikiPage.module.scss';
@@ -165,6 +166,7 @@ export const WikiPhotoGallery = memo<Props>(({ photos, compact, renderActions })
           onChange: index => setCurrent(index),
           onVisibleChange: visible => { if (!visible) setCurrent(null); },
           toolbarRender,
+          imageRender: previewStrip(items.map(i => i.src)),
         }}
       />
     </>

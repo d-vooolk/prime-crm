@@ -29,6 +29,7 @@ router.get('/revisions/pending-count', wikiController.pendingCount);
 router.post('/revisions/:id/review', wikiController.markReviewed);
 router.post('/revisions/:id/reward', wikiController.reward);
 router.post('/revisions/:id/request-changes', wikiController.requestChanges);
+router.put('/revisions/:id/text', wikiController.editRevisionText);
 // Предложения оптовиков vdf.by
 router.post('/revisions/:id/accept', wikiController.acceptProposal);
 router.post('/revisions/:id/reject', wikiController.rejectProposal);

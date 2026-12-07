@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Card, Button, Segmented, Tag, Popconfirm, Empty, Spin, Tooltip, Alert, InputNumber, Input,
 } from 'antd';
-import { GiftOutlined, CheckOutlined, BookOutlined, RollbackOutlined, CloseOutlined, LinkOutlined, ShopOutlined } from '@ant-design/icons';
+import {
+  GiftOutlined, CheckOutlined, BookOutlined, RollbackOutlined, CloseOutlined, LinkOutlined, ShopOutlined, EditOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { diffWordsWithSpace } from 'diff';
 import { wikiApi } from '@/api/wiki.api';
@@ -86,6 +88,10 @@ const RevisionCard: React.FC<{
   const isAmountValid = amount !== null && amount > 0;
   const isChanged = isAmountValid && bonusAmount > 0 && !sameAmount(amount, bonusAmount);
   const [comment, setComment] = useState('');
+  // Проверяющий правит текст сам: у сотрудника — итог раздела, у оптовика — дописываемый блок
+  const editableText = r.isExternal ? (r.proposalText ?? '') : r.newContent;
+  const [draft, setDraft] = useState<string | null>(null);
+  const isOpen = r.status === 'PENDING' || r.status === 'CHANGES_REQUESTED';
 
   const stats = useMemo(() => {
     const parts = diffWordsWithSpace(r.prevContent, r.newContent);
@@ -133,6 +139,27 @@ const RevisionCard: React.FC<{
     >
       <Button icon={<RollbackOutlined />} loading={busy}>На доработку</Button>
     </Popconfirm>
+  );
+
+  const saveDraft = async () => {
+    if (draft === null) return;
+    setBusy(true);
+    try {
+      await wikiApi.editRevisionText(r.id, draft);
+      notify.toast.success('Текст исправлен');
+      setDraft(null);
+      onDone();
+    } catch (e) {
+      notify.error(e, 'Не удалось сохранить текст');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const editButton = (
+    <Button icon={<EditOutlined />} disabled={busy} onClick={() => setDraft(editableText)}>
+      Редактировать
+    </Button>
   );
 
   const addedPhotos = r.addedMedia.filter(m => m.type === 'PHOTO');
@@ -183,7 +210,25 @@ const RevisionCard: React.FC<{
 
       {r.reviewNotes.length > 0 && <ReviewNotes notes={r.reviewNotes} />}
 
-      {textChanged && <DiffView prev={r.prevContent} next={r.newContent} />}
+      {draft !== null ? (
+        <div className={styles.revisionEditor}>
+          <div className={styles.revisionMediaLabel}>
+            {r.isExternal ? 'Текст, который допишется в конец раздела' : 'Текст раздела после правки'}
+          </div>
+          <Input.TextArea
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            autoSize={{ minRows: 4, maxRows: 20 }}
+            autoFocus
+          />
+          <div className={styles.revisionActions}>
+            <Button onClick={() => setDraft(null)} disabled={busy}>Отмена</Button>
+            <Button type="primary" onClick={saveDraft} loading={busy} disabled={draft === editableText}>
+              Сохранить
+            </Button>
+          </div>
+        </div>
+      ) : textChanged && <DiffView prev={r.prevContent} next={r.newContent} />}
 
       {r.addedMedia.length > 0 && (
         <>
@@ -229,6 +274,7 @@ const RevisionCard: React.FC<{
 
       {r.isExternal && (r.status === 'PENDING' || r.status === 'CHANGES_REQUESTED') && (
         <div className={styles.revisionActions}>
+          {draft === null && editButton}
           {r.status === 'PENDING' && reworkButton}
           <Popconfirm
             title="Отклонить предложение?"
@@ -254,8 +300,9 @@ const RevisionCard: React.FC<{
 
       {!r.isExternal && r.status !== 'REWARDED' && r.status !== 'REJECTED' && (
         <div className={styles.revisionActions}>
+          {isOpen && draft === null && editButton}
           {r.status === 'PENDING' && reworkButton}
-          {(r.status === 'PENDING' || r.status === 'CHANGES_REQUESTED') && (
+          {isOpen && (
             <Button icon={<CheckOutlined />} loading={busy} onClick={() => act(() => wikiApi.markReviewed(r.id), 'Отмечено как просмотренное')}>
               Просмотрено
             </Button>

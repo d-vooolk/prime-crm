@@ -1,0 +1,38 @@
+// Промежуток между фото — SLIDE_GAP в utils/imagePreviewSwipe.ts
+$gap: 24px;
+
+// Тройной класс — чтобы перебить pointer-events: auto у детей обёртки antd:
+// пустые места ленты пропускают нажатие на фон (закрыть просмотр)
+.strip.strip.strip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+
+  > :global(.ant-image-preview-img) {
+    pointer-events: auto;
+  }
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prev {
+  transform: translateX(calc(-100% - #{$gap}));
+}
+
+.next {
+  transform: translateX(calc(100% + #{$gap}));
+}
+
+.neighbor:global(.ant-image-preview-img) {
+  pointer-events: none;
+  transition: none;
+}

@@ -1,38 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import { maskOpacity, swipeAction } from './imagePreviewSwipe';
+import { dragDownTransform, lockAxis, maskOpacity, swipeAction } from './imagePreviewSwipe';
 
-describe('swipeAction', () => {
-  it('влево — следующее фото, вправо — предыдущее', () => {
-    expect(swipeAction({ dx: -80, dy: 10, dt: 300 })).toBe('next');
-    expect(swipeAction({ dx: 80, dy: -10, dt: 300 })).toBe('prev');
+describe('lockAxis', () => {
+  it('дрожание пальца — ещё не жест', () => {
+    expect(lockAxis(5, 6)).toBeNull();
   });
 
-  it('вниз и вверх — закрыть', () => {
-    expect(swipeAction({ dx: 20, dy: 120, dt: 300 })).toBe('close');
-    expect(swipeAction({ dx: -20, dy: -120, dt: 300 })).toBe('close');
-  });
-
-  it('короткое медленное движение ничего не делает', () => {
-    expect(swipeAction({ dx: -40, dy: 0, dt: 400 })).toBeNull();
-    expect(swipeAction({ dx: 0, dy: 60, dt: 400 })).toBeNull();
-    expect(swipeAction({ dx: 0, dy: 0, dt: 100 })).toBeNull();
-  });
-
-  it('быстрый взмах засчитывается с половины расстояния', () => {
-    expect(swipeAction({ dx: -35, dy: 0, dt: 50 })).toBe('next');
-    expect(swipeAction({ dx: 0, dy: 50, dt: 60 })).toBe('close');
-  });
-
-  it('направление — по преобладающей оси', () => {
-    expect(swipeAction({ dx: -70, dy: 100, dt: 300 })).toBe('close');
-    expect(swipeAction({ dx: -100, dy: 95, dt: 300 })).toBe('next');
+  it('ось — по преобладающему направлению', () => {
+    expect(lockAxis(-30, 10)).toBe('x');
+    expect(lockAxis(8, 25)).toBe('y');
   });
 });
 
-describe('maskOpacity', () => {
+describe('swipeAction', () => {
+  const width = 400;
+
+  it('влево дальше четверти экрана — следующее фото, вправо — предыдущее', () => {
+    expect(swipeAction('x', { dx: -120, dy: 0, dt: 500, width })).toBe('next');
+    expect(swipeAction('x', { dx: 120, dy: 0, dt: 500, width })).toBe('prev');
+  });
+
+  it('короткое медленное движение возвращает фото', () => {
+    expect(swipeAction('x', { dx: -80, dy: 0, dt: 500, width })).toBeNull();
+  });
+
+  it('быстрый взмах листает и с короткого движения', () => {
+    expect(swipeAction('x', { dx: -40, dy: 0, dt: 60, width })).toBe('next');
+    expect(swipeAction('x', { dx: -15, dy: 0, dt: 10, width })).toBeNull();
+  });
+
+  it('вниз дальше 90 px — закрыть, вверх — ничего', () => {
+    expect(swipeAction('y', { dx: 0, dy: 120, dt: 300, width })).toBe('close');
+    expect(swipeAction('y', { dx: 0, dy: 60, dt: 50, width })).toBeNull();
+    expect(swipeAction('y', { dx: 0, dy: -200, dt: 100, width })).toBeNull();
+  });
+});
+
+describe('жест вниз', () => {
   it('фон светлеет по мере движения, но не до конца', () => {
     expect(maskOpacity(0)).toBe(1);
-    expect(maskOpacity(-150)).toBeCloseTo(0.5);
-    expect(maskOpacity(1000)).toBeCloseTo(0.3);
+    expect(maskOpacity(-100)).toBe(1);
+    expect(maskOpacity(225)).toBeCloseTo(0.5);
+    expect(maskOpacity(1000)).toBeCloseTo(0.22);
+  });
+
+  it('фото уменьшается не меньше чем до 85%', () => {
+    expect(dragDownTransform(150)).toBe('translate3d(0, 150px, 0) scale(0.9)');
+    expect(dragDownTransform(900)).toBe('translate3d(0, 900px, 0) scale(0.85)');
+    expect(dragDownTransform(-50)).toBe('translate3d(0, 0px, 0) scale(1)');
   });
 });

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Prisma, WikiMediaType } from '@prisma/client';
-import { prisma } from '../prisma/client';
+import { prisma, DbClient } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import type { AuthPayload } from '../middleware/auth.middleware';
 import { WIKI_MEDIA_DIR, WIKI_MEDIA_URL } from '../utils/uploads';
@@ -222,6 +222,21 @@ async function trackRevision(
   });
 }
 
+/** Записать текст раздела карточки (или общий текст, sectionId = null) */
+async function writeContent(db: DbClient, entryId: string, sectionId: SectionId, content: string, byName: string) {
+  if (sectionId) {
+    await db.wikiEntrySection.upsert({
+      where: { entryId_sectionId: { entryId, sectionId } },
+      create: { entryId, sectionId, content, updatedByName: byName },
+      update: { content, updatedByName: byName },
+    });
+  }
+  await db.wikiEntry.update({
+    where: { id: entryId },
+    data: { ...(sectionId ? {} : { content }), updatedByName: byName },
+  });
+}
+
 export function toRef(m: { id: string; type: WikiMediaType; filename: string; originalName: string }): MediaRef {
   return { id: m.id, type: m.type, filename: m.filename, originalName: m.originalName };
 }
@@ -257,10 +272,10 @@ export const wikiService = {
     return entry ? withUrls(entry) : null;
   },
 
-  /** Заполненные карточки — для списка «что уже есть в вики». */
+  /** Заполненные карточки — для списка «что уже есть в вики», недавно изменённые сверху. */
   async listEntries() {
     const entries = await prisma.wikiEntry.findMany({
-      orderBy: [{ markName: 'asc' }, { modelName: 'asc' }, { generationName: 'asc' }],
+      orderBy: [{ updatedAt: 'desc' }, { markName: 'asc' }, { modelName: 'asc' }],
       select: {
         id: true, markId: true, modelId: true, generationId: true,
         markName: true, modelName: true, generationName: true,
@@ -289,19 +304,7 @@ export const wikiService = {
     const normalized = content.replace(/\r\n/g, '\n');
     const prev = await readContent(entry.id, sectionId);
     if (normalized !== prev) {
-      await prisma.$transaction(async tx => {
-        if (sectionId) {
-          await tx.wikiEntrySection.upsert({
-            where: { entryId_sectionId: { entryId: entry.id, sectionId } },
-            create: { entryId: entry.id, sectionId, content: normalized, updatedByName: user.name },
-            update: { content: normalized, updatedByName: user.name },
-          });
-        }
-        await tx.wikiEntry.update({
-          where: { id: entry.id },
-          data: { ...(sectionId ? {} : { content: normalized }), updatedByName: user.name },
-        });
-      });
+      await prisma.$transaction(tx => writeContent(tx, entry.id, sectionId, normalized, user.name));
       await trackRevision(entry.id, sectionId, user, { prevContent: prev, newContent: normalized });
     }
     return this.getEntry(key);
@@ -483,6 +486,35 @@ export const wikiService = {
     await this.cleanupRemovedFiles(revision.id);
   },
 
+  /**
+   * Проверяющий сам правит текст правки. У сотрудника текст уже в карточке — меняется раздел и итог
+   * правки (разница у проверяющего показывает уже исправленное). У оптовика — его дописываемый блок,
+   * в карточку он попадёт после «Принять».
+   */
+  editText(id: string, text: string, reviewer: AuthPayload) {
+    return serialized(async () => {
+      const revision = await prisma.wikiRevision.findUnique({ where: { id } });
+      if (!revision) throw new AppError('Правка не найдена', 404);
+      if (!(OPEN_STATUSES as readonly string[]).includes(revision.status)) throw new AppError('Правка уже проверена — поправьте текст в карточке', 400);
+      const normalized = text.replace(/\r\n/g, '\n');
+
+      if (revision.isExternal) {
+        await prisma.wikiRevision.update({ where: { id }, data: { proposalText: normalized } });
+        return;
+      }
+      const current = await readContent(revision.entryId, revision.sectionId);
+      // Раздел после правки уже меняли — не затираем чужой текст
+      if (current !== revision.newContent) {
+        throw new AppError('Раздел уже изменился после этой правки — откройте карточку и поправьте там', 409);
+      }
+      if (normalized === current) return;
+      await prisma.$transaction(async tx => {
+        await writeContent(tx, revision.entryId, revision.sectionId, normalized, reviewer.name);
+        await tx.wikiRevision.update({ where: { id }, data: { newContent: normalized } });
+      });
+    });
+  },
+
   /** Вернуть правку автору с замечанием: он дорабатывает раздел и сам отправляет снова */
   async requestChanges(id: string, comment: string, reviewer: AuthPayload) {
     const revision = await prisma.wikiRevision.findUnique({
@@ -552,8 +584,8 @@ export const wikiService = {
     const car = [entry.markName, entry.modelName, entry.generationName].filter(Boolean).join(' ')
       + (revision.section ? ` · ${revision.section.name}` : '');
 
-    await prisma.$transaction(async tx => {
-      const adjustment = await tx.salaryAdjustment.create({
+    const adjustment = await prisma.$transaction(async tx => {
+      const created = await tx.salaryAdjustment.create({
         data: {
           servicemanName: author.name,
           type: 'BONUS',
@@ -572,11 +604,13 @@ export const wikiService = {
           reviewedAt: new Date(),
           bonusAmount: bonus,
           bonusBaseAmount: settings.bonusAmount,
-          salaryAdjustmentId: adjustment.id,
+          salaryAdjustmentId: created.id,
         },
       });
       if (updated.count === 0) throw new AppError('Премия за эту правку уже назначена', 400);
+      return created;
     });
+    pushInBackground(() => pushService.sendSalaryAdjustment(adjustment, reviewer.id));
     await this.cleanupRemovedFiles(revision.id);
   },
 

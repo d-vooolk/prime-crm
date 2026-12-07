@@ -5,6 +5,7 @@ import { logger } from '../utils/logger';
 import { recentPushes } from '../utils/recentPushes';
 import { ROLE_LEVEL, ROLES } from '../utils/roles';
 import { dealPayments, dealServicemen } from './accounting/salaryCalc';
+import { adjustmentPushPayload } from './accounting/adjustmentPush';
 
 /**
  * Пуш-уведомления на телефоны и компьютеры сотрудников (PWA).
@@ -134,6 +135,17 @@ export const pushService = {
       if (amount <= 0 || s.id === authorId) return;
       await pushService.sendToUsers([s.id], payload(amount));
     }));
+  },
+
+  /** Штраф или премия — тому, кому назначены (кроме того, кто назначил сам себе, и уволенных) */
+  async sendSalaryAdjustment(
+    adj: Parameters<typeof adjustmentPushPayload>[0] & { servicemanName: string },
+    authorId: string | undefined,
+  ) {
+    if (!ensureConfigured()) return;
+    const s = await prisma.serviceman.findUnique({ where: { name: adj.servicemanName }, select: { id: true, isDismissed: true } });
+    if (!s || s.isDismissed || s.id === authorId) return;
+    await pushService.sendToUsers([s.id], adjustmentPushPayload(adj));
   },
 };
 

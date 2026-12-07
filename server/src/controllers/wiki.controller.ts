@@ -29,6 +29,8 @@ const requestChangesSchema = z.object({
   comment: z.string().trim().min(1, 'Напишите, что нужно доработать').max(3000),
 });
 
+const editTextSchema = z.object({ text: z.string().max(100_000) });
+
 const revisionStatusSchema = z.object({ status: z.enum(['PENDING', 'REWORK', 'DONE']).default('PENDING') });
 
 const polishSchema = z.object({
@@ -180,6 +182,14 @@ export const wikiController = {
   async rejectProposal(req: Request, res: Response) {
     requireReviewer(req);
     await wikiProposalsService.reject(String(req.params.id), req.user!);
+    res.json({ data: { ok: true } });
+  },
+
+  /** Проверяющий сам правит текст правки или предложения оптовика */
+  async editRevisionText(req: Request, res: Response) {
+    requireReviewer(req);
+    const { text } = parse(editTextSchema, req.body);
+    await wikiService.editText(String(req.params.id), text, req.user!);
     res.json({ data: { ok: true } });
   },
 

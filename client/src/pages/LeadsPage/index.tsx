@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Checkbox, Empty, Image, Segmented, Spin, Tag } from 'antd';
+import { previewStrip } from '@/components/PreviewStrip';
 import { CalendarOutlined, PhoneOutlined } from '@ant-design/icons';
 import cn from 'classnames';
 import dayjs from 'dayjs';
@@ -120,7 +121,7 @@ export const LeadsPage: React.FC = () => {
               {lead.message && <p className={styles.message}>{lead.message}</p>}
 
               {lead.photoUrls.length > 0 && (
-                <Image.PreviewGroup>
+                <Image.PreviewGroup preview={{ imageRender: previewStrip(lead.photoUrls) }}>
                   <div className={styles.photos}>
                     {lead.photoUrls.map((url, i) => (
                       <Image key={url} src={url} alt={`Фото ${i + 1}`} width={88} height={88} className={styles.photo} />
