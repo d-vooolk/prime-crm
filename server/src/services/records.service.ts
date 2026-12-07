@@ -17,7 +17,7 @@ import { effectiveSalaryMonth, SalaryMonth } from './salaryRates';
 import {
   CurrencyPart, currencyAccountingService, currencyPartsByn, parseCurrencyParts,
 } from './currencyAccounting.service';
-import { existingCarUpdate } from './recordCar.logic';
+import { existingCarUpdate, isLegacyCar, LEGACY_CAR_ERROR } from './recordCar.logic';
 
 const RECORD_INCLUDE = {
   client: true,
@@ -233,6 +233,7 @@ export const recordsService = {
     } = data;
 
     if (clientSourceId) await clientSourcesService.assertExists(clientSourceId);
+    if (isLegacyCar(car)) throw new AppError(LEGACY_CAR_ERROR, 400);
 
     const newRecord = await prisma.$transaction(async (tx) => {
       // Номер заявки/акта — случайный и неповторяющийся
@@ -362,6 +363,7 @@ export const recordsService = {
         const car = data.car;
         const existingCar = record.car;
         if (car.brandId !== existingCar.brandId || car.modelId !== existingCar.modelId || car.year !== existingCar.year) {
+          if (isLegacyCar(car)) throw new AppError(LEGACY_CAR_ERROR, 400);
           let carRecord = await tx.car.findFirst({
             where: { clientId: record.clientId, brandId: car.brandId, modelId: car.modelId, year: car.year },
           });

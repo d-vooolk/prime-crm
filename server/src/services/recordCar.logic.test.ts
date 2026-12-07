@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { existingCarUpdate } from './recordCar.logic';
+import { existingCarUpdate, isLegacyCar } from './recordCar.logic';
 
 describe('existingCarUpdate', () => {
   it('записывает выбранное поколение машине, у которой его не было', () => {
@@ -21,5 +21,15 @@ describe('existingCarUpdate', () => {
   it('при правке той же машины пустое поле очищает значение', () => {
     expect(existingCarUpdate({ plateNumber: '', mileage: '100' }, { clearEmpty: true }))
       .toEqual({ plateNumber: null, mileage: '100' });
+  });
+});
+
+describe('isLegacyCar', () => {
+  it('машина из старой программы вне справочника', () => {
+    expect(isLegacyCar({ brandId: 'legacy-daf', modelId: 'legacy-daf-105' })).toBe(true);
+  });
+
+  it('машина из справочника', () => {
+    expect(isLegacyCar({ brandId: 'DAF', modelId: 'XF' })).toBe(false);
   });
 });

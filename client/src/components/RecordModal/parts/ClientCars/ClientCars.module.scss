@@ -19,6 +19,12 @@
   border: 2px solid var(--color-accent);
 }
 
+.disabled:global(.ant-card) {
+  cursor: not-allowed;
+  opacity: 0.5;
+  border-style: dashed;
+}
+
 .row {
   display: flex;
   align-items: center;
