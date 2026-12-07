@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Card, Spin, Tabs } from 'antd';
+import { Button, Card, Dropdown, Spin, Tabs } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import cn from 'classnames';
 import { wikiApi } from '@/api/wiki.api';
@@ -51,7 +52,8 @@ const WikiCarHero: React.FC<{ carKey: WikiKey; title: string; meta?: React.React
 
 /**
  * Карточка автомобиля в вики: «Общее» и разделы по видам работ (Настройки → Упущенная прибыль).
- * Раздел, по которому упущена премия, отмечен — его и нужно заполнить.
+ * Видны только заполненные разделы (и открытый сейчас — по ссылке или из «Добавить раздел»);
+ * пустой раздел, по которому упущена премия, отмечен — его и нужно заполнить.
  */
 export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSectionChange, onChanged }) => {
   const notify = useNotify();
@@ -77,7 +79,9 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
     .filter(i => i.brandId === markId && i.modelId === modelId && i.generationId === generationId)
     .map(i => i.sectionId)), [missed, markId, modelId, generationId]);
 
-  const isFilled = (id: string | null) => !!sectionContent(entry, id).trim() || sectionMedia(entry, id).length > 0;
+  const isFilled = (id: string | null) => !!sectionContent(entry, id).trim()
+    || sectionMedia(entry, id).length > 0
+    || !!entry?.products.some(p => (p.sectionId ?? null) === id);
 
   const panel = (id: string | null, placeholder: string) => (
     <WikiSectionPanel
@@ -93,6 +97,9 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
 
   const generalPlaceholder = 'Снятие бампера и фар, рамки, обманки, особенности...';
   const activeKey = sections.some(s => s.id === sectionId) ? sectionId! : GENERAL;
+  // Пустой раздел не показываем, пока его не открыли (ссылка из упущенной премии или «Добавить раздел»)
+  const visibleSections = sections.filter(s => isFilled(s.id) || s.id === activeKey);
+  const emptySections = sections.filter(s => !visibleSections.includes(s));
 
   return (
     <Card className={styles.carCard}>
@@ -113,9 +120,25 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
             className={styles.sectionTabs}
             activeKey={activeKey}
             onChange={key => onSectionChange(key === GENERAL ? undefined : key)}
+            tabBarExtraContent={emptySections.length > 0 && (
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: emptySections.map(s => ({
+                    key: s.id,
+                    label: (
+                      <span className={cn({ [styles.sectionTabMissed]: missedSections.has(s.id) })}>{s.name}</span>
+                    ),
+                  })),
+                  onClick: ({ key }) => onSectionChange(key),
+                }}
+              >
+                <Button type="text" size="small" icon={<PlusOutlined />}>Раздел</Button>
+              </Dropdown>
+            )}
             items={[
               { key: GENERAL, label: 'Общее', children: panel(null, generalPlaceholder) },
-              ...sections.map(s => {
+              ...visibleSections.map(s => {
                 const isMissed = missedSections.has(s.id);
                 return {
                   key: s.id,
