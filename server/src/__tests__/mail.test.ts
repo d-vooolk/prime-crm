@@ -135,6 +135,12 @@ describe('почта — правила', () => {
     expect(matchMailRule(rule({ textContains: 'отчёт' }), { ...msg, text: null })).toBe(false);
   });
 
+  it('«ё» и «е» не различаются (отчёт по импорту Куфара пишет «отчет»)', () => {
+    const kufar = { ...msg, fromAddress: 'noreply@kufar.by', subject: 'kufar.by, отчет по импорту объявлений pro info@vdf.by' };
+    expect(matchMailRule(rule({ fromContains: 'noreply@kufar.by', subjectContains: 'отчёт по импорту' }), kufar)).toBe(true);
+    expect(matchMailRule(rule({ subjectContains: 'Отчет  по импорту' }), kufar)).toBe(true);
+  });
+
   it('правило другого ящика и правило без условий не подходят', () => {
     expect(matchMailRule(rule({ account: 'other@prime.by', fromContains: 'vdf' }), msg)).toBe(false);
     expect(matchMailRule(rule({ fromContains: '  ', subjectContains: '', textContains: ' ' }), msg)).toBe(false);

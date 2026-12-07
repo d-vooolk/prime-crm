@@ -95,8 +95,12 @@ export interface MailRuleMatch {
   action: 'READ' | 'NOTIFICATIONS';
 }
 
+/** Для сравнения: без регистра, «ё» = «е» (в «отчёт» и «отчет» пишут по-разному), пробелы схлопнуты */
+const normalize = (value: string) =>
+  value.toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/\s+/g, ' ');
+
 const containsCi = (value: string | null | undefined, needle: string) =>
-  (value ?? '').toLocaleLowerCase('ru').includes(needle.toLocaleLowerCase('ru'));
+  normalize(value ?? '').includes(normalize(needle));
 
 /** Письмо для проверки правил */
 export interface MailRuleTarget {
@@ -110,7 +114,7 @@ export interface MailRuleTarget {
 
 /**
  * Подходит ли письмо под правило: все заданные условия сразу (отправитель — адрес или имя,
- * тема, текст письма), без учёта регистра. Правило без условий не подходит ни к чему
+ * тема, текст письма), без учёта регистра и разницы «ё»/«е». Правило без условий не подходит ни к чему
  */
 export function matchMailRule(rule: MailRuleMatch, msg: MailRuleTarget): boolean {
   const from = rule.fromContains?.trim();

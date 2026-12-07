@@ -5,14 +5,14 @@ import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { simpleParser, type ParsedMail, type AddressObject } from 'mailparser';
-import type { MailRuleAction, Prisma } from '@prisma/client';
+import type { MailRuleAction } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { env, type MailAccountConfig } from '../config/env';
 import { logger } from '../utils/logger';
 import { AppError } from '../middleware/errorHandler';
 import { MAIL_ATTACHMENTS_DIR } from '../utils/uploads';
 import {
-  applyMailRules, clip, isViewableType, makePreview, pickNewUids, replyReferences, safeContentType, textToHtml,
+  applyMailRules, matchMailRule, clip, isViewableType, makePreview, pickNewUids, replyReferences, safeContentType, textToHtml,
   type MailRuleMatch,
 } from '../utils/mail';
 import { pushService, pushInBackground } from './push.service';
@@ -293,21 +293,6 @@ function loadRules(user: string): Promise<MailRuleMatch[]> {
   });
 }
 
-/** Условие правила для уже пришедших писем — то же, что matchMailRule (utils/mail.ts) */
-function ruleWhere(rule: Omit<MailRuleMatch, 'action'>): Prisma.MailMessageWhereInput {
-  const and: Prisma.MailMessageWhereInput[] = [];
-  if (rule.account) and.push({ account: rule.account });
-  if (rule.fromContains) {
-    and.push({ OR: [
-      { fromAddress: { contains: rule.fromContains, mode: 'insensitive' } },
-      { fromName: { contains: rule.fromContains, mode: 'insensitive' } },
-    ] });
-  }
-  if (rule.subjectContains) and.push({ subject: { contains: rule.subjectContains, mode: 'insensitive' } });
-  if (rule.textContains) and.push({ text: { contains: rule.textContains, mode: 'insensitive' } });
-  return { AND: and };
-}
-
 export interface MailRuleInput {
   account: string | null;
   fromContains: string | null;
@@ -546,10 +531,20 @@ export const mailService = {
       const rule = id
         ? await tx.mailRule.update({ where: { id }, data: input })
         : await tx.mailRule.create({ data: input });
-      const where = ruleWhere(rule);
-      const applied = rule.action === 'READ'
-        ? await tx.mailMessage.updateMany({ where: { ...where, isRead: false, isNotification: false }, data: { isRead: true } })
-        : await tx.mailMessage.updateMany({ where: { ...where, isNotification: false }, data: { isNotification: true } });
+      // Сверяем той же matchMailRule, что и новые письма: в базе «ё» и «е» различаются, а здесь нет
+      const candidates = await tx.mailMessage.findMany({
+        where: {
+          ...(rule.account ? { account: rule.account } : {}),
+          isNotification: false,
+          ...(rule.action === 'READ' ? { isRead: false } : {}),
+        },
+        select: { id: true, account: true, fromName: true, fromAddress: true, subject: true, text: true },
+      });
+      const ids = candidates.filter(m => matchMailRule(rule, m)).map(m => m.id);
+      const applied = await tx.mailMessage.updateMany({
+        where: { id: { in: ids } },
+        data: rule.action === 'READ' ? { isRead: true } : { isNotification: true },
+      });
       return { rule, applied: applied.count };
     });
   },
