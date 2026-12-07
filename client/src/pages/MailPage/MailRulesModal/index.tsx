@@ -174,7 +174,7 @@ export const MailRulesModal: React.FC<Props> = ({ open, draft, accounts, onClose
           <Form.Item
             name="textContains"
             label="Текст письма содержит"
-            extra="Поиск по всему содержимому письма, в том числе по заголовку внутри письма"
+            extra="Только содержимое письма, тема сюда не входит. Заполненное поле — дополнительное условие: правило сработает, лишь если текст тоже найден"
           >
             <Input placeholder="например, отчёт о выгрузке" maxLength={300} allowClear />
           </Form.Item>
