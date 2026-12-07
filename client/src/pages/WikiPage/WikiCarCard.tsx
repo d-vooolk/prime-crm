@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Dropdown, Spin, Tabs } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { Button, Card, Spin, Tabs } from 'antd';
+import { EditOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import cn from 'classnames';
 import { wikiApi } from '@/api/wiki.api';
@@ -52,8 +52,8 @@ const WikiCarHero: React.FC<{ carKey: WikiKey; title: string; meta?: React.React
 
 /**
  * Карточка автомобиля в вики: «Общее» и разделы по видам работ (Настройки → Упущенная прибыль).
- * Видны только заполненные разделы (и открытый сейчас — по ссылке или из «Добавить раздел»);
- * пустой раздел, по которому упущена премия, отмечен — его и нужно заполнить.
+ * При просмотре видны только заполненные разделы (и открытый сейчас — например, по ссылке),
+ * в режиме редактирования — все; пустой раздел, по которому упущена премия, отмечен — его и нужно заполнить.
  */
 export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSectionChange, onChanged }) => {
   const notify = useNotify();
@@ -61,6 +61,8 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
   const [loading, setLoading] = useState(true);
   const { data: sections = [] } = useWikiSections();
   const { data: missed } = useMissedWiki();
+  // Режим редактирования: видны все разделы, при просмотре — только заполненные
+  const [editMode, setEditMode] = useState(false);
 
   const { markId, modelId, generationId } = carKey;
 
@@ -97,9 +99,9 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
 
   const generalPlaceholder = 'Снятие бампера и фар, рамки, обманки, особенности...';
   const activeKey = sections.some(s => s.id === sectionId) ? sectionId! : GENERAL;
-  // Пустой раздел не показываем, пока его не открыли (ссылка из упущенной премии или «Добавить раздел»)
-  const visibleSections = sections.filter(s => isFilled(s.id) || s.id === activeKey);
-  const emptySections = sections.filter(s => !visibleSections.includes(s));
+  // При просмотре пустой раздел скрыт, пока его не открыли (ссылка из упущенной премии)
+  const visibleSections = editMode ? sections : sections.filter(s => isFilled(s.id) || s.id === activeKey);
+  const hasHidden = visibleSections.length < sections.length;
 
   return (
     <Card className={styles.carCard}>
@@ -120,21 +122,15 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
             className={styles.sectionTabs}
             activeKey={activeKey}
             onChange={key => onSectionChange(key === GENERAL ? undefined : key)}
-            tabBarExtraContent={emptySections.length > 0 && (
-              <Dropdown
-                trigger={['click']}
-                menu={{
-                  items: emptySections.map(s => ({
-                    key: s.id,
-                    label: (
-                      <span className={cn({ [styles.sectionTabMissed]: missedSections.has(s.id) })}>{s.name}</span>
-                    ),
-                  })),
-                  onClick: ({ key }) => onSectionChange(key),
-                }}
+            tabBarExtraContent={(editMode || hasHidden) && (
+              <Button
+                type={editMode ? 'primary' : 'text'}
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => setEditMode(on => !on)}
               >
-                <Button type="text" size="small" icon={<PlusOutlined />}>Раздел</Button>
-              </Dropdown>
+                {editMode ? 'Готово' : 'Редактирование'}
+              </Button>
             )}
             items={[
               { key: GENERAL, label: 'Общее', children: panel(null, generalPlaceholder) },
