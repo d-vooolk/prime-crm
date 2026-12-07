@@ -29,9 +29,14 @@ const AUTHOR_ROLE = 'Оптовик vdf.by';
 
 const authorIdOf = (customerId: number) => `vdf:${customerId}`;
 
-/** Пока оптовик пишет или дорабатывает — предложение можно менять; на проверке — нет */
-const EDITABLE = ['DRAFT', 'CHANGES_REQUESTED'] as const;
+/**
+ * Своё предложение оптовик видит и меняет, пока его не приняли или не отклонили — и на проверке тоже
+ * (проверяющий видит последнюю версию). Принятое в карточке менять нельзя: только дописать новое
+ */
 const OPEN = ['DRAFT', 'PENDING', 'CHANGES_REQUESTED'] as const;
+const EDITABLE = OPEN;
+/** Отправить на проверку — черновик или возвращённое; на проверке оно уже */
+const SUBMITTABLE = ['DRAFT', 'CHANGES_REQUESTED'] as const;
 
 const proposalInclude = {
   entry: { select: { markId: true, modelId: true, generationId: true, markName: true, modelName: true, generationName: true } },
@@ -73,7 +78,7 @@ async function editableProposal(key: WikiKey, sectionId: SectionId, author: VdfA
   const existing = await openProposal(entry.id, sectionId, author);
   if (existing) {
     if (!(EDITABLE as readonly string[]).includes(existing.status)) {
-      throw new AppError('Информация уже на проверке — дождитесь ответа', 400);
+      throw new AppError('Информацию уже проверили — допишите новую', 400);
     }
     return existing;
   }
@@ -132,6 +137,35 @@ export const wikiProposalsService = {
     return { entry, proposals: proposals.map(toProposal) };
   },
 
+  /** Сколько карточек оптовик заполнил (в скольких принята его информация) и сколько ждёт проверки */
+  async statsFor(author: VdfAuthor) {
+    const authorId = authorIdOf(author.customerId);
+    const [accepted, pending] = await Promise.all([
+      prisma.wikiRevision.findMany({
+        where: { authorId, isExternal: true, status: 'REVIEWED' },
+        distinct: ['entryId'],
+        select: { entryId: true },
+      }),
+      prisma.wikiRevision.count({ where: { authorId, isExternal: true, status: 'PENDING' } }),
+    ]);
+    return { filledCards: accepted.length, pending };
+  },
+
+  /** Заполненные карточки по всем оптовикам — для списка покупателей в админке магазина: { id покупателя: число } */
+  async filledCardsByCustomer() {
+    const rows = await prisma.wikiRevision.findMany({
+      where: { isExternal: true, status: 'REVIEWED', authorId: { startsWith: 'vdf:' } },
+      distinct: ['authorId', 'entryId'],
+      select: { authorId: true },
+    });
+    const counts: Record<string, number> = {};
+    for (const { authorId } of rows) {
+      const customerId = authorId.slice('vdf:'.length);
+      counts[customerId] = (counts[customerId] ?? 0) + 1;
+    }
+    return counts;
+  },
+
   /** Все предложения оптовика: что в работе, что вернули, что приняли (последние 100) */
   async listFor(author: VdfAuthor) {
     const rows = await prisma.wikiRevision.findMany({
@@ -179,7 +213,7 @@ export const wikiProposalsService = {
       if (!media?.revisionId) throw new AppError('Файл не найден', 404);
       const proposal = await ownProposal(media.revisionId, author);
       if (!(EDITABLE as readonly string[]).includes(proposal.status)) {
-        throw new AppError('Информация уже на проверке — дождитесь ответа', 400);
+        throw new AppError('Информацию уже проверили — допишите новую', 400);
       }
       await prisma.wikiMedia.delete({ where: { id: mediaId } });
       removeFile(media.filename);
@@ -217,7 +251,7 @@ export const wikiProposalsService = {
       if (!product?.revisionId) throw new AppError('Товар не найден', 404);
       const proposal = await ownProposal(product.revisionId, author);
       if (!(EDITABLE as readonly string[]).includes(proposal.status)) {
-        throw new AppError('Информация уже на проверке — дождитесь ответа', 400);
+        throw new AppError('Информацию уже проверили — допишите новую', 400);
       }
       await prisma.wikiProduct.delete({ where: { id: productRowId } });
     });
@@ -227,7 +261,7 @@ export const wikiProposalsService = {
   submit(id: string, author: VdfAuthor) {
     return serialized(async () => {
       const proposal = await ownProposal(id, author);
-      if (!(EDITABLE as readonly string[]).includes(proposal.status)) throw new AppError('Уже на проверке', 400);
+      if (!(SUBMITTABLE as readonly string[]).includes(proposal.status)) throw new AppError('Уже на проверке', 400);
       const [media, products] = await Promise.all([
         prisma.wikiMedia.count({ where: { revisionId: id } }),
         prisma.wikiProduct.count({ where: { revisionId: id } }),
@@ -249,12 +283,12 @@ export const wikiProposalsService = {
     });
   },
 
-  /** Удалить черновик или возвращённое предложение целиком */
+  /** Удалить своё ещё не принятое предложение целиком */
   discard(id: string, author: VdfAuthor) {
     return serialized(async () => {
       const proposal = await ownProposal(id, author);
       if (!(EDITABLE as readonly string[]).includes(proposal.status)) {
-        throw new AppError('Информация уже на проверке — дождитесь ответа', 400);
+        throw new AppError('Информацию уже проверили — допишите новую', 400);
       }
       await dropProposalFiles(id);
       await prisma.wikiRevision.delete({ where: { id } });

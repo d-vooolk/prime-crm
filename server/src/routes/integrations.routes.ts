@@ -57,6 +57,8 @@ router.get('/vdf/wiki/entries', vdfWiki, wikiVdfController.entries);
 router.get('/vdf/wiki/sections', vdfWiki, wikiVdfController.sections);
 router.get('/vdf/wiki/entry', vdfWiki, wikiVdfController.entry);
 router.get('/vdf/wiki/proposals', vdfWiki, wikiVdfController.proposals);
+router.get('/vdf/wiki/stats', vdfWiki, wikiVdfController.stats);
+router.get('/vdf/wiki/contributors', vdfWiki, wikiVdfController.contributors);
 router.put('/vdf/wiki/proposal/text', vdfWiki, wikiVdfController.saveText);
 router.post('/vdf/wiki/proposal/media', vdfWiki, uploadWikiMedia, wikiVdfController.uploadMedia);
 router.delete('/vdf/wiki/proposal/media/:id', vdfWiki, wikiVdfController.removeMedia);

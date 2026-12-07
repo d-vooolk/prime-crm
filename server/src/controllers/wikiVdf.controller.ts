@@ -66,6 +66,16 @@ export const wikiVdfController = {
     res.json({ data: await wikiProposalsService.entryFor(parse(keySchema, req.query), authorOf(req)) });
   },
 
+  /** Счётчик вверху вики в кабинете: сколько карточек заполнил этот покупатель */
+  async stats(req: Request, res: Response) {
+    res.json({ data: await wikiProposalsService.statsFor(authorOf(req)) });
+  },
+
+  /** Админка магазина, список покупателей: заполненные карточки по каждому */
+  async contributors(_req: Request, res: Response) {
+    res.json({ data: await wikiProposalsService.filledCardsByCustomer() });
+  },
+
   async proposals(req: Request, res: Response) {
     res.json({ data: await wikiProposalsService.listFor(authorOf(req)) });
   },
