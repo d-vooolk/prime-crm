@@ -1,4 +1,4 @@
-FROM node:22-alpine AS builder
+FROM node:22-alpine3.22 AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -6,7 +6,8 @@ COPY . .
 RUN node_modules/.bin/prisma generate
 RUN npm run build
 
-FROM node:22-alpine
+# Alpine закреплён: в новых версиях нет postgresql16-client (нужен pg_dump той же версии, что база)
+FROM node:22-alpine3.22
 # pg_dump той же версии, что и база (postgres:16) — для тревожной кнопки (services/panic.service.ts)
 # ffmpeg — перекодирование видео из карточки записи в H.264 MP4 (utils/recordMediaOptimize.ts)
 RUN apk add --no-cache postgresql16-client ffmpeg
