@@ -1,3 +1,5 @@
+@use '@/styles/variables' as *;
+
 .loader {
   display: flex;
   justify-content: center;
@@ -52,11 +54,13 @@
 }
 
 .visitMain {
+  flex: 1;
   min-width: 0;
 }
 
 .visitDate {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-sm);
   font-weight: 500;
@@ -87,6 +91,13 @@
   align-items: center;
   gap: var(--spacing-sm);
   flex-shrink: 0;
+
+  // На телефоне статус под суммой, иначе строка шире экрана
+  @include mobile {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
 }
 
 .visitSum {
@@ -117,6 +128,10 @@
 
 .collapse {
   background: transparent;
+
+  :global(.ant-collapse-header-text) {
+    min-width: 0;
+  }
 }
 
 .details {
