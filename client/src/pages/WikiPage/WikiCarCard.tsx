@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Spin, Tabs } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import { Card, Spin, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import cn from 'classnames';
 import { wikiApi } from '@/api/wiki.api';
@@ -9,12 +8,13 @@ import { useNotify } from '@/hooks/useNotify';
 import { useMissedWiki } from '@/hooks/useMissedWiki';
 import { useWikiSections } from '@/hooks/useWikiSections';
 import { WikiSectionPanel, sectionContent, sectionMedia, wikiKeyString } from './WikiSectionPanel';
+import { orderSections } from './sectionOrder';
 import styles from './WikiPage.module.scss';
 
 interface Props {
   carKey: WikiKey;
   title: string;
-  /** Открытый раздел (из адреса); пусто — «Общее» */
+  /** Открытый раздел (из адреса, «general» — «Общее»); пусто — первый заполненный */
   sectionId?: string;
   onSectionChange: (sectionId: string | undefined) => void;
   /** Карточка изменилась — родитель обновляет список заполненных */
@@ -52,8 +52,8 @@ const WikiCarHero: React.FC<{ carKey: WikiKey; title: string; meta?: React.React
 
 /**
  * Карточка автомобиля в вики: «Общее» и разделы по видам работ (Настройки → Упущенная прибыль).
- * При просмотре видны только заполненные разделы (и открытый сейчас — например, по ссылке),
- * в режиме редактирования — все; пустой раздел, по которому упущена премия, отмечен — его и нужно заполнить.
+ * Заполненные разделы — зелёные и первыми (даже перед пустым «Общим»), пустые — красные в конце;
+ * открывается первый заполненный. Раздел, по которому упущена премия, отмечен точкой — его и нужно заполнить.
  */
 export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSectionChange, onChanged }) => {
   const notify = useNotify();
@@ -61,8 +61,6 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
   const [loading, setLoading] = useState(true);
   const { data: sections = [] } = useWikiSections();
   const { data: missed } = useMissedWiki();
-  // Режим редактирования: видны все разделы, при просмотре — только заполненные
-  const [editMode, setEditMode] = useState(false);
 
   const { markId, modelId, generationId } = carKey;
 
@@ -98,10 +96,17 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
   );
 
   const generalPlaceholder = 'Снятие бампера и фар, рамки, обманки, особенности...';
-  const activeKey = sections.some(s => s.id === sectionId) ? sectionId! : GENERAL;
-  // При просмотре пустой раздел скрыт, пока его не открыли (ссылка из упущенной премии)
-  const visibleSections = editMode ? sections : sections.filter(s => isFilled(s.id) || s.id === activeKey);
-  const hasHidden = visibleSections.length < sections.length;
+  const tabs = orderSections(
+    [
+      { key: GENERAL, id: null as string | null, name: 'Общее', placeholder: generalPlaceholder },
+      ...sections.map(s => ({
+        key: s.id, id: s.id as string | null, name: s.name, placeholder: `${s.name}: снятие, доступ, особенности, что важно знать...`,
+      })),
+    ],
+    t => isFilled(t.id),
+  );
+  // Раздел из адреса, иначе первый в списке — заполненный, если такой есть
+  const activeKey = tabs.some(t => t.key === sectionId) ? sectionId! : tabs[0].key;
 
   return (
     <Card className={styles.carCard}>
@@ -121,38 +126,25 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
           <Tabs
             className={styles.sectionTabs}
             activeKey={activeKey}
-            onChange={key => onSectionChange(key === GENERAL ? undefined : key)}
-            tabBarExtraContent={(editMode || hasHidden) && (
-              <Button
-                type={editMode ? 'primary' : 'text'}
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => setEditMode(on => !on)}
-              >
-                {editMode ? 'Готово' : 'Редактирование'}
-              </Button>
-            )}
-            items={[
-              { key: GENERAL, label: 'Общее', children: panel(null, generalPlaceholder) },
-              ...visibleSections.map(s => {
-                const isMissed = missedSections.has(s.id);
-                return {
-                  key: s.id,
-                  label: (
-                    <span className={cn(styles.sectionTab, { [styles.sectionTabMissed]: isMissed })}>
-                      {s.name}
-                      {(isMissed || !isFilled(s.id)) && (
-                        <span
-                          className={cn(styles.sectionDot, { [styles.sectionDotMissed]: isMissed })}
-                          title={isMissed ? 'Упущена премия — заполните раздел' : 'Раздел не заполнен'}
-                        />
-                      )}
-                    </span>
-                  ),
-                  children: panel(s.id, `${s.name}: снятие, доступ, особенности, что важно знать...`),
-                };
-              }),
-            ]}
+            // «Общее» пишем в адрес явно: без раздела открывается первый заполненный
+            onChange={key => onSectionChange(key)}
+            items={tabs.map(t => {
+              const isMissed = !!t.id && missedSections.has(t.id);
+              const filled = isFilled(t.id);
+              return {
+                key: t.key,
+                label: (
+                  <span
+                    className={cn(styles.sectionTab, filled ? styles.sectionTabFilled : styles.sectionTabEmpty)}
+                    title={filled ? undefined : 'Раздел не заполнен'}
+                  >
+                    {t.name}
+                    {isMissed && <span className={styles.sectionDotMissed} title="Упущена премия — заполните раздел" />}
+                  </span>
+                ),
+                children: panel(t.id, t.placeholder),
+              };
+            })}
           />
         ))}
       </Spin>

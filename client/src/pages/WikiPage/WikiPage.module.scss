@@ -623,21 +623,19 @@
   gap: 6px;
 }
 
-.sectionTabMissed {
+.sectionTabFilled {
+  color: var(--color-success);
+}
+
+.sectionTabEmpty {
   color: var(--color-error);
 }
 
-// Раздел пуст; красная — по нему упущена премия
-.sectionDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
-}
-
+// По разделу упущена премия
 .sectionDotMissed {
   width: 8px;
   height: 8px;
+  border-radius: 50%;
   background: var(--color-error);
   box-shadow: 0 0 0 3px var(--color-error-bg);
 }
