@@ -184,6 +184,24 @@ enum BookingProposalStatus {
   REJECTED // отклонено — с клиентом договаривается администратор
 }
 
+// Переписка в Instagram Direct (вебхук routes/integrations.routes.ts → services/instagram.service.ts).
+// Пишутся и сообщения клиентов, и наши ответы (из приложения Instagram тоже) — диалог для бота
+model InstagramMessage {
+  id          String   @id @default(cuid())
+  // id сообщения у Meta: повторная доставка вебхука не задваивает
+  mid         String   @unique
+  // Собеседник — Instagram-scoped id клиента
+  igUserId    String
+  fromUs      Boolean
+  text        String?
+  // [{ type, url }] — ссылки Meta временные
+  attachments Json?
+  sentAt      DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([igUserId, sentAt])
+}
+
 // Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка
 model BookingSettings {
   id         String  @id @default(cuid())

@@ -29,6 +29,15 @@ export const env = {
   get vdfUrl() { return (process.env.VDF_URL || '').replace(/\/+$/, ''); },
   /** Общий ключ с сайтом prime-auto.by (заявки из формы); пусто — приём заявок выключен */
   get siteLeadsKey() { return process.env.SITE_LEADS_KEY || ''; },
+  /**
+   * Instagram Direct (вебхук /api/integrations/instagram/webhook). Секреты приложения Meta через
+   * запятую — подпись вебхука сверяется с каждым; пусто — приём выключен. Проверочное слово —
+   * то же, что в настройке вебхука в приложении Meta
+   */
+  get instagramAppSecrets() {
+    return (process.env.INSTAGRAM_APP_SECRET || '').split(',').map(s => s.trim()).filter(Boolean);
+  },
+  get instagramVerifyToken() { return process.env.INSTAGRAM_VERIFY_TOKEN || ''; },
   /** Адрес страниц записи для клиента: ссылка в SMS — <адрес>/<код записи> */
   get publicRecordUrl() { return (process.env.PUBLIC_RECORD_URL || 'https://zapis.prime-auto.by').replace(/\/+$/, ''); },
   /**

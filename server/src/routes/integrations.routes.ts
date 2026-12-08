@@ -10,6 +10,9 @@ import { panicService } from '../services/panic.service';
 import { AppError } from '../middleware/errorHandler';
 import { env } from '../config/env';
 import { hiddenInLiteMode } from '../utils/liteMode';
+import { logger } from '../utils/logger';
+import { parseWebhook, verifySignature } from '../services/instagram.logic';
+import { instagramService } from '../services/instagram.service';
 
 const router = Router();
 
@@ -80,5 +83,40 @@ router.post('/panic', vdfKey, async (req: Request, res: Response, next: NextFunc
 
 // Сайт prime-auto.by: заявки из формы — в раздел «Заявки»
 router.post('/site/leads', requireIntegrationKey(() => env.siteLeadsKey), siteLeadsController.receive);
+
+// Instagram Direct. GET — проверка адреса при настройке вебхука в приложении Meta: отвечаем
+// hub.challenge, если проверочное слово совпало. Без INSTAGRAM_VERIFY_TOKEN приём выключен
+router.get('/instagram/webhook', (req: Request, res: Response) => {
+  const expected = env.instagramVerifyToken;
+  const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
+  const challenge = typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : '';
+  if (!expected || req.query['hub.mode'] !== 'subscribe' || !safeEqual(token, expected)) {
+    logger.warn('instagram: проверка вебхука не прошла');
+    res.sendStatus(403);
+    return;
+  }
+  res.type('text/plain').send(challenge);
+});
+
+// POST — новые сообщения. Тело сырое (index.ts): подпись X-Hub-Signature-256 считается по нему.
+// Отвечаем 200 сразу после проверки подписи — иначе Meta повторяет доставку и может отключить вебхук
+router.post('/instagram/webhook', (req: Request, res: Response) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!verifySignature(raw, req.get('x-hub-signature-256'), env.instagramAppSecrets)) {
+    logger.warn('instagram: подпись вебхука не сошлась', { hasSecrets: env.instagramAppSecrets.length > 0 });
+    res.sendStatus(401);
+    return;
+  }
+  res.sendStatus(200);
+  let body: unknown;
+  try {
+    body = JSON.parse(raw.toString('utf8'));
+  } catch {
+    logger.warn('instagram: тело вебхука — не JSON');
+    return;
+  }
+  instagramService.saveEvents(parseWebhook(body))
+    .catch(err => logger.error('instagram: не удалось сохранить сообщения', { err }));
+});
 
 export default router;
