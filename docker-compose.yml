@@ -47,6 +47,9 @@ services:
       # Instagram Direct (вебхук приложения Meta); пусто — приём выключен
       INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
       INSTAGRAM_VERIFY_TOKEN: ${INSTAGRAM_VERIFY_TOKEN:-}
+      # Ответы из раздела «Директ»; пусто — отправка выключена
+      INSTAGRAM_ACCESS_TOKEN: ${INSTAGRAM_ACCESS_TOKEN:-}
+      INSTAGRAM_ACCOUNT_ID: ${INSTAGRAM_ACCOUNT_ID:-}
       # Страница записи для клиента: ссылка {{link}} в SMS — <адрес>/<код записи>
       PUBLIC_RECORD_URL: ${PUBLIC_RECORD_URL:-https://zapis.prime-auto.by}
       # Почтовый ящик на beget (раздел «Почта»); пусто — приём почты выключен

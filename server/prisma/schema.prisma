@@ -197,9 +197,23 @@ model InstagramMessage {
   // [{ type, url }] — ссылки Meta временные
   attachments Json?
   sentAt      DateTime
+  // Кто ответил из CRM (раздел «Директ»); у ответов из приложения Instagram и у клиентов — пусто
+  sentByName  String?
   createdAt   DateTime @default(now())
 
   @@index([igUserId, sentAt])
+}
+
+// Собеседник в Instagram Direct: имя и @username из профиля (Graph API), когда диалог прочитан в CRM
+model InstagramContact {
+  igUserId   String    @id
+  username   String?
+  name       String?
+  // Ссылка Meta на аватар — временная, обновляется вместе с профилем
+  profilePic String?
+  fetchedAt  DateTime?
+  // Входящие позже — непрочитанные
+  readAt     DateTime?
 }
 
 // Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка

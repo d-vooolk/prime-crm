@@ -47,8 +47,8 @@ export const PANIC_WIPE_TABLES = [
   'SiteLead',
   // Предложения записи от ИИ-бота (имя, телефон, машина)
   'BookingProposal',
-  // Переписка в Instagram
-  'InstagramMessage',
+  // Переписка в Instagram и собеседники (имя, @username)
+  'InstagramMessage', 'InstagramContact',
   // Вики (файлы — в uploads)
   'WikiRevision', 'WikiProduct', 'WikiMedia', 'WikiEntrySection', 'WikiEntry', 'WikiSettings',
 ] as const;

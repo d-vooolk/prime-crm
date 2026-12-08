@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { parseWebhook, verifySignature } from './instagram.logic';
+import { graphErrorMessage, parseWebhook, replyWindow, sendMessageBody, verifySignature } from './instagram.logic';
 
 const sign = (body: Buffer, secret: string) => `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 
@@ -74,5 +74,35 @@ describe('parseWebhook', () => {
     expect(parseWebhook(wrap([{ sender: { id: 'CLIENT' }, read: { mid: 'm1' } }, null, { message: {} }]))).toEqual([]);
     expect(parseWebhook({ object: 'page', entry: [] })).toEqual([]);
     expect(parseWebhook(null)).toEqual([]);
+  });
+});
+
+describe('replyWindow', () => {
+  const now = new Date('2026-12-09T12:00:00Z');
+  const ago = (h: number) => new Date(now.getTime() - h * 3600_000);
+
+  it('сутки — обычный ответ, до 7 дней — HUMAN_AGENT, дальше и без сообщений клиента — нельзя', () => {
+    expect(replyWindow(ago(1), now)).toBe('open');
+    expect(replyWindow(ago(24), now)).toBe('open');
+    expect(replyWindow(ago(25), now)).toBe('humanAgent');
+    expect(replyWindow(ago(7 * 24), now)).toBe('humanAgent');
+    expect(replyWindow(ago(7 * 24 + 1), now)).toBe('closed');
+    expect(replyWindow(null, now)).toBe('closed');
+  });
+});
+
+describe('sendMessageBody', () => {
+  it('метка HUMAN_AGENT только вне суток', () => {
+    expect(sendMessageBody('42', 'Привет', 'open')).toEqual({ recipient: { id: '42' }, message: { text: 'Привет' } });
+    expect(sendMessageBody('42', 'Привет', 'humanAgent')).toMatchObject({ messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' });
+  });
+});
+
+describe('graphErrorMessage', () => {
+  it('берёт понятный пользователю текст, если он есть', () => {
+    expect(graphErrorMessage({ error: { message: '(#100) x', error_user_msg: 'Понятно' } })).toBe('Понятно');
+    expect(graphErrorMessage({ error: { message: '(#100) x' } })).toBe('(#100) x');
+    expect(graphErrorMessage({})).toBeNull();
+    expect(graphErrorMessage(null)).toBeNull();
   });
 });

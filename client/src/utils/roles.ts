@@ -102,6 +102,10 @@ export const canSeeSiteLeads = isManagerOrAbove;
 /** Те же, кто создаёт записи; клиентские данные — в облегчённом режиме раздела нет (routes/booking.routes.ts) */
 export const canSeeBookings = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
 
+// ─── Директ (Instagram) ────────────────────────────
+/** Переписка с клиентами — менеджер и выше; в облегчённом режиме раздела нет (routes/instagram.routes.ts) */
+export const canSeeDirect = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
+
 // ─── Задания и контакты ────────────────────────────
 /**
  * Задания друг другу — у всех. Кому можно поставить, решает сервер (tasks.service assigneeRolesFor):
@@ -123,6 +127,7 @@ export const canSeePath = (u: Subject, path: string) => {
   if (path === '/notes') return canSeeNotes(u);
   if (path === '/leads') return canSeeSiteLeads(u);
   if (path === '/bookings') return canSeeBookings(u);
+  if (path === '/direct') return canSeeDirect(u);
   if (path === '/tasks') return canSeeTasks(u);
   if (path === '/contacts') return canSeeContacts(u);
   return !isEmployee(u) || EMPLOYEE_ALLOWED_PATHS.includes(path);

@@ -38,6 +38,12 @@ export const env = {
     return (process.env.INSTAGRAM_APP_SECRET || '').split(',').map(s => s.trim()).filter(Boolean);
   },
   get instagramVerifyToken() { return process.env.INSTAGRAM_VERIFY_TOKEN || ''; },
+  /**
+   * Ответы из раздела «Директ»: маркер системного пользователя приложения Meta (вход «единый»,
+   * бессрочный) и id аккаунта Instagram, от имени которого пишем. Пусто — отправка выключена
+   */
+  get instagramAccessToken() { return process.env.INSTAGRAM_ACCESS_TOKEN || ''; },
+  get instagramAccountId() { return process.env.INSTAGRAM_ACCOUNT_ID || ''; },
   /** Адрес страниц записи для клиента: ссылка в SMS — <адрес>/<код записи> */
   get publicRecordUrl() { return (process.env.PUBLIC_RECORD_URL || 'https://zapis.prime-auto.by').replace(/\/+$/, ''); },
   /**

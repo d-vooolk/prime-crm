@@ -130,6 +130,12 @@ describe('облегчённый режим (после тревожной кн�
     expect(canSeePath(lite(ROLES.CREATOR), '/bookings')).toBe(false);
   });
 
+  it('директ (Instagram) — менеджер и выше, без облегчённого режима', () => {
+    expect(canSeePath(u(ROLES.MANAGER), '/direct')).toBe(true);
+    expect(canSeePath(u(ROLES.EMPLOYEE), '/direct')).toBe(false);
+    expect(canSeePath(lite(ROLES.CREATOR), '/direct')).toBe(false);
+  });
+
   it('нет сотрудников, источников, наличных и открытых возможностей', () => {
     expect(hasStaffAndCash(lite(ROLES.MANAGER))).toBe(false);
     expect(hasStaffAndCash(u(ROLES.MANAGER))).toBe(true);

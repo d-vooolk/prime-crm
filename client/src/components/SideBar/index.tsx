@@ -10,11 +10,12 @@ import { useAuthStore } from '@/store/authStore';
 import { useWikiStore } from '@/store/wikiStore';
 import { Logo } from '@/components/Logo';
 import { recordsApi } from '@/api/records.api';
-import { canSeeBookings, canSeeMail, canSeePath, canSeeSiteLeads, canSeeTasks, isManagerOrAbove } from '@/utils/roles';
+import { canSeeBookings, canSeeDirect, canSeeMail, canSeePath, canSeeSiteLeads, canSeeTasks, isManagerOrAbove } from '@/utils/roles';
 import { useStockLowCount } from '@/hooks/useStock';
 import { useMailUnreadCount } from '@/hooks/useMail';
 import { useSiteLeadsNewCount } from '@/hooks/useSiteLeads';
 import { useBookingPendingCount } from '@/hooks/useBooking';
+import { useInstagramUnreadCount } from '@/hooks/useInstagram';
 import { useTasksMineCount } from '@/hooks/useTasks';
 import { useOnAppResume } from '@/hooks/useAppResume';
 import { NAV_ITEMS, NavItem } from './navItems';
@@ -39,6 +40,8 @@ export const SideBar: React.FC = () => {
   const { data: leadsNewCount = 0 } = useSiteLeadsNewCount(canSeeSiteLeads(user));
   // Записи от ИИ-бота, которые ждут согласования
   const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
+  // Диалоги в Instagram с непрочитанными сообщениями клиентов
+  const { data: directUnreadCount = 0 } = useInstagramUnreadCount(canSeeDirect(user));
   // Невыполненные задания мне
   const { data: tasksMineCount = 0 } = useTasksMineCount(canSeeTasks(user));
   const navIcon = (item: NavItem) => {
@@ -46,6 +49,7 @@ export const SideBar: React.FC = () => {
     if (item.path === '/mail') return <Badge count={mailUnreadCount} size="small">{item.icon}</Badge>;
     if (item.path === '/leads') return <Badge count={leadsNewCount} size="small">{item.icon}</Badge>;
     if (item.path === '/bookings') return <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>;
+    if (item.path === '/direct') return <Badge count={directUnreadCount} size="small">{item.icon}</Badge>;
     if (item.path === '/tasks') return <Badge count={tasksMineCount} size="small">{item.icon}</Badge>;
     if (item.path === '/settings') return <Badge count={lowStockCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     return item.icon;
@@ -74,6 +78,7 @@ export const SideBar: React.FC = () => {
   // Бейджи пунктов меню «Ещё» видны и на самой кнопке: заявки и письма важнее склада
   const inMore = (path: string) => moreItems.some(item => item.path === path);
   const moreUrgentCount = (inMore('/leads') ? leadsNewCount : 0) + (inMore('/bookings') ? bookingsPendingCount : 0)
+    + (inMore('/direct') ? directUnreadCount : 0)
     + (inMore('/mail') ? mailUnreadCount : 0)
     + (inMore('/tasks') ? tasksMineCount : 0);
   const moreWarnCount = inMore('/settings') ? lowStockCount : 0;

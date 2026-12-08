@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 
 /**
- * Вебхук Instagram (Instagram API с входом через Instagram): Meta шлёт POST с телом JSON и
+ * Вебхук Instagram (приложение Meta с единым входом): Meta шлёт POST с телом JSON и
  * подписью X-Hub-Signature-256 = sha256=<HMAC тела секретом приложения>.
  */
 
@@ -96,4 +96,47 @@ export function parseWebhook(body: unknown): IgEvent[] {
     }
   }
   return events;
+}
+
+// ─── Ответы из CRM ─────────────────────────────────
+
+/** Предел Meta на текст одного сообщения */
+export const IG_MESSAGE_MAX = 1000;
+
+const HOUR = 60 * 60 * 1000;
+/** Обычный ответ — в течение суток после последнего сообщения клиента */
+export const IG_STANDARD_WINDOW_MS = 24 * HOUR;
+/** Ответ живого сотрудника (метка HUMAN_AGENT) — до 7 дней */
+export const IG_HUMAN_AGENT_WINDOW_MS = 7 * 24 * HOUR;
+
+/**
+ * Можно ли ответить и как. Первым писать нельзя: окно открывает сообщение клиента.
+ * open — обычный ответ, humanAgent — с меткой HUMAN_AGENT, closed — Instagram не примет
+ */
+export type IgReplyWindow = 'open' | 'humanAgent' | 'closed';
+
+export function replyWindow(lastIncomingAt: Date | null, now: Date = new Date()): IgReplyWindow {
+  if (!lastIncomingAt) return 'closed';
+  const age = now.getTime() - lastIncomingAt.getTime();
+  if (age <= IG_STANDARD_WINDOW_MS) return 'open';
+  if (age <= IG_HUMAN_AGENT_WINDOW_MS) return 'humanAgent';
+  return 'closed';
+}
+
+/** Тело POST /{ig-account}/messages */
+export function sendMessageBody(igUserId: string, text: string, window: Exclude<IgReplyWindow, 'closed'>) {
+  return {
+    recipient: { id: igUserId },
+    message: { text },
+    ...(window === 'humanAgent' ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : {}),
+  };
+}
+
+/** Текст ошибки из ответа Graph API: { error: { message, error_user_msg } } */
+export function graphErrorMessage(body: unknown): string | null {
+  const err = (body as { error?: { message?: unknown; error_user_msg?: unknown } } | null)?.error;
+  const msg = typeof err?.error_user_msg === 'string' && err.error_user_msg
+    ? err.error_user_msg
+    : typeof err?.message === 'string' ? err.message : null;
+  return msg?.trim() || null;
 }

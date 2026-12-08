@@ -17,6 +17,7 @@ import siteLeadsRouter from './siteLeads.routes';
 import bookingRouter from './booking.routes';
 import contactsRouter from './contacts.routes';
 import tasksRouter from './tasks.routes';
+import instagramRouter from './instagram.routes';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { hiddenInLiteMode } from '../utils/liteMode';
 
@@ -46,5 +47,7 @@ router.use('/site-leads', siteLeadsRouter);
 router.use('/booking', hiddenInLiteMode, bookingRouter);
 router.use('/contacts', contactsRouter);
 router.use('/tasks', tasksRouter);
+// Переписка в Instagram — клиентские данные, в облегчённом режиме раздела нет
+router.use('/instagram', hiddenInLiteMode, instagramRouter);
 
 export default router;
