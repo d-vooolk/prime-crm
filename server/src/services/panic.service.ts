@@ -45,6 +45,8 @@ export const PANIC_WIPE_TABLES = [
   'AuditLog', 'Note', 'Task', 'PushSubscription',
   // Заявки с сайта (имя, телефон; фото — в uploads). Новые принимаются как обычно
   'SiteLead',
+  // Предложения записи от ИИ-бота (имя, телефон, машина)
+  'BookingProposal',
   // Вики (файлы — в uploads)
   'WikiRevision', 'WikiProduct', 'WikiMedia', 'WikiEntrySection', 'WikiEntry', 'WikiSettings',
 ] as const;

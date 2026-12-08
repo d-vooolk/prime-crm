@@ -48,6 +48,8 @@ const decimalsAsNumbers = Prisma.defineExtension({
     monthlyRevenue: { amount: num('amount') },
     wikiRevision: { bonusAmount: numOrNull('bonusAmount'), bonusBaseAmount: numOrNull('bonusBaseAmount') },
     wikiSettings: { bonusAmount: num('bonusAmount') },
+    bookingProposal: { amount: num('amount') },
+    bookingSettings: { dailyLimit: num('dailyLimit') },
     stockItem: {
       quantity: num('quantity'),
       minQuantity: numOrNull('minQuantity'),

@@ -23,6 +23,8 @@ interface Props {
   onSavedClosed?: () => void;
   /** Новая запись с уже известным клиентом (заявка с сайта): имя и телефон */
   initialClient?: { name: string; phone: string };
+  /** Новая запись, заполненная заранее (предложение ИИ-бота): дата, время, услуги */
+  initialData?: Partial<RecordFormData>;
   /** Новая запись сохранена — например, чтобы привязать её к заявке */
   onCreated?: (record: CrmRecord) => void;
 }
@@ -33,7 +35,9 @@ const STEPS = [
   { title: 'Итог' },
 ];
 
-export const RecordModal: React.FC<Props> = ({ open, onClose, onSuccess, initialDate, editRecord, onSavedClosed, initialClient, onCreated }) => {
+export const RecordModal: React.FC<Props> = ({
+  open, onClose, onSuccess, initialDate, editRecord, onSavedClosed, initialClient, initialData, onCreated,
+}) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
   const notify = useNotify();
@@ -43,6 +47,7 @@ export const RecordModal: React.FC<Props> = ({ open, onClose, onSuccess, initial
     ...emptyFormData,
     date: initialDate || '',
     ...(initialClient && { clientName: initialClient.name, clientPhone: initialClient.phone }),
+    ...initialData,
   });
   const [data, setData] = useState<RecordFormData>(blankData);
 

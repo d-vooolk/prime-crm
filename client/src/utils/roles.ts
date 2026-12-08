@@ -98,6 +98,10 @@ export const canSeeMail = isCreatorOrAbove;
 /** Заявки из формы prime-auto.by разбирают те, кто создаёт записи (на сервере — routes/siteLeads.routes.ts) */
 export const canSeeSiteLeads = isManagerOrAbove;
 
+// ─── Согласование записей от ИИ-бота ───────────────
+/** Те же, кто создаёт записи; клиентские данные — в облегчённом режиме раздела нет (routes/booking.routes.ts) */
+export const canSeeBookings = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
+
 // ─── Задания и контакты ────────────────────────────
 /**
  * Задания друг другу — у всех. Кому можно поставить, решает сервер (tasks.service assigneeRolesFor):
@@ -118,6 +122,7 @@ export const canSeePath = (u: Subject, path: string) => {
   if (path === '/mail') return canSeeMail(u);
   if (path === '/notes') return canSeeNotes(u);
   if (path === '/leads') return canSeeSiteLeads(u);
+  if (path === '/bookings') return canSeeBookings(u);
   if (path === '/tasks') return canSeeTasks(u);
   if (path === '/contacts') return canSeeContacts(u);
   return !isEmployee(u) || EMPLOYEE_ALLOWED_PATHS.includes(path);

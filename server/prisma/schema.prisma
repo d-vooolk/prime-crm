@@ -93,6 +93,7 @@ model Record {
   deal               Deal?
   media              RecordMedia[]
   siteLeads          SiteLead[]
+  bookingProposals   BookingProposal[]
   servicemanRef      Serviceman?  @relation("RecordServiceman", fields: [serviceman], references: [name], onUpdate: Cascade, onDelete: Restrict)
   receptionistRef    Serviceman?  @relation("RecordReceptionist", fields: [receptionist], references: [name], onUpdate: Cascade, onDelete: Restrict)
   clientSource       ClientSource? @relation(fields: [clientSourceId], references: [id], onDelete: SetNull)
@@ -147,6 +148,46 @@ enum SiteLeadStatus {
   NEW // ждёт ответа
   DONE // обработана без записи (перезвонили, подсказали)
   RECORDED // по заявке создана запись
+}
+
+// Предложение записи от ИИ-бота (переписка в Instagram): клиенту уже сказали день и время,
+// администратор проверяет и оформляет обычную запись («Согласование», менеджер и выше).
+// Пока предложение ждёт, его сумма занимает лимит дня (services/booking.service.ts)
+model BookingProposal {
+  id            String                @id @default(cuid())
+  // Откуда пришёл клиент: instagram
+  channel       String
+  clientName    String
+  phone         String?
+  // Машина словами клиента: в справочник авто её заводит администратор при записи
+  car           String?
+  scheduledAt   DateTime
+  serviceIds    String[]
+  // Ориентировочная сумма работ (по стандартным ценам) — ей предложение занимает день
+  amount        Decimal               @db.Decimal(14, 2)
+  // Что нужно клиенту, коротко — для администратора
+  summary       String?
+  status        BookingProposalStatus @default(PENDING)
+  rejectReason  String?
+  handledAt     DateTime?
+  handledByName String?
+  recordId      String?
+  record        Record?               @relation(fields: [recordId], references: [id], onDelete: SetNull)
+  createdAt     DateTime              @default(now())
+
+  @@index([status, scheduledAt])
+}
+
+enum BookingProposalStatus {
+  PENDING // ждёт администратора
+  RECORDED // оформлена запись
+  REJECTED // отклонено — с клиентом договаривается администратор
+}
+
+// Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка
+model BookingSettings {
+  id         String  @id @default(cuid())
+  dailyLimit Decimal @db.Decimal(14, 2) @default(3500)
 }
 
 model RecordMedia {

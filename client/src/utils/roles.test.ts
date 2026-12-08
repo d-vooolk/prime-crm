@@ -116,11 +116,18 @@ describe('облегчённый режим (после тревожной кн�
     const user = lite(ROLES.DIRECTOR);
     expect(canSeePath(user, '/dashboard')).toBe(false);
     expect(canSeePath(user, '/wiki')).toBe(false);
+    expect(canSeePath(user, '/bookings')).toBe(false);
     expect(canSeePath(user, '/schedule')).toBe(true);
     expect(canSeePath(user, '/accounting')).toBe(true);
     expect(canSeePath(user, '/leads')).toBe(true);
     expect(canSeePath(lite(ROLES.CREATOR), '/mail')).toBe(true);
     expect(isWikiReviewer(user)).toBe(false);
+  });
+
+  it('согласование записей бота — менеджер и выше, без облегчённого режима', () => {
+    expect(canSeePath(u(ROLES.MANAGER), '/bookings')).toBe(true);
+    expect(canSeePath(u(ROLES.EMPLOYEE), '/bookings')).toBe(false);
+    expect(canSeePath(lite(ROLES.CREATOR), '/bookings')).toBe(false);
   });
 
   it('нет сотрудников, источников, наличных и открытых возможностей', () => {
