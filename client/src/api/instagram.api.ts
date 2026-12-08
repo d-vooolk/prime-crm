@@ -31,6 +31,46 @@ export interface IgMessage {
   sentAt: string;
   /** Кто ответил из CRM */
   sentByName: string | null;
+  /** Ответила нейросеть сама (видно только в CRM) */
+  byAi: boolean;
+}
+
+/** Запись, которую нейросеть предлагает создать */
+export interface IgAiDraftBooking {
+  date: string;
+  time: string;
+  clientName: string;
+  car: string;
+  phone: string | null;
+  serviceIds: string[];
+  services: string[];
+  amount: number;
+  summary: string;
+}
+
+/** Нейросеть в диалоге: черновик ответа и пауза */
+export interface IgDialogAi {
+  draft: string | null;
+  draftBooking: IgAiDraftBooking | null;
+  draftNote: string | null;
+  draftAt: string | null;
+  paused: boolean;
+  pauseReason: string | null;
+}
+
+export type AiReplyMode = 'OFF' | 'DRAFT' | 'AUTO';
+
+export interface AiReplySettings {
+  mode: AiReplyMode;
+  model: string;
+  instructions: string;
+  updatedAt: string;
+  updatedByName: string | null;
+  models: { id: string; label: string }[];
+  defaultInstructions: string;
+  /** На сервере есть ключ OpenRouter */
+  configured: boolean;
+  last30Days: { runs: number; replies: number; cost: number };
 }
 
 export interface IgDialogDetail {
@@ -42,6 +82,7 @@ export interface IgDialogDetail {
   window: IgReplyWindow;
   /** На сервере задан маркер — отправка включена */
   canSend: boolean;
+  ai: IgDialogAi;
   messages: IgMessage[];
 }
 
@@ -63,4 +104,31 @@ export const instagramApi = {
 
   send: (igUserId: string, text: string) =>
     http.post<{ data: IgMessage }>(`/instagram/dialogs/${igUserId}/messages`, { text }).then(r => r.data.data),
+
+  /** Уведомления из Instagram у своего аккаунта */
+  notifications: () =>
+    http.get<{ data: { muted: boolean } }>('/instagram/notifications').then(r => r.data.data),
+
+  setNotifications: (muted: boolean) =>
+    http.put<{ data: { muted: boolean } }>('/instagram/notifications', { muted }).then(r => r.data.data),
+
+  aiSettings: () =>
+    http.get<{ data: AiReplySettings }>('/instagram/ai/settings').then(r => r.data.data),
+
+  updateAiSettings: (data: { mode: AiReplyMode; model: string; instructions: string }) =>
+    http.put<{ data: AiReplySettings }>('/instagram/ai/settings', data).then(r => r.data.data),
+
+  /** Черновик ответа сейчас, при любом режиме */
+  aiSuggest: (igUserId: string) =>
+    http.post<{ data: { outcome: string; note?: string } }>(`/instagram/dialogs/${igUserId}/ai/suggest`).then(r => r.data.data),
+
+  aiDismiss: (igUserId: string) =>
+    http.post(`/instagram/dialogs/${igUserId}/ai/dismiss`).then(() => undefined),
+
+  /** Запись из черновика — в «Согласование» */
+  aiBooking: (igUserId: string) =>
+    http.post<{ data: { id: string } }>(`/instagram/dialogs/${igUserId}/ai/booking`).then(r => r.data.data),
+
+  aiPaused: (igUserId: string, paused: boolean) =>
+    http.put(`/instagram/dialogs/${igUserId}/ai/paused`, { paused }).then(() => undefined),
 };

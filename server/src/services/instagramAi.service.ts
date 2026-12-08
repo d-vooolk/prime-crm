@@ -1,0 +1,554 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { AiReplyMode, Prisma } from '@prisma/client';
+import sharp from 'sharp';
+import { z } from 'zod';
+import { env } from '../config/env';
+import { AppError } from '../middleware/errorHandler';
+import { prisma } from '../prisma/client';
+import { isLiteMode } from '../utils/liteMode';
+import { logger } from '../utils/logger';
+import { BRAND } from '../utils/publicRecordPage';
+import { ROLES } from '../utils/roles';
+import { bookingService } from './booking.service';
+import { replyWindow } from './instagram.logic';
+import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
+import {
+  AI_AUTHOR, AI_DEBOUNCE_MS, AI_HISTORY_MESSAGES, AI_MODELS, AiHistoryMessage, AiImage, aiNowText, aiSkipReason,
+  buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, imagesToLoad, parseBookingTime, splitForInstagram, toClaudeMessages,
+} from './instagramAi.logic';
+import { pushInBackground, pushService } from './push.service';
+
+/**
+ * Нейросеть в Instagram Direct. Клиент написал → ждём AI_DEBOUNCE_MS (он часто пишет несколькими
+ * сообщениями) → модель через OpenRouter (формат Anthropic Messages API) читает переписку с фото и
+ * отвечает. «Черновики» — ответ ждёт менеджера над полем ввода, «Автоответ» — уходит клиенту сам.
+ * Инструменты: загрузка дня, предложение записи в «Согласование», передача человеку.
+ */
+const OPENROUTER_BASE_URL = 'https://openrouter.ai/api';
+const SETTINGS_ID = 'singleton';
+/** Раундов «модель вызвала инструмент → ответ инструмента» на один ответ клиенту */
+const MAX_TOOL_ROUNDS = 6;
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/** Фото уменьшаются до этого размера по большей стороне: модели хватает, токенов меньше */
+const IMAGE_MAX_SIDE = 1280;
+
+let client: { key: string; api: Anthropic } | null = null;
+
+function api(): Anthropic | null {
+  const key = env.openrouterApiKey;
+  if (!key) return null;
+  if (client?.key !== key) {
+    client = { key, api: new Anthropic({ apiKey: key, baseURL: OPENROUTER_BASE_URL, timeout: 90_000, maxRetries: 2 }) };
+  }
+  return client.api;
+}
+
+async function getSettings() {
+  return prisma.aiReplySettings.upsert({
+    where: { id: SETTINGS_ID },
+    create: { id: SETTINGS_ID, instructions: DEFAULT_AI_INSTRUCTIONS },
+    update: {},
+  });
+}
+
+// ─── Инструменты ─────────────────────────────────────
+
+const TOOLS: Anthropic.Tool[] = [
+  {
+    name: 'check_day',
+    description: 'Проверить, есть ли место на работы в выбранный день. Возвращает, помещаются ли работы, и ближайшие свободные дни, если нет.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'Дата в формате YYYY-MM-DD' },
+        service_ids: { type: 'array', items: { type: 'string' }, description: 'id услуг из справочника, которые нужны клиенту' },
+      },
+      required: ['date', 'service_ids'],
+    },
+  },
+  {
+    name: 'propose_booking',
+    description: 'Записать клиента предварительно: запись уходит администратору на подтверждение. Вызывай, когда известны дата, время, имя, автомобиль и работы, и день проверен check_day.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'YYYY-MM-DD' },
+        time: { type: 'string', description: 'HH:mm' },
+        client_name: { type: 'string', description: 'Имя или ФИО клиента' },
+        car: { type: 'string', description: 'Марка, модель и год автомобиля' },
+        service_ids: { type: 'array', items: { type: 'string' } },
+        phone: { type: 'string', description: 'Телефон, если клиент его дал' },
+        summary: { type: 'string', description: 'Коротко для администратора: что нужно клиенту, тип оптики, договорённости' },
+      },
+      required: ['date', 'time', 'client_name', 'car', 'service_ids', 'summary'],
+    },
+  },
+  {
+    name: 'handoff_to_human',
+    description: 'Передать диалог администратору: дальше отвечает человек.',
+    input_schema: {
+      type: 'object',
+      properties: { reason: { type: 'string', description: 'Почему нужен человек — коротко для администратора' } },
+      required: ['reason'],
+    },
+  },
+  {
+    name: 'skip_reply',
+    description: 'Не отвечать клиенту: ответ не нужен (поблагодарил, попрощался, прислал реакцию).',
+    input_schema: {
+      type: 'object',
+      properties: { reason: { type: 'string' } },
+      required: ['reason'],
+    },
+  },
+];
+
+const checkDayInput = z.object({ date: z.string(), service_ids: z.array(z.string()).default([]) });
+const proposeInput = z.object({
+  date: z.string(),
+  time: z.string(),
+  client_name: z.string().trim().min(1).max(200),
+  car: z.string().trim().min(1).max(200),
+  service_ids: z.array(z.string()).min(1),
+  phone: z.string().trim().max(50).optional(),
+  summary: z.string().trim().max(2000).default(''),
+});
+const reasonInput = z.object({ reason: z.string().trim().max(1000).default('') });
+
+/** Запись, которую бот предлагает создать (в «Черновиках» — по кнопке менеджера) */
+export interface AiDraftBooking {
+  date: string;
+  time: string;
+  clientName: string;
+  car: string;
+  phone: string | null;
+  serviceIds: string[];
+  services: string[];
+  amount: number;
+  summary: string;
+}
+
+interface RunState {
+  mode: AiReplyMode;
+  igUserId: string;
+  username: string | null;
+  booking: AiDraftBooking | null;
+  handoff: string | null;
+  skip: string | null;
+  toolCalls: { name: string; input: unknown; result: string }[];
+}
+
+async function servicesByIds(ids: string[]) {
+  const unique = [...new Set(ids)];
+  const services = await prisma.service.findMany({
+    where: { id: { in: unique }, isActive: true },
+    select: { id: true, name: true, standardPrice: true, isProduct: true },
+  });
+  const missing = unique.filter(id => !services.some(s => s.id === id));
+  return { services, missing, amount: services.filter(s => !s.isProduct).reduce((sum, s) => sum + s.standardPrice, 0) };
+}
+
+async function runTool(name: string, rawInput: unknown, state: RunState): Promise<string> {
+  try {
+    if (name === 'check_day') {
+      const input = checkDayInput.parse(rawInput);
+      const { missing, amount } = await servicesByIds(input.service_ids);
+      if (missing.length) return `Ошибка: нет таких услуг: ${missing.join(', ')}`;
+      const workday = parseBookingTime(input.date, '12:00', new Date(0));
+      if ('error' in workday) return `Ошибка: ${workday.error}`;
+      const result = await bookingService.checkDay(input.date, amount);
+      return JSON.stringify({
+        date: input.date,
+        fits: result.fits,
+        nearest_free_days: result.suggestions
+          .map(d => d.date)
+          .filter(d => !('error' in parseBookingTime(d, '12:00', new Date(0)))),
+      });
+    }
+    if (name === 'propose_booking') {
+      const input = proposeInput.parse(rawInput);
+      const when = parseBookingTime(input.date, input.time, new Date());
+      if ('error' in when) return `Ошибка: ${when.error}`;
+      const { services, missing, amount } = await servicesByIds(input.service_ids);
+      if (missing.length) return `Ошибка: нет таких услуг: ${missing.join(', ')}`;
+      const day = await bookingService.checkDay(input.date, amount);
+      if (!day.fits) {
+        return `Ошибка: день занят. Ближайшие свободные: ${day.suggestions.map(d => d.date).join(', ') || 'нет в ближайший месяц'}`;
+      }
+      const booking: AiDraftBooking = {
+        date: input.date,
+        time: input.time,
+        clientName: input.client_name,
+        car: input.car,
+        phone: input.phone || null,
+        serviceIds: services.map(s => s.id),
+        services: services.map(s => s.name),
+        amount,
+        summary: input.summary,
+      };
+      if (state.mode === 'AUTO') await createProposal(booking, state.username);
+      state.booking = booking;
+      return 'Готово: запись создана предварительно, администратор подтвердит её.';
+    }
+    if (name === 'handoff_to_human') {
+      state.handoff = reasonInput.parse(rawInput).reason || 'без причины';
+      return 'Готово: администратор подключится к диалогу. Коротко скажи клиенту об этом.';
+    }
+    if (name === 'skip_reply') {
+      state.skip = reasonInput.parse(rawInput).reason || 'ответ не нужен';
+      return 'Готово: ответ клиенту не отправляется. Больше ничего не пиши.';
+    }
+    return `Ошибка: нет инструмента ${name}`;
+  } catch (err) {
+    if (err instanceof z.ZodError) return `Ошибка: неверные параметры (${err.issues.map(i => i.path.join('.')).join(', ')})`;
+    if (err instanceof AppError) return `Ошибка: ${err.message}`;
+    throw err;
+  }
+}
+
+async function createProposal(b: AiDraftBooking, username: string | null) {
+  const [y, m, d] = b.date.split('-').map(Number);
+  const [hh, mm] = b.time.split(':').map(Number);
+  const who = username ? `Instagram @${username}` : 'Instagram';
+  return bookingService.propose({
+    channel: 'instagram',
+    clientName: b.clientName,
+    phone: b.phone ?? undefined,
+    car: b.car,
+    scheduledAt: new Date(y, m - 1, d, hh, mm),
+    serviceIds: b.serviceIds,
+    amount: b.amount,
+    summary: [who, b.summary].filter(Boolean).join('. '),
+  });
+}
+
+// ─── Фото клиента ────────────────────────────────────
+
+/** Фото по временной ссылке Meta → JPEG до IMAGE_MAX_SIDE. Не скачалось — бот увидит «[фото]» */
+async function loadImage(url: string): Promise<AiImage | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > IMAGE_MAX_BYTES) return null;
+    const jpeg = await sharp(buf, { failOn: 'none' })
+      .rotate()
+      .resize({ width: IMAGE_MAX_SIDE, height: IMAGE_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return { mediaType: 'image/jpeg', data: jpeg.toString('base64') };
+  } catch (err) {
+    logger.warn('instagram ai: фото не загрузилось', { err });
+    return null;
+  }
+}
+
+// ─── Запуск ──────────────────────────────────────────
+
+interface RunOptions {
+  /** «Предложить ответ» вручную: черновик при любом режиме, даже если человек ведёт диалог */
+  manual?: boolean;
+}
+
+async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: string; note?: string }> {
+  if (await isLiteMode()) return { outcome: 'skip', note: 'lite' };
+  const settings = await getSettings();
+  const mode: AiReplyMode = opts.manual ? 'DRAFT' : settings.mode;
+  const [contact, recent, lastHuman, lastIncoming] = await Promise.all([
+    prisma.instagramContact.findUnique({ where: { igUserId } }),
+    prisma.instagramMessage.findMany({
+      where: { igUserId },
+      orderBy: { sentAt: 'desc' },
+      take: AI_HISTORY_MESSAGES,
+      select: { mid: true, fromUs: true, text: true, attachments: true, sentAt: true },
+    }),
+    prisma.instagramMessage.findFirst({
+      where: { igUserId, fromUs: true, byAi: false },
+      orderBy: { sentAt: 'desc' },
+      select: { sentAt: true },
+    }),
+    prisma.instagramMessage.findFirst({
+      where: { igUserId, fromUs: false },
+      orderBy: { sentAt: 'desc' },
+      select: { sentAt: true },
+    }),
+  ]);
+  const history = recent.reverse();
+  const last = history[history.length - 1] ?? null;
+  const window = replyWindow(lastIncoming?.sentAt ?? null);
+  const skip = aiSkipReason({
+    mode,
+    configured: !!api(),
+    paused: !opts.manual && (contact?.aiPaused ?? false),
+    lastMessage: last,
+    // Сам бот отвечает только в первые сутки: метка HUMAN_AGENT — для ответов живого сотрудника
+    windowOpen: mode === 'AUTO' ? window === 'open' : window !== 'closed',
+    lastHumanReplyAt: opts.manual ? null : lastHuman?.sentAt ?? null,
+    now: new Date(),
+  });
+  if (skip) {
+    if (opts.manual) throw new AppError(skipMessage(skip), 400);
+    return { outcome: 'skip', note: skip };
+  }
+
+  const started = Date.now();
+  const state: RunState = {
+    mode, igUserId, username: contact?.username ?? null, booking: null, handoff: null, skip: null, toolCalls: [],
+  };
+  const usage = { input: 0, output: 0, cost: 0 };
+  let reply = '';
+  try {
+    const services = await prisma.service.findMany({
+      where: { isActive: true, isProduct: false },
+      orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }],
+      select: { id: true, name: true, standardPrice: true, estimatedTime: true, category: { select: { name: true } } },
+    });
+    const system: Anthropic.TextBlockParam[] = [
+      {
+        type: 'text',
+        text: buildSystemPrompt(settings.instructions, services.map(s => ({
+          id: s.id, name: s.name, category: s.category.name, price: s.standardPrice, minutes: s.estimatedTime,
+        })), BRAND),
+        cache_control: { type: 'ephemeral' },
+      },
+      { type: 'text', text: aiNowText(new Date()) },
+    ];
+    const asHistory = history as unknown as AiHistoryMessage[];
+    const images = new Map<string, AiImage>();
+    await Promise.all(imagesToLoad(asHistory).map(async ({ key, url }) => {
+      const image = await loadImage(url);
+      if (image) images.set(key, image);
+    }));
+    const messages = toClaudeMessages(asHistory, images);
+    if (!messages.length) return { outcome: 'skip', note: 'empty' };
+
+    for (let round = 0; ; round++) {
+      const res = await api()!.messages.create({
+        model: settings.model,
+        max_tokens: 4000,
+        system,
+        tools: TOOLS,
+        messages,
+        // Переписка с клиентом — не сложная задача: меньше размышлений, быстрее и дешевле
+        output_config: { effort: 'low' },
+      });
+      usage.input += res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
+      usage.output += res.usage.output_tokens;
+      usage.cost += Number((res.usage as unknown as { cost?: number }).cost) || 0;
+      if (res.stop_reason === 'refusal') {
+        state.handoff = 'нейросеть отказалась отвечать';
+        reply = '';
+        break;
+      }
+      const toolUses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+      if (!toolUses.length || res.stop_reason !== 'tool_use') {
+        reply = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map(b => b.text).join('\n').trim();
+        break;
+      }
+      if (round >= MAX_TOOL_ROUNDS) throw new Error('слишком много вызовов инструментов');
+      messages.push({ role: 'assistant', content: res.content });
+      const results: Anthropic.ToolResultBlockParam[] = [];
+      for (const use of toolUses) {
+        const result = await runTool(use.name, use.input, state);
+        state.toolCalls.push({ name: use.name, input: use.input, result });
+        results.push({ type: 'tool_result', tool_use_id: use.id, content: result });
+      }
+      messages.push({ role: 'user', content: results });
+    }
+
+    if (state.skip) reply = '';
+    // Пока модель думала, клиент дописал или ответил человек — этот ответ устарел
+    const newest = await prisma.instagramMessage.findFirst({ where: { igUserId }, orderBy: { sentAt: 'desc' }, select: { mid: true } });
+    if (newest?.mid !== last?.mid) {
+      await writeLog(state, settings.model, 'stale', reply, null, usage, started);
+      return { outcome: 'stale' };
+    }
+
+    const outcome = state.handoff ? 'handoff' : reply ? 'reply' : 'skip';
+    if (mode === 'AUTO') {
+      for (const part of splitForInstagram(reply)) {
+        await instagramService.send(igUserId, part, { name: AI_AUTHOR }, true);
+      }
+      if (state.handoff) await pauseForHuman(igUserId, state.handoff, contact?.name || contact?.username || null);
+    } else {
+      await saveDraft(igUserId, reply, state);
+    }
+    await writeLog(state, settings.model, outcome, reply, state.handoff ?? state.skip, usage, started);
+    return { outcome, note: state.handoff ?? state.skip ?? undefined };
+  } catch (err) {
+    logger.error('instagram ai: ответ не получен', { err, igUserId });
+    await writeLog(state, settings.model, 'error', reply, err instanceof Error ? err.message.slice(0, 500) : 'ошибка', usage, started);
+    if (opts.manual) {
+      throw err instanceof AppError ? err : new AppError('Нейросеть не ответила, попробуйте ещё раз', 502);
+    }
+    return { outcome: 'error' };
+  }
+}
+
+function skipMessage(reason: string) {
+  if (reason === 'not-configured') return 'Нейросеть не настроена: нет ключа OpenRouter на сервере';
+  if (reason === 'answered' || reason === 'no-incoming') return 'Последнее сообщение — наше: отвечать пока не на что';
+  if (reason === 'window-closed') return 'Клиент писал больше 7 дней назад — ответить нельзя';
+  return 'Сейчас нейросеть не может ответить';
+}
+
+async function saveDraft(igUserId: string, reply: string, state: RunState) {
+  const note = state.handoff ? `Нужен администратор: ${state.handoff}` : state.skip && !reply ? `Отвечать не нужно: ${state.skip}` : null;
+  const data = {
+    aiDraft: reply || null,
+    aiDraftBooking: state.booking ? (state.booking as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+    aiDraftNote: note,
+    aiDraftAt: new Date(),
+  };
+  await prisma.instagramContact.upsert({ where: { igUserId }, create: { igUserId, ...data }, update: data });
+}
+
+async function pauseForHuman(igUserId: string, reason: string, who: string | null) {
+  await prisma.instagramContact.upsert({
+    where: { igUserId },
+    create: { igUserId, aiPaused: true, aiPauseReason: reason },
+    update: { aiPaused: true, aiPauseReason: reason },
+  });
+  pushInBackground(() => pushService.sendToRoleTopic(ROLES.MANAGER, INSTAGRAM_PUSH_TOPIC, {
+    title: 'Директ: нужен администратор',
+    body: `${who ?? 'Клиент'}: ${reason}`.slice(0, 200),
+    url: `/direct?u=${encodeURIComponent(igUserId)}`,
+    tag: `instagram-${igUserId}`,
+  }));
+}
+
+async function writeLog(
+  state: RunState, model: string, outcome: string, reply: string, note: string | null,
+  usage: { input: number; output: number; cost: number }, started: number,
+) {
+  await prisma.instagramAiLog.create({
+    data: {
+      igUserId: state.igUserId,
+      mode: state.mode,
+      model,
+      outcome,
+      reply: reply || null,
+      note,
+      toolCalls: state.toolCalls.length ? (state.toolCalls as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+      inputTokens: usage.input,
+      outputTokens: usage.output,
+      cost: usage.cost,
+      durationMs: Date.now() - started,
+    },
+  }).catch(err => logger.warn('instagram ai: журнал не записан', { err }));
+}
+
+// ─── Очередь: ждём, пока клиент допишет; один запуск на диалог за раз ──
+
+const timers = new Map<string, NodeJS.Timeout>();
+const running = new Set<string>();
+const again = new Set<string>();
+
+function schedule(igUserId: string, delay = AI_DEBOUNCE_MS) {
+  clearTimeout(timers.get(igUserId));
+  timers.set(igUserId, setTimeout(() => {
+    timers.delete(igUserId);
+    start(igUserId);
+  }, delay));
+}
+
+function start(igUserId: string) {
+  if (running.has(igUserId)) {
+    again.add(igUserId);
+    return;
+  }
+  running.add(igUserId);
+  run(igUserId)
+    .catch(err => logger.error('instagram ai: сбой запуска', { err, igUserId }))
+    .finally(() => {
+      running.delete(igUserId);
+      if (again.delete(igUserId)) schedule(igUserId, 1000);
+    });
+}
+
+async function clearDraft(igUserId: string) {
+  await prisma.instagramContact.updateMany({
+    where: { igUserId, OR: [{ aiDraft: { not: null } }, { aiDraftNote: { not: null } }, { aiDraftBooking: { not: Prisma.DbNull } }] },
+    data: { aiDraft: null, aiDraftBooking: Prisma.DbNull, aiDraftNote: null, aiDraftAt: null },
+  });
+}
+
+instagramHooks.onIncoming = (igUserId) => {
+  // Прежний черновик отвечал на старые сообщения — убираем, новый будет после паузы
+  clearDraft(igUserId).catch(err => logger.warn('instagram ai: черновик не очищен', { err }));
+  schedule(igUserId);
+};
+instagramHooks.onOutgoing = (igUserId) => {
+  clearDraft(igUserId).catch(err => logger.warn('instagram ai: черновик не очищен', { err }));
+};
+
+// ─── Для раздела «Директ» и настроек ─────────────────
+
+export const instagramAiService = {
+  async settings() {
+    const s = await getSettings();
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [stats] = await prisma.$queryRaw<{ runs: number; replies: number; cost: number }[]>`
+      SELECT count(*)::int AS runs,
+        count(*) FILTER (WHERE outcome IN ('reply', 'handoff'))::int AS replies,
+        coalesce(sum(cost), 0)::float AS cost
+      FROM "InstagramAiLog" WHERE "createdAt" >= ${since}`;
+    return {
+      mode: s.mode,
+      model: s.model,
+      instructions: s.instructions,
+      updatedAt: s.updatedAt,
+      updatedByName: s.updatedByName,
+      models: AI_MODELS,
+      defaultInstructions: DEFAULT_AI_INSTRUCTIONS,
+      configured: !!env.openrouterApiKey,
+      last30Days: stats ?? { runs: 0, replies: 0, cost: 0 },
+    };
+  },
+
+  async updateSettings(data: { mode: AiReplyMode; model: string; instructions: string }, userName: string) {
+    if (!AI_MODELS.some(m => m.id === data.model)) throw new AppError('Неизвестная модель', 400);
+    await prisma.aiReplySettings.upsert({
+      where: { id: SETTINGS_ID },
+      create: { id: SETTINGS_ID, ...data, updatedByName: userName },
+      update: { ...data, updatedByName: userName },
+    });
+    return instagramAiService.settings();
+  },
+
+  /** «Предложить ответ» в диалоге: черновик сейчас, без паузы */
+  async suggest(igUserId: string) {
+    if (running.has(igUserId)) throw new AppError('Нейросеть уже готовит ответ', 409);
+    running.add(igUserId);
+    try {
+      return await run(igUserId, { manual: true });
+    } finally {
+      running.delete(igUserId);
+    }
+  },
+
+  async dismissDraft(igUserId: string) {
+    await clearDraft(igUserId);
+  },
+
+  /** Запись из черновика — в «Согласование» (режим «Черновики»: решает менеджер) */
+  async createDraftBooking(igUserId: string) {
+    const contact = await prisma.instagramContact.findUnique({ where: { igUserId } });
+    const booking = contact?.aiDraftBooking as unknown as AiDraftBooking | null;
+    if (!booking) throw new AppError('Нейросеть не предлагала запись', 404);
+    const proposal = await createProposal(booking, contact?.username ?? null);
+    await prisma.instagramContact.update({ where: { igUserId }, data: { aiDraftBooking: Prisma.DbNull } });
+    return { id: proposal.id };
+  },
+
+  /** Бот в диалоге: выключить (ведёт человек) или вернуть */
+  async setPaused(igUserId: string, paused: boolean) {
+    await prisma.instagramContact.upsert({
+      where: { igUserId },
+      create: { igUserId, aiPaused: paused, aiPauseReason: paused ? 'выключено вручную' : null },
+      update: { aiPaused: paused, aiPauseReason: paused ? 'выключено вручную' : null },
+    });
+    // Вернули бота, а клиент ждёт ответа — пусть ответит
+    if (!paused) schedule(igUserId, 1000);
+  },
+};

@@ -202,6 +202,8 @@ model InstagramMessage {
   // Ответ из CRM, эхо которого от Meta ещё не пришло: у эха другой mid, сопоставляется по тексту и времени
   // (matchSentEcho в instagram.logic.ts) и забирает mid себе — без дубля
   awaitingEcho Boolean @default(false)
+  // Написала нейросеть сама (режим «Автоответ»); черновик, отправленный менеджером, — его ответ
+  byAi        Boolean  @default(false)
   createdAt   DateTime @default(now())
 
   @@index([igUserId, sentAt])
@@ -217,6 +219,53 @@ model InstagramContact {
   fetchedAt  DateTime?
   // Входящие позже — непрочитанные
   readAt     DateTime?
+  // Нейросеть (services/instagramAi.service.ts). Черновик ответа — режим «Черновики»: показывается
+  // над полем ввода, отправляет менеджер. aiDraftBooking — запись, которую бот предлагает создать
+  aiDraft        String?
+  aiDraftBooking Json?
+  aiDraftNote    String?
+  aiDraftAt      DateTime?
+  // Бот в этом диалоге молчит: передал человеку или выключили вручную
+  aiPaused       Boolean   @default(false)
+  aiPauseReason  String?
+}
+
+// Ответы нейросети в Instagram (OpenRouter). Одна строка; по умолчанию выключено
+model AiReplySettings {
+  id            String      @id @default("singleton")
+  mode          AiReplyMode @default(OFF)
+  // id модели OpenRouter
+  model         String      @default("anthropic/claude-sonnet-5.5")
+  // Знания и правила сервиса — дописываются к инструкции бота
+  instructions  String      @default("")
+  updatedAt     DateTime    @updatedAt
+  updatedByName String?
+}
+
+enum AiReplyMode {
+  OFF // выключено
+  DRAFT // пишет черновик, отправляет менеджер
+  AUTO // отвечает сам
+}
+
+// Запуски нейросети: что ответила, какие инструменты вызвала, сколько стоило (OpenRouter usage.cost)
+model InstagramAiLog {
+  id           String      @id @default(cuid())
+  igUserId     String
+  mode         AiReplyMode
+  model        String
+  // reply — ответ/черновик, skip — отвечать не нужно, handoff — передал человеку, error — ошибка
+  outcome      String
+  reply        String?
+  note         String?
+  toolCalls    Json?
+  inputTokens  Int         @default(0)
+  outputTokens Int         @default(0)
+  cost         Float       @default(0)
+  durationMs   Int         @default(0)
+  createdAt    DateTime    @default(now())
+
+  @@index([createdAt])
 }
 
 // Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка
@@ -1144,6 +1193,16 @@ model StockMovement {
 // --- Пуш-уведомления (PWA) ---
 // Подписка одного устройства (браузера) пользователя. userId — id сотрудника или 'master'.
 // Мёртвые подписки (браузер ответил 404/410) удаляются при отправке.
+// Пользователь не получает пуши этой темы (instagram — сообщения в «Директе»). userId — как у
+// PushSubscription: id сотрудника или master
+model PushMute {
+  userId    String
+  topic     String
+  createdAt DateTime @default(now())
+
+  @@id([userId, topic])
+}
+
 model PushSubscription {
   id        String   @id @default(cuid())
   endpoint  String   @unique

@@ -44,6 +44,8 @@ export const env = {
    */
   get instagramAccessToken() { return process.env.INSTAGRAM_ACCESS_TOKEN || ''; },
   get instagramAccountId() { return process.env.INSTAGRAM_ACCOUNT_ID || ''; },
+  /** Нейросеть для ответов в Instagram (services/instagramAi.service.ts) — ключ OpenRouter; пусто — бот выключен */
+  get openrouterApiKey() { return process.env.OPENROUTER_API_KEY || ''; },
   /** Адрес страниц записи для клиента: ссылка в SMS — <адрес>/<код записи> */
   get publicRecordUrl() { return (process.env.PUBLIC_RECORD_URL || 'https://zapis.prime-auto.by').replace(/\/+$/, ''); },
   /**

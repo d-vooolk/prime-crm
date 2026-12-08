@@ -92,6 +92,17 @@ export const pushService = {
     await pushService.sendToUsers(users.map(u => u.id), payload);
   },
 
+  /** Как sendToRole, но без тех, кто выключил эту тему у себя (PushMute; instagram — «Директ») */
+  async sendToRoleTopic(minRole: typeof ROLES[keyof typeof ROLES], topic: string, payload: PushPayload) {
+    if (!ensureConfigured()) return;
+    const [ids, muted] = await Promise.all([
+      pushService.roleUserIds(minRole),
+      prisma.pushMute.findMany({ where: { topic }, select: { userId: true } }),
+    ]);
+    const off = new Set(muted.map(m => m.userId));
+    await pushService.sendToUsers(ids.filter(id => !off.has(id)), payload);
+  },
+
   /** Всем пользователям с ролью minRole и выше (и мастер-доступу) */
   async sendToRole(minRole: typeof ROLES[keyof typeof ROLES], payload: PushPayload) {
     if (!ensureConfigured()) return;

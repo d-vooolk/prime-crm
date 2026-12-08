@@ -7,15 +7,18 @@ import { useAuthStore } from '@/store/authStore';
 import { AppDeviceSettings } from '@/components/AppDeviceSettings';
 import { BottomNavSettings } from './BottomNavSettings';
 import { UiScaleSettings } from './UiScaleSettings';
+import { InstagramSettings } from './InstagramSettings';
+import { canSeeDirect } from '@/utils/roles';
 import styles from './BasicTab.module.scss';
 
 /**
  * Тема, масштаб (компьютер) или нижняя панель (телефон), приложение на телефоне, уведомления
- * и выход — доступно всем, включая сотрудников
+ * и выход — доступно всем, включая сотрудников. Менеджерам и выше — ещё Instagram (уведомления, нейросеть)
  */
 export const BasicTab: React.FC = () => {
   const { theme, toggleTheme } = useUiStore();
   const logout = useAuthStore(s => s.logout);
+  const user = useAuthStore(s => s.user);
   const navigate = useNavigate();
   const isMobile = !Grid.useBreakpoint().md;
 
@@ -35,6 +38,7 @@ export const BasicTab: React.FC = () => {
       </div>
       {isMobile ? <BottomNavSettings /> : <UiScaleSettings />}
       <AppDeviceSettings />
+      {canSeeDirect(user) && <InstagramSettings />}
       <div className={styles.footer}>
         <Popconfirm title="Выйти из системы?" onConfirm={handleLogout} okText="Выйти" cancelText="Отмена">
           <Button danger icon={<LogoutOutlined />}>Выйти из системы</Button>

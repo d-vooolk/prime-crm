@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { IgMessage } from '@/api/instagram.api';
-import { dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
+import { bookingLine, dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
 
 const msg = (id: string, sentAt: string, fromUs = false): IgMessage => ({
-  id, mid: id, fromUs, text: id, attachments: null, sentAt, sentByName: null,
+  id, mid: id, fromUs, text: id, attachments: null, sentAt, sentByName: null, byAi: false,
 });
 
 describe('dialogTitle', () => {
@@ -54,5 +54,12 @@ describe('lastIncomingId', () => {
   it('последнее сообщение клиента, наши пропускаются', () => {
     expect(lastIncomingId([msg('a', '2026-12-09T10:00:00Z'), msg('b', '2026-12-09T11:00:00Z', true)])).toBe('a');
     expect(lastIncomingId([msg('b', '2026-12-09T11:00:00Z', true)])).toBeNull();
+  });
+});
+
+describe('bookingLine', () => {
+  it('имя, машина, дата и услуги', () => {
+    expect(bookingLine({ clientName: 'Иван', car: 'Audi A6 2012', date: '2026-12-10', time: '10:00', services: ['Линзы'] }))
+      .toBe('Иван, Audi A6 2012 — 10.12 в 10:00: Линзы');
   });
 });

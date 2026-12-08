@@ -1,0 +1,50 @@
+@use '@/styles/variables' as *;
+
+// Черновик — пунктирной рамкой фирменного цвета: видно, что это ещё не отправлено
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px dashed var(--color-brand);
+  border-radius: 12px;
+  background: var(--color-surface-2);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.note {
+  font-size: 13px;
+  color: var(--color-warning);
+}
+
+.text {
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+}
+
+.booking {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

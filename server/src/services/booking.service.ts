@@ -4,7 +4,7 @@ import type { AuthPayload } from '../middleware/auth.middleware';
 import { ROLES } from '../utils/roles';
 import { parseDay } from '../utils/date';
 import { pushService, pushInBackground } from './push.service';
-import { buildDayLoads, DayLoad, fitsDay, suggestDays, sumByDay } from './booking.logic';
+import { BOT_DAY_TOLERANCE, buildDayLoads, DayLoad, fitsDay, suggestDays, sumByDay } from './booking.logic';
 
 type ProposalRow = Awaited<ReturnType<typeof prisma.bookingProposal.findMany>>[number];
 
@@ -86,7 +86,11 @@ export const bookingService = {
     const day = parseDay(date);
     if (day < today()) throw new AppError('Дата уже прошла', 400);
     const loads = await dayLoads(day, 30);
-    return { day: loads[0], fits: fitsDay(loads[0], amount), suggestions: suggestDays(loads.slice(1), amount) };
+    return {
+      day: loads[0],
+      fits: fitsDay(loads[0], amount, BOT_DAY_TOLERANCE),
+      suggestions: suggestDays(loads.slice(1), amount, 3, BOT_DAY_TOLERANCE),
+    };
   },
 
   /** Для бота: предложение записи. Сумма — по стандартным ценам услуг, если бот её не знает */

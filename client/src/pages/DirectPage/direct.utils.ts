@@ -69,3 +69,10 @@ export function lastIncomingId(messages: IgMessage[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) if (!messages[i].fromUs) return messages[i].id;
   return null;
 }
+
+/** Предложенная нейросетью запись одной строкой: «Иван, Audi A6 2012 — 10.12 в 10:00: Линзы» */
+export function bookingLine(b: { clientName: string; car: string; date: string; time: string; services: string[] }): string {
+  const [y, m, d] = b.date.split('-');
+  const when = y && m && d ? `${d}.${m} в ${b.time}` : `${b.date} ${b.time}`;
+  return `${b.clientName}, ${b.car} — ${when}${b.services.length ? `: ${b.services.join(', ')}` : ''}`;
+}

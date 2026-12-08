@@ -15,7 +15,7 @@ import { useStockLowCount } from '@/hooks/useStock';
 import { useMailUnreadCount } from '@/hooks/useMail';
 import { useSiteLeadsNewCount } from '@/hooks/useSiteLeads';
 import { useBookingPendingCount } from '@/hooks/useBooking';
-import { useInstagramUnreadCount } from '@/hooks/useInstagram';
+import { useInstagramNotifications, useInstagramUnreadCount } from '@/hooks/useInstagram';
 import { useTasksMineCount } from '@/hooks/useTasks';
 import { useOnAppResume } from '@/hooks/useAppResume';
 import { NAV_ITEMS, NavItem } from './navItems';
@@ -40,8 +40,11 @@ export const SideBar: React.FC = () => {
   const { data: leadsNewCount = 0 } = useSiteLeadsNewCount(canSeeSiteLeads(user));
   // Записи от ИИ-бота, которые ждут согласования
   const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
-  // Диалоги в Instagram с непрочитанными сообщениями клиентов
-  const { data: directUnreadCount = 0 } = useInstagramUnreadCount(canSeeDirect(user));
+  // Диалоги в Instagram с непрочитанными сообщениями клиентов; кто выключил уведомления из Instagram — без счётчика
+  const { data: instagramNotifications } = useInstagramNotifications(canSeeDirect(user));
+  const instagramMuted = instagramNotifications?.muted ?? false;
+  const { data: directUnread = 0 } = useInstagramUnreadCount(canSeeDirect(user) && !instagramMuted);
+  const directUnreadCount = instagramMuted ? 0 : directUnread;
   // Невыполненные задания мне
   const { data: tasksMineCount = 0 } = useTasksMineCount(canSeeTasks(user));
   const navIcon = (item: NavItem) => {

@@ -31,6 +31,11 @@ describe('buildDayLoads', () => {
 
 describe('fitsDay', () => {
   const limit = 3500;
+  it('бот может превысить лимит на допуск', () => {
+    expect(fitsDay({ load: 3000, limit }, 900)).toBe(false);
+    expect(fitsDay({ load: 3000, limit }, 900, 400)).toBe(true);
+    expect(fitsDay({ load: 3000, limit }, 901, 400)).toBe(false);
+  });
   it('помещается, пока сумма не выходит за лимит', () => {
     expect(fitsDay({ load: 2000, limit }, 1500)).toBe(true);
     expect(fitsDay({ load: 2000, limit }, 1500.01)).toBe(false);

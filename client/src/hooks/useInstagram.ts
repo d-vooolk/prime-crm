@@ -7,6 +7,8 @@ export const instagramKeys = {
   dialogs: ['instagram', 'dialogs'] as const,
   unreadCount: ['instagram', 'unreadCount'] as const,
   dialog: (igUserId: string) => ['instagram', 'dialog', igUserId] as const,
+  notifications: ['instagram', 'notifications'] as const,
+  aiSettings: ['instagram', 'aiSettings'] as const,
 };
 
 /** Сообщения приходят вебхуком — открытая страница обновляется сама */
@@ -33,6 +35,22 @@ export const useInstagramUnreadCount = (enabled = true) => useQuery({
   staleTime: 30 * 1000,
   refetchInterval: 60 * 1000,
   meta: { silent: true },
+});
+
+/** Выключены ли у своего аккаунта уведомления из Instagram. enabled: false — роль без раздела */
+export const useInstagramNotifications = (enabled = true) => useQuery({
+  queryKey: instagramKeys.notifications,
+  queryFn: instagramApi.notifications,
+  enabled,
+  staleTime: 5 * 60 * 1000,
+  meta: { silent: true },
+});
+
+export const useAiReplySettings = (enabled = true) => useQuery({
+  queryKey: instagramKeys.aiSettings,
+  queryFn: instagramApi.aiSettings,
+  enabled,
+  meta: { errorTitle: 'Не удалось загрузить настройки нейросети' },
 });
 
 export function useInvalidateInstagram() {

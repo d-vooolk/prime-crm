@@ -308,3 +308,25 @@
 .noticeClosed {
   color: var(--color-error);
 }
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.aiSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aiSwitchLabel {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+
+  @include mobile {
+    display: none;
+  }
+}

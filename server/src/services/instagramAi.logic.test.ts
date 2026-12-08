@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
+  imagesToLoad, parseBookingTime, splitForInstagram, toClaudeMessages,
+} from './instagramAi.logic';
+
+const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
+  mid, fromUs, text, attachments,
+});
+
+describe('toClaudeMessages', () => {
+  it('клиент — user, мы — assistant, подряд идущие склеиваются, наше начало отбрасывается', () => {
+    const result = toClaudeMessages([
+      msg('0', true, 'Здравствуйте!'),
+      msg('1', false, 'Привет'),
+      msg('2', false, 'Сколько стоят линзы?'),
+      msg('3', true, 'Какая у вас машина?'),
+    ], new Map());
+    expect(result.map(m => m.role)).toEqual(['user', 'assistant']);
+    expect(result[0].content).toEqual([{ type: 'text', text: 'Привет' }, { type: 'text', text: 'Сколько стоят линзы?' }]);
+  });
+
+  it('загруженное фото — картинкой, остальные вложения — пометкой', () => {
+    const result = toClaudeMessages([
+      msg('1', false, 'Вот фара', [{ type: 'image', url: 'u1' }, { type: 'audio', url: 'u2' }]),
+    ], new Map([['1:0', { mediaType: 'image/jpeg', data: 'AAA' }]]));
+    const blocks = result[0].content as { type: string }[];
+    expect(blocks.map(b => b.type)).toEqual(['image', 'text', 'text']);
+    expect(blocks[1]).toEqual({ type: 'text', text: '[голосовое сообщение — прослушать не могу]' });
+  });
+});
+
+describe('imagesToLoad', () => {
+  it('только фото клиента, последние', () => {
+    const history = Array.from({ length: AI_MAX_IMAGES + 2 }, (_, i) => msg(String(i), false, null, [{ type: 'image', url: `u${i}` }]));
+    history.push(msg('us', true, null, [{ type: 'image', url: 'ours' }]));
+    const keys = imagesToLoad(history).map(i => i.key);
+    expect(keys).toHaveLength(AI_MAX_IMAGES);
+    expect(keys[0]).toBe('2:0');
+    expect(keys).not.toContain('us:0');
+  });
+});
+
+describe('aiSkipReason', () => {
+  const now = new Date('2026-12-09T12:00:00Z');
+  const base = {
+    mode: 'AUTO' as const, configured: true, paused: false, lastMessage: { fromUs: false },
+    windowOpen: true, lastHumanReplyAt: null, now,
+  };
+
+  it('отвечает на сообщение клиента', () => {
+    expect(aiSkipReason(base)).toBeNull();
+  });
+
+  it('молчит: выключено, пауза, уже ответили, окно закрыто', () => {
+    expect(aiSkipReason({ ...base, mode: 'OFF' })).toBe('off');
+    expect(aiSkipReason({ ...base, paused: true })).toBe('paused');
+    expect(aiSkipReason({ ...base, lastMessage: { fromUs: true } })).toBe('answered');
+    expect(aiSkipReason({ ...base, windowOpen: false })).toBe('window-closed');
+  });
+
+  it('недавно отвечал человек — автоответ молчит, черновик пишется', () => {
+    const lastHumanReplyAt = new Date(now.getTime() - AI_HUMAN_TAKEOVER_MS + 60_000);
+    expect(aiSkipReason({ ...base, lastHumanReplyAt })).toBe('human-active');
+    expect(aiSkipReason({ ...base, mode: 'DRAFT', lastHumanReplyAt })).toBeNull();
+    expect(aiSkipReason({ ...base, lastHumanReplyAt: new Date(now.getTime() - AI_HUMAN_TAKEOVER_MS - 1) })).toBeNull();
+  });
+});
+
+describe('parseBookingTime', () => {
+  const now = new Date(2026, 11, 9, 12, 0); // среда
+
+  it('рабочий день и часы — дата записи', () => {
+    const r = parseBookingTime('2026-12-10', '10:30', now);
+    expect('at' in r && r.at.getHours()).toBe(10);
+  });
+
+  it('прошлое, выходные и нерабочие часы — ошибка', () => {
+    expect(parseBookingTime('2026-12-09', '11:00', now)).toHaveProperty('error');
+    expect(parseBookingTime('2026-12-12', '10:00', now)).toHaveProperty('error');
+    expect(parseBookingTime('2026-12-10', '19:00', now)).toHaveProperty('error');
+    expect(parseBookingTime('2026-12-10', '08:59', now)).toHaveProperty('error');
+    expect(parseBookingTime('2026-02-30', '10:00', now)).toHaveProperty('error');
+    expect(parseBookingTime('10.12.2026', '10:00', now)).toHaveProperty('error');
+  });
+});
+
+describe('splitForInstagram', () => {
+  it('короткий — одним сообщением, длинный — по абзацам и словам', () => {
+    expect(splitForInstagram('Привет')).toEqual(['Привет']);
+    expect(splitForInstagram('aaaa\n\nbbbb', 6)).toEqual(['aaaa', 'bbbb']);
+    const parts = splitForInstagram('слово '.repeat(50), 40);
+    expect(parts.every(p => p.length <= 40)).toBe(true);
+    expect(parts.join(' ').split(' ').filter(Boolean)).toHaveLength(50);
+  });
+});
+
+describe('buildSystemPrompt / aiNowText', () => {
+  it('в инструкции — правила мастерской и справочник, время — отдельно', () => {
+    const prompt = buildSystemPrompt('Гарантия 1 год', [{ id: 's1', name: 'Линзы', category: 'Ретрофит', price: 300, minutes: 240 }],
+      { address: 'Минск', hours: 'Пн–Пт', phone: '+375', site: 'https://x' });
+    expect(prompt).toContain('Гарантия 1 год');
+    expect(prompt).toContain('s1 | Ретрофит | Линзы | от 300 р. | 240 мин');
+    expect(aiNowText(new Date(2026, 11, 9, 14, 5))).toBe('Сейчас среда, 2026-12-09, 14:05 (Минск).');
+  });
+});

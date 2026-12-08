@@ -15,10 +15,22 @@ import { pushInBackground, pushService } from './push.service';
 const GRAPH = 'https://graph.facebook.com/v21.0';
 /** Профиль собеседника (имя, @username, аватар) перечитывается не чаще раза в сутки */
 const PROFILE_TTL_MS = 24 * 60 * 60 * 1000;
+/** Тема пушей «Директа»: кто выключил её у себя (PushMute), уведомлений о сообщениях не получает */
+export const INSTAGRAM_PUSH_TOPIC = 'instagram';
 /** Сообщений в открытом диалоге — последние */
 const DIALOG_MESSAGES = 300;
 
 interface AuthorUser { name: string }
+
+/**
+ * Сигналы для нейросети (services/instagramAi.service.ts подписывается при загрузке): клиент написал —
+ * через паузу бот готовит ответ; ответили мы — черновик больше не нужен. Без прямого импорта: иначе
+ * сервисы импортировали бы друг друга
+ */
+export const instagramHooks: {
+  onIncoming: (igUserId: string) => void;
+  onOutgoing: (igUserId: string) => void;
+} = { onIncoming: () => {}, onOutgoing: () => {} };
 
 export interface IgDialog {
   igUserId: string;
@@ -95,7 +107,9 @@ async function lastIncomingAt(igUserId: string): Promise<Date | null> {
   return last?.sentAt ?? null;
 }
 
-const MESSAGE_SELECT = { id: true, mid: true, fromUs: true, text: true, attachments: true, sentAt: true, sentByName: true } as const;
+const MESSAGE_SELECT = {
+  id: true, mid: true, fromUs: true, text: true, attachments: true, sentAt: true, sentByName: true, byAi: true,
+} as const;
 
 /** Пришло эхо — ищем ответ из CRM, который его ждёт. Нашёлся — mid эха переходит к нему */
 async function claimEcho(igUserId: string, mid: string, text: string | null, sentAt: Date): Promise<boolean> {
@@ -118,7 +132,9 @@ async function claimEcho(igUserId: string, mid: string, text: string | null, sen
  * Эхо обогнало ответ Meta на отправку и уже записано без автора — подписываем его.
  * Нет такого — ответ сохраняется сам и ждёт эхо (awaitingEcho)
  */
-async function saveSent(igUserId: string, sendId: string | undefined, text: string, sentAt: Date, author: string) {
+async function saveSent(
+  igUserId: string, sendId: string | undefined, text: string, sentAt: Date, author: string, byAi: boolean,
+) {
   const echoes = await prisma.instagramMessage.findMany({
     where: {
       igUserId,
@@ -131,14 +147,14 @@ async function saveSent(igUserId: string, sendId: string | undefined, text: stri
   });
   const echo = matchSentEcho(echoes, { text, sentAt });
   if (echo) {
-    return prisma.instagramMessage.update({ where: { id: echo.id }, data: { sentByName: author }, select: MESSAGE_SELECT });
+    return prisma.instagramMessage.update({ where: { id: echo.id }, data: { sentByName: author, byAi }, select: MESSAGE_SELECT });
   }
   // Без id отправки сообщение всё равно ушло — сохраняем под своим, эхо его заменит
   const mid = sendId || `crm-${igUserId}-${sentAt.getTime()}`;
   return prisma.instagramMessage.upsert({
     where: { mid },
-    create: { mid, igUserId, fromUs: true, text, sentAt, sentByName: author, awaitingEcho: true },
-    update: { sentByName: author },
+    create: { mid, igUserId, fromUs: true, text, sentAt, sentByName: author, awaitingEcho: true, byAi },
+    update: { sentByName: author, byAi },
     select: MESSAGE_SELECT,
   });
 }
@@ -147,7 +163,7 @@ function pushIncoming(igUserId: string, text: string | null, attachments: IgAtta
   pushInBackground(async () => {
     const contact = await prisma.instagramContact.findUnique({ where: { igUserId } });
     const who = contact?.name || (contact?.username ? `@${contact.username}` : 'Instagram');
-    await pushService.sendToRole(ROLES.MANAGER, {
+    await pushService.sendToRoleTopic(ROLES.MANAGER, INSTAGRAM_PUSH_TOPIC, {
       title: `Директ: ${who}`,
       body: text?.slice(0, 160) || (attachments.length ? 'Вложение' : 'Новое сообщение'),
       url: `/direct?u=${encodeURIComponent(igUserId)}`,
@@ -190,9 +206,11 @@ export const instagramService = {
       if (e.fromUs) {
         // Ответили из приложения Instagram — диалог прочитан
         await markReadUntil(e.igUserId, e.sentAt);
+        instagramHooks.onOutgoing(e.igUserId);
       } else {
         await refreshContact(e.igUserId).catch(err => logger.warn('instagram: профиль собеседника не прочитан', { err }));
         pushIncoming(e.igUserId, e.text, e.attachments);
+        instagramHooks.onIncoming(e.igUserId);
       }
     }
     logger.info('instagram: сообщения сохранены', { count: events.length });
@@ -250,15 +268,44 @@ export const instagramService = {
       lastIncomingAt: incomingAt,
       window: replyWindow(incomingAt),
       canSend: !!(env.instagramAccessToken && env.instagramAccountId),
+      // Нейросеть в этом диалоге: черновик ответа и пауза (services/instagramAi.service.ts)
+      ai: {
+        draft: contact?.aiDraft ?? null,
+        draftBooking: contact?.aiDraftBooking ?? null,
+        draftNote: contact?.aiDraftNote ?? null,
+        draftAt: contact?.aiDraftAt ?? null,
+        paused: contact?.aiPaused ?? false,
+        pauseReason: contact?.aiPauseReason ?? null,
+      },
       messages: latest.reverse(),
     };
+  },
+
+  /** Уведомления из Instagram у своего аккаунта: muted — не присылать пуши и не показывать счётчик */
+  async notifications(userId: string) {
+    const mute = await prisma.pushMute.findUnique({ where: { userId_topic: { userId, topic: INSTAGRAM_PUSH_TOPIC } } });
+    return { muted: !!mute };
+  },
+
+  async setNotifications(userId: string, muted: boolean) {
+    if (muted) {
+      await prisma.pushMute.upsert({
+        where: { userId_topic: { userId, topic: INSTAGRAM_PUSH_TOPIC } },
+        create: { userId, topic: INSTAGRAM_PUSH_TOPIC },
+        update: {},
+      });
+    } else {
+      await prisma.pushMute.deleteMany({ where: { userId, topic: INSTAGRAM_PUSH_TOPIC } });
+    }
+    return { muted };
   },
 
   async markRead(igUserId: string) {
     await markReadUntil(igUserId, new Date());
   },
 
-  async send(igUserId: string, text: string, user: AuthorUser) {
+  /** byAi — ответ нейросети в режиме «Автоответ» (автор — «Нейросеть») */
+  async send(igUserId: string, text: string, user: AuthorUser, byAi = false) {
     if (!env.instagramAccessToken || !env.instagramAccountId) {
       throw new AppError('Отправка в Instagram не настроена (INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_ACCOUNT_ID)', 503);
     }
@@ -273,7 +320,8 @@ export const instagramService = {
       body: sendMessageBody(igUserId, text, window),
     });
     const sentAt = new Date();
-    const message = await saveSent(igUserId, res.message_id, text, sentAt, user.name);
+    const message = await saveSent(igUserId, res.message_id, text, sentAt, user.name, byAi);
+    instagramHooks.onOutgoing(igUserId);
     await markReadUntil(igUserId, sentAt);
     logger.info('instagram: ответ отправлен', { igUserId, humanAgent: window === 'humanAgent' });
     return message;

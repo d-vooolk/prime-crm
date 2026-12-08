@@ -38,17 +38,21 @@ export function buildDayLoads(from: Date, days: number, byDay: Map<string, numbe
   return result;
 }
 
+/** Бот может записать с превышением лимита дня на эту сумму: стоимость работ он знает с погрешностью */
+export const BOT_DAY_TOLERANCE = 400;
+
 /**
  * Поместится ли работа в день. Пустой день принимает и работу дороже лимита — иначе её
- * некуда было бы записать. Сумма неизвестна (0) — день подходит, пока он не заполнен
+ * некуда было бы записать. Сумма неизвестна (0) — день подходит, пока он не заполнен.
+ * tolerance — на сколько можно превысить лимит
  */
-export function fitsDay(day: Pick<DayLoad, 'load' | 'limit'>, amount: number): boolean {
+export function fitsDay(day: Pick<DayLoad, 'load' | 'limit'>, amount: number, tolerance = 0): boolean {
   if (day.load <= 0) return true;
   if (amount <= 0) return day.load < day.limit;
-  return round2(day.load + amount) <= day.limit;
+  return round2(day.load + amount) <= day.limit + tolerance;
 }
 
 /** Ближайшие дни, куда работа помещается, — что бот предложит вместо занятого */
-export function suggestDays(days: DayLoad[], amount: number, count = 3): DayLoad[] {
-  return days.filter(d => fitsDay(d, amount)).slice(0, count);
+export function suggestDays(days: DayLoad[], amount: number, count = 3, tolerance = 0): DayLoad[] {
+  return days.filter(d => fitsDay(d, amount, tolerance)).slice(0, count);
 }
