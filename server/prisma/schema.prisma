@@ -199,6 +199,9 @@ model InstagramMessage {
   sentAt      DateTime
   // Кто ответил из CRM (раздел «Директ»); у ответов из приложения Instagram и у клиентов — пусто
   sentByName  String?
+  // Ответ из CRM, эхо которого от Meta ещё не пришло: у эха другой mid, сопоставляется по тексту и времени
+  // (matchSentEcho в instagram.logic.ts) и забирает mid себе — без дубля
+  awaitingEcho Boolean @default(false)
   createdAt   DateTime @default(now())
 
   @@index([igUserId, sentAt])

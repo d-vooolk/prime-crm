@@ -140,3 +140,20 @@ export function graphErrorMessage(body: unknown): string | null {
     : typeof err?.message === 'string' ? err.message : null;
   return msg?.trim() || null;
 }
+
+/**
+ * Эхо и ответ из CRM — одно сообщение: у Meta id отправки и mid эха разные, поэтому сверяются
+ * собеседник (выбран запросом), текст и время. Окно с запасом на задержку вебхука
+ */
+export const IG_ECHO_MATCH_MS = 2 * 60 * 1000;
+
+export function matchSentEcho<T extends { text: string | null; sentAt: Date }>(
+  candidates: T[],
+  echo: { text: string | null; sentAt: Date },
+): T | null {
+  const near = candidates
+    .filter(c => c.text === echo.text && Math.abs(c.sentAt.getTime() - echo.sentAt.getTime()) <= IG_ECHO_MATCH_MS)
+    .sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
+  // Два одинаковых ответа подряд — эхо по порядку: первое забирает самый ранний
+  return near[0] ?? null;
+}

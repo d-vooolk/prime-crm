@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { graphErrorMessage, parseWebhook, replyWindow, sendMessageBody, verifySignature } from './instagram.logic';
+import { graphErrorMessage, matchSentEcho, parseWebhook, replyWindow, sendMessageBody, verifySignature } from './instagram.logic';
 
 const sign = (body: Buffer, secret: string) => `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 
@@ -104,5 +104,21 @@ describe('graphErrorMessage', () => {
     expect(graphErrorMessage({ error: { message: '(#100) x' } })).toBe('(#100) x');
     expect(graphErrorMessage({})).toBeNull();
     expect(graphErrorMessage(null)).toBeNull();
+  });
+});
+
+describe('matchSentEcho', () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 9, 12, 0, s));
+
+  it('тот же текст в пределах двух минут — самый ранний ответ', () => {
+    const a = { id: 'a', text: 'ок', sentAt: at(10) };
+    const b = { id: 'b', text: 'ок', sentAt: at(20) };
+    expect(matchSentEcho([b, a], { text: 'ок', sentAt: at(9) })).toBe(a);
+  });
+
+  it('другой текст или давно — не то сообщение', () => {
+    const a = { id: 'a', text: 'ок', sentAt: at(10) };
+    expect(matchSentEcho([a], { text: 'да', sentAt: at(10) })).toBeNull();
+    expect(matchSentEcho([a], { text: 'ок', sentAt: new Date(at(10).getTime() + 3 * 60_000) })).toBeNull();
   });
 });

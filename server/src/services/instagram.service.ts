@@ -5,7 +5,7 @@ import { prisma } from '../prisma/client';
 import { isLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { ROLES } from '../utils/roles';
-import { IgAttachment, IgEvent, graphErrorMessage, replyWindow, sendMessageBody } from './instagram.logic';
+import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, graphErrorMessage, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
 import { pushInBackground, pushService } from './push.service';
 
 /**
@@ -95,6 +95,54 @@ async function lastIncomingAt(igUserId: string): Promise<Date | null> {
   return last?.sentAt ?? null;
 }
 
+const MESSAGE_SELECT = { id: true, mid: true, fromUs: true, text: true, attachments: true, sentAt: true, sentByName: true } as const;
+
+/** Пришло эхо — ищем ответ из CRM, который его ждёт. Нашёлся — mid эха переходит к нему */
+async function claimEcho(igUserId: string, mid: string, text: string | null, sentAt: Date): Promise<boolean> {
+  const waiting = await prisma.instagramMessage.findMany({
+    where: {
+      igUserId,
+      fromUs: true,
+      awaitingEcho: true,
+      sentAt: { gte: new Date(sentAt.getTime() - IG_ECHO_MATCH_MS), lte: new Date(sentAt.getTime() + IG_ECHO_MATCH_MS) },
+    },
+    select: { id: true, text: true, sentAt: true },
+  });
+  const sent = matchSentEcho(waiting, { text, sentAt });
+  if (!sent) return false;
+  await prisma.instagramMessage.update({ where: { id: sent.id }, data: { mid, awaitingEcho: false } });
+  return true;
+}
+
+/**
+ * Эхо обогнало ответ Meta на отправку и уже записано без автора — подписываем его.
+ * Нет такого — ответ сохраняется сам и ждёт эхо (awaitingEcho)
+ */
+async function saveSent(igUserId: string, sendId: string | undefined, text: string, sentAt: Date, author: string) {
+  const echoes = await prisma.instagramMessage.findMany({
+    where: {
+      igUserId,
+      fromUs: true,
+      sentByName: null,
+      awaitingEcho: false,
+      sentAt: { gte: new Date(sentAt.getTime() - IG_ECHO_MATCH_MS) },
+    },
+    select: { id: true, text: true, sentAt: true },
+  });
+  const echo = matchSentEcho(echoes, { text, sentAt });
+  if (echo) {
+    return prisma.instagramMessage.update({ where: { id: echo.id }, data: { sentByName: author }, select: MESSAGE_SELECT });
+  }
+  // Без id отправки сообщение всё равно ушло — сохраняем под своим, эхо его заменит
+  const mid = sendId || `crm-${igUserId}-${sentAt.getTime()}`;
+  return prisma.instagramMessage.upsert({
+    where: { mid },
+    create: { mid, igUserId, fromUs: true, text, sentAt, sentByName: author, awaitingEcho: true },
+    update: { sentByName: author },
+    select: MESSAGE_SELECT,
+  });
+}
+
 function pushIncoming(igUserId: string, text: string | null, attachments: IgAttachment[]) {
   pushInBackground(async () => {
     const contact = await prisma.instagramContact.findUnique({ where: { igUserId } });
@@ -118,10 +166,11 @@ export const instagramService = {
         await prisma.instagramMessage.deleteMany({ where: { mid: e.mid } });
         continue;
       }
-      // Meta повторяет доставку, если ответ задержался, — тот же mid не записываем второй раз.
-      // Свой ответ из CRM уже сохранён при отправке — его эхо тоже пропускается
+      // Meta повторяет доставку, если ответ задержался, — тот же mid не записываем второй раз
       const exists = await prisma.instagramMessage.findUnique({ where: { mid: e.mid }, select: { id: true } });
       if (exists) continue;
+      // Эхо ответа из CRM: он уже сохранён при отправке под id отправки — забирает mid эха
+      if (e.fromUs && await claimEcho(e.igUserId, e.mid, e.text, e.sentAt)) continue;
       try {
         await prisma.instagramMessage.create({
           data: {
@@ -188,7 +237,7 @@ export const instagramService = {
         where: { igUserId },
         orderBy: { sentAt: 'desc' },
         take: DIALOG_MESSAGES,
-        select: { id: true, mid: true, fromUs: true, text: true, attachments: true, sentAt: true, sentByName: true },
+        select: MESSAGE_SELECT,
       }),
       lastIncomingAt(igUserId),
     ]);
@@ -224,14 +273,7 @@ export const instagramService = {
       body: sendMessageBody(igUserId, text, window),
     });
     const sentAt = new Date();
-    // Без id сообщение всё равно ушло — сохраняем под своим, эхо от Meta добавит его ещё раз под настоящим
-    const mid = res.message_id || `crm-${igUserId}-${sentAt.getTime()}`;
-    const message = await prisma.instagramMessage.upsert({
-      where: { mid },
-      create: { mid, igUserId, fromUs: true, text, sentAt, sentByName: user.name },
-      update: { sentByName: user.name },
-      select: { id: true, mid: true, fromUs: true, text: true, attachments: true, sentAt: true, sentByName: true },
-    });
+    const message = await saveSent(igUserId, res.message_id, text, sentAt, user.name);
     await markReadUntil(igUserId, sentAt);
     logger.info('instagram: ответ отправлен', { igUserId, humanAgent: window === 'humanAgent' });
     return message;
