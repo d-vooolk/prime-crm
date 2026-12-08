@@ -58,6 +58,18 @@ describe('parseWebhook', () => {
       .toEqual([{ kind: 'deleted', mid: 'm4' }]);
   });
 
+  it('тестовое событие из кабинета Meta (changes, секунды строкой)', () => {
+    const [e] = parseWebhook({ object: 'instagram', entry: [{ id: '0', time: 1, changes: [{
+      field: 'messages',
+      value: { sender: { id: '12334' }, recipient: { id: '23245' }, timestamp: '1527459824', message: { mid: 'random_mid', text: 'random_text' } },
+    }] }] });
+    expect(e).toMatchObject({ kind: 'message', mid: 'random_mid', igUserId: '12334', text: 'random_text', sentAt: new Date(1527459824000) });
+  });
+
+  it('комментарии и другие поля changes пропускает', () => {
+    expect(parseWebhook({ object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: 'c1', text: 'класс' } }] }] })).toEqual([]);
+  });
+
   it('пропускает прочитано, реакции, чужие объекты и мусор', () => {
     expect(parseWebhook(wrap([{ sender: { id: 'CLIENT' }, read: { mid: 'm1' } }, null, { message: {} }]))).toEqual([]);
     expect(parseWebhook({ object: 'page', entry: [] })).toEqual([]);

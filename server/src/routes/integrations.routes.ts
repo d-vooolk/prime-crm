@@ -115,7 +115,19 @@ router.post('/instagram/webhook', (req: Request, res: Response) => {
     logger.warn('instagram: тело вебхука — не JSON');
     return;
   }
-  instagramService.saveEvents(parseWebhook(body))
+  const events = parseWebhook(body);
+  if (!events.length) {
+    // Только форма тела, без текста: видно, что Meta прислала (прочитано, реакции, комментарии)
+    const root = body as { object?: unknown; entry?: Record<string, unknown>[] } | null;
+    const entry = Array.isArray(root?.entry) ? root.entry[0] : undefined;
+    logger.info('instagram: в вебхуке нет сообщений', {
+      object: root?.object,
+      entryKeys: entry ? Object.keys(entry) : [],
+      fields: Array.isArray(entry?.changes) ? (entry.changes as { field?: unknown }[]).map(c => c?.field) : undefined,
+    });
+    return;
+  }
+  instagramService.saveEvents(events)
     .catch(err => logger.error('instagram: не удалось сохранить сообщения', { err }));
 });
 

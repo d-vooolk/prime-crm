@@ -41,7 +41,8 @@ export type IgEvent =
 interface RawMessaging {
   sender?: { id?: string };
   recipient?: { id?: string };
-  timestamp?: number;
+  // В настоящих событиях — миллисекунды числом, в тестовых из кабинета Meta — секунды строкой
+  timestamp?: number | string;
   message?: {
     mid?: string;
     text?: string;
@@ -51,16 +52,29 @@ interface RawMessaging {
   };
 }
 
+function toDate(ts: number | string | undefined): Date {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return new Date();
+  return new Date(n < 1e12 ? n * 1000 : n);
+}
+
 /**
  * Сообщения из тела вебхука. Остальное (прочитано, реакции, правки) пока не нужно — пропускаем,
  * как и всё, что пришло не в том виде: из-за одного кривого события не теряем остальные
  */
 export function parseWebhook(body: unknown): IgEvent[] {
-  const root = body as { object?: string; entry?: { messaging?: RawMessaging[] }[] } | null;
+  const root = body as {
+    object?: string;
+    entry?: { messaging?: RawMessaging[]; changes?: { field?: string; value?: RawMessaging }[] }[];
+  } | null;
   if (root?.object !== 'instagram' || !Array.isArray(root.entry)) return [];
   const events: IgEvent[] = [];
   for (const entry of root.entry) {
-    for (const m of Array.isArray(entry?.messaging) ? entry.messaging : []) {
+    // Настоящие сообщения приходят в messaging, кнопка «Тестировать» в кабинете Meta шлёт их в changes
+    const fromChanges = (Array.isArray(entry?.changes) ? entry.changes : [])
+      .filter(c => c?.field === 'messages' && c.value)
+      .map(c => c.value!);
+    for (const m of [...(Array.isArray(entry?.messaging) ? entry.messaging : []), ...fromChanges]) {
       const msg = m?.message;
       if (!msg?.mid) continue;
       if (msg.is_deleted) {
@@ -77,7 +91,7 @@ export function parseWebhook(body: unknown): IgEvent[] {
         fromUs,
         text: msg.text ?? null,
         attachments: (msg.attachments ?? []).map(a => ({ type: a?.type ?? 'unknown', url: a?.payload?.url ?? null })),
-        sentAt: new Date(typeof m.timestamp === 'number' ? m.timestamp : Date.now()),
+        sentAt: toDate(m.timestamp),
       });
     }
   }
