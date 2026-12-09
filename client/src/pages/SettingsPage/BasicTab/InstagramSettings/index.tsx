@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Input, Segmented, Select, Switch } from 'antd';
+import { Alert, Button, Input, InputNumber, Segmented, Select, Switch } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { AiReplyMode, instagramApi } from '@/api/instagram.api';
 import { instagramKeys, useAiReplySettings, useInstagramNotifications } from '@/hooks/useInstagram';
@@ -25,6 +25,9 @@ export const InstagramSettings: React.FC = () => {
   const [mode, setMode] = useState<AiReplyMode>('OFF');
   const [model, setModel] = useState('');
   const [instructions, setInstructions] = useState('');
+  const [biledPrice, setBiledPrice] = useState<number | null>(null);
+  const [ownModulesPrice, setOwnModulesPrice] = useState<number | null>(null);
+  const [inspectionStations, setInspectionStations] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -32,6 +35,9 @@ export const InstagramSettings: React.FC = () => {
     setMode(settings.mode);
     setModel(settings.model);
     setInstructions(settings.instructions);
+    setBiledPrice(settings.biledPrice);
+    setOwnModulesPrice(settings.ownModulesPrice);
+    setInspectionStations(settings.inspectionStations);
   }, [settings]);
 
   const toggleNotifications = async (on: boolean) => {
@@ -44,12 +50,18 @@ export const InstagramSettings: React.FC = () => {
     }
   };
 
-  const dirty = !!settings && (mode !== settings.mode || model !== settings.model || instructions !== settings.instructions);
+  const dirty = !!settings && (mode !== settings.mode || model !== settings.model || instructions !== settings.instructions
+    || biledPrice !== settings.biledPrice || ownModulesPrice !== settings.ownModulesPrice
+    || inspectionStations !== settings.inspectionStations);
+  const pricesValid = !!biledPrice && biledPrice > 0 && !!ownModulesPrice && ownModulesPrice > 0;
 
   const save = async () => {
+    if (!biledPrice || !ownModulesPrice) return;
     setSaving(true);
     try {
-      const result = await instagramApi.updateAiSettings({ mode, model, instructions });
+      const result = await instagramApi.updateAiSettings({
+        mode, model, instructions, biledPrice, ownModulesPrice, inspectionStations,
+      });
       qc.setQueryData(instagramKeys.aiSettings, result);
       notify.toast.success('Настройки нейросети сохранены');
     } catch (e) {
@@ -94,6 +106,31 @@ export const InstagramSettings: React.FC = () => {
             <Select value={model} onChange={setModel} options={settings.models.map(m => ({ value: m.id, label: m.label }))} />
           </div>
 
+          <div className={styles.prices}>
+            <div className={styles.field}>
+              <div className={basic.hint}>Bi-led двухчиповые под ключ, р.</div>
+              <InputNumber value={biledPrice} onChange={setBiledPrice} min={1} max={100000} step={50} />
+            </div>
+            <div className={styles.field}>
+              <div className={basic.hint}>Установка модулей клиента, р.</div>
+              <InputNumber value={ownModulesPrice} onChange={setOwnModulesPrice} min={1} max={100000} step={50} />
+            </div>
+          </div>
+          <div className={basic.hint}>
+            Меняются по сезону. Адаптив +100, топовые модули +200, BMW X5 E70 и X6 E71 +100, одночиповые −100 бот
+            считает от этой цены сам
+          </div>
+
+          <div className={styles.field}>
+            <div className={basic.hint}>Станции ТО, где с модулями проходят без вопросов — по строке на адрес</div>
+            <Input.TextArea
+              value={inspectionStations}
+              onChange={e => setInspectionStations(e.target.value)}
+              autoSize={{ minRows: 1, maxRows: 6 }}
+              maxLength={2000}
+            />
+          </div>
+
           <div className={styles.field}>
             <div className={styles.fieldHead}>
               <span className={basic.hint}>Знания и правила мастерской — гарантия, оплата, цены, чего не обещать</span>
@@ -115,7 +152,7 @@ export const InstagramSettings: React.FC = () => {
             <span className={basic.hint}>
               За 30 дней: ответов — {settings.last30Days.replies}, расход — ${settings.last30Days.cost.toFixed(2)}
             </span>
-            <Button type="primary" loading={saving} disabled={!dirty} onClick={save}>Сохранить</Button>
+            <Button type="primary" loading={saving} disabled={!dirty || !pricesValid} onClick={save}>Сохранить</Button>
           </div>
         </div>
       )}

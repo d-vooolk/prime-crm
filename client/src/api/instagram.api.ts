@@ -64,6 +64,12 @@ export interface AiReplySettings {
   mode: AiReplyMode;
   model: string;
   instructions: string;
+  /** Двухчиповые bi-led под ключ, р. */
+  biledPrice: number;
+  /** Установка модулей клиента, р. */
+  ownModulesPrice: number;
+  /** Станции ТО, где с модулями проходят без вопросов — по строке на адрес */
+  inspectionStations: string;
   updatedAt: string;
   updatedByName: string | null;
   models: { id: string; label: string }[];
@@ -115,7 +121,10 @@ export const instagramApi = {
   aiSettings: () =>
     http.get<{ data: AiReplySettings }>('/instagram/ai/settings').then(r => r.data.data),
 
-  updateAiSettings: (data: { mode: AiReplyMode; model: string; instructions: string }) =>
+  updateAiSettings: (data: {
+    mode: AiReplyMode; model: string; instructions: string; biledPrice: number; ownModulesPrice: number;
+    inspectionStations: string;
+  }) =>
     http.put<{ data: AiReplySettings }>('/instagram/ai/settings', data).then(r => r.data.data),
 
   /** Черновик ответа сейчас, при любом режиме */

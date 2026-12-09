@@ -11,6 +11,9 @@ const aiSettingsSchema = z.object({
   mode: z.enum(['OFF', 'DRAFT', 'AUTO']),
   model: z.string().trim().min(1).max(100),
   instructions: z.string().max(20_000),
+  biledPrice: z.number().positive().max(100_000),
+  ownModulesPrice: z.number().positive().max(100_000),
+  inspectionStations: z.string().max(2000),
 });
 const pausedSchema = z.object({ paused: z.boolean() });
 const notificationsSchema = z.object({ muted: z.boolean() });

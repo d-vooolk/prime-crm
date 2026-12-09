@@ -27,3 +27,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}

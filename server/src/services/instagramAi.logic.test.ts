@@ -98,8 +98,12 @@ describe('splitForInstagram', () => {
 describe('buildSystemPrompt / aiNowText', () => {
   it('в инструкции — правила мастерской и справочник, время — отдельно', () => {
     const prompt = buildSystemPrompt('Гарантия 1 год', [{ id: 's1', name: 'Линзы', category: 'Ретрофит', price: 300, minutes: 240 }],
-      { address: 'Минск', hours: 'Пн–Пт', phone: '+375', site: 'https://x' });
+      { address: 'Минск', hours: 'Пн–Пт', phone: '+375', site: 'https://x' }, { biled: 1200, ownModules: 800 }, 'Железнодорожная, 23');
     expect(prompt).toContain('Гарантия 1 год');
+    expect(prompt).toContain('Двухчиповые bi-led под ключ — 1200 р.');
+    expect(prompt).toContain('работа по установке — 800 р.');
+    expect(prompt).toContain('1100 р. для обычных фар');
+    expect(prompt).toContain('Железнодорожная, 23');
     expect(prompt).toContain('s1 | Ретрофит | Линзы | от 300 р. | 240 мин');
     expect(aiNowText(new Date(2026, 11, 9, 14, 5))).toBe('Сейчас среда, 2026-12-09, 14:05 (Минск).');
   });

@@ -14,7 +14,8 @@ import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
   AI_AUTHOR, AI_DEBOUNCE_MS, AI_HISTORY_MESSAGES, AI_MODELS, AiHistoryMessage, AiImage, aiNowText, aiSkipReason,
-  buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, imagesToLoad, parseBookingTime, splitForInstagram, toClaudeMessages,
+  buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
+  splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
 
@@ -46,7 +47,7 @@ function api(): Anthropic | null {
 async function getSettings() {
   return prisma.aiReplySettings.upsert({
     where: { id: SETTINGS_ID },
-    create: { id: SETTINGS_ID, instructions: DEFAULT_AI_INSTRUCTIONS },
+    create: { id: SETTINGS_ID, instructions: DEFAULT_AI_INSTRUCTIONS, inspectionStations: DEFAULT_INSPECTION_STATIONS },
     update: {},
   });
 }
@@ -68,7 +69,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'propose_booking',
-    description: 'Записать клиента предварительно: запись уходит администратору на подтверждение. Вызывай, когда известны дата, время, имя, автомобиль и работы, и день проверен check_day.',
+    description: 'Записать клиента. Запись попадает к администратору на проверку, после неё клиенту приходит SMS. Вызывай, когда известны дата, время, имя, телефон, автомобиль и работы, и день проверен check_day.',
     input_schema: {
       type: 'object',
       properties: {
@@ -77,10 +78,11 @@ const TOOLS: Anthropic.Tool[] = [
         client_name: { type: 'string', description: 'Имя или ФИО клиента' },
         car: { type: 'string', description: 'Марка, модель и год автомобиля' },
         service_ids: { type: 'array', items: { type: 'string' } },
-        phone: { type: 'string', description: 'Телефон, если клиент его дал' },
-        summary: { type: 'string', description: 'Коротко для администратора: что нужно клиенту, тип оптики, договорённости' },
+        phone: { type: 'string', description: 'Телефон клиента — на него уйдёт SMS с записью' },
+        summary: { type: 'string', description: 'Коротко для администратора: что нужно клиенту, тип оптики, названная цена, договорённости' },
+        admin_check: { type: 'string', description: 'Что администратору проверить или досчитать: рифлёные стёкла, обманки, неясный тип фар, свои модули клиента. Пусто, если нечего' },
       },
-      required: ['date', 'time', 'client_name', 'car', 'service_ids', 'summary'],
+      required: ['date', 'time', 'client_name', 'car', 'service_ids', 'phone', 'summary'],
     },
   },
   {
@@ -110,8 +112,9 @@ const proposeInput = z.object({
   client_name: z.string().trim().min(1).max(200),
   car: z.string().trim().min(1).max(200),
   service_ids: z.array(z.string()).min(1),
-  phone: z.string().trim().max(50).optional(),
+  phone: z.string().trim().min(5).max(50),
   summary: z.string().trim().max(2000).default(''),
+  admin_check: z.string().trim().max(1000).optional(),
 });
 const reasonInput = z.object({ reason: z.string().trim().max(1000).default('') });
 
@@ -180,15 +183,15 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
         time: input.time,
         clientName: input.client_name,
         car: input.car,
-        phone: input.phone || null,
+        phone: input.phone,
         serviceIds: services.map(s => s.id),
         services: services.map(s => s.name),
         amount,
-        summary: input.summary,
+        summary: [input.admin_check && `Проверить: ${input.admin_check}`, input.summary].filter(Boolean).join('\n'),
       };
       if (state.mode === 'AUTO') await createProposal(booking, state.username);
       state.booking = booking;
-      return 'Готово: запись создана предварительно, администратор подтвердит её.';
+      return 'Готово: клиент записан. Напиши ему, что записал, и что придёт SMS с записью и адресом.';
     }
     if (name === 'handoff_to_human') {
       state.handoff = reasonInput.parse(rawInput).reason || 'без причины';
@@ -308,7 +311,7 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
         type: 'text',
         text: buildSystemPrompt(settings.instructions, services.map(s => ({
           id: s.id, name: s.name, category: s.category.name, price: s.standardPrice, minutes: s.estimatedTime,
-        })), BRAND),
+        })), BRAND, { biled: settings.biledPrice, ownModules: settings.ownModulesPrice }, settings.inspectionStations),
         cache_control: { type: 'ephemeral' },
       },
       { type: 'text', text: aiNowText(new Date()) },
@@ -497,6 +500,9 @@ export const instagramAiService = {
       mode: s.mode,
       model: s.model,
       instructions: s.instructions,
+      biledPrice: s.biledPrice,
+      ownModulesPrice: s.ownModulesPrice,
+      inspectionStations: s.inspectionStations,
       updatedAt: s.updatedAt,
       updatedByName: s.updatedByName,
       models: AI_MODELS,
@@ -506,7 +512,13 @@ export const instagramAiService = {
     };
   },
 
-  async updateSettings(data: { mode: AiReplyMode; model: string; instructions: string }, userName: string) {
+  async updateSettings(
+    data: {
+      mode: AiReplyMode; model: string; instructions: string; biledPrice: number; ownModulesPrice: number;
+      inspectionStations: string;
+    },
+    userName: string,
+  ) {
     if (!AI_MODELS.some(m => m.id === data.model)) throw new AppError('Неизвестная модель', 400);
     await prisma.aiReplySettings.upsert({
       where: { id: SETTINGS_ID },

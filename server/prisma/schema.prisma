@@ -238,6 +238,11 @@ model AiReplySettings {
   model         String      @default("anthropic/claude-sonnet-5.5")
   // Знания и правила сервиса — дописываются к инструкции бота
   instructions  String      @default("")
+  // Цены для бота по сезону: двухчиповые bi-led под ключ и установка модулей клиента
+  biledPrice      Decimal   @default(1200) @db.Decimal(14, 2)
+  ownModulesPrice Decimal   @default(800) @db.Decimal(14, 2)
+  // Станции ТО, где с модулями проходят без вопросов — по строке на адрес
+  inspectionStations String @default("")
   updatedAt     DateTime    @updatedAt
   updatedByName String?
 }
