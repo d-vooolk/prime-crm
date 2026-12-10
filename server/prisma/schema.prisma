@@ -37,66 +37,66 @@ model Car {
 }
 
 model Record {
-  id                 String       @id @default(cuid())
-  clientId           String
-  carId              String
-  scheduledAt        DateTime
+  id                                  String            @id @default(cuid())
+  clientId                            String
+  carId                               String
+  scheduledAt                         DateTime
   // Мастер и приёмщик хранятся по ФИО (так считается зарплата), но это внешний ключ на
   // Serviceman.name с ON UPDATE CASCADE: переименование сотрудника переносится во всю историю
-  serviceman         String?
-  receptionist       String?
+  serviceman                          String?
+  receptionist                        String?
   // Откуда пришёл клиент — для статистики каналов привлечения (справочник в настройках)
-  clientSourceId     String?
-  notes              String?
+  clientSourceId                      String?
+  notes                               String?
   // Обнаруженные недостатки: пишет любая роль прямо в карточке записи, печатаются в акте
-  defects            String?
-  documentNumber     String?      @unique
+  defects                             String?
+  documentNumber                      String?           @unique
   // Случайный код страницы записи для клиента (zapis.prime-auto.by/<код>). Страница
   // открывается, только пока запись активна (services/publicRecord.service.ts)
-  publicToken        String?      @unique
-  status             RecordStatus @default(ACTIVE)
+  publicToken                         String?           @unique
+  status                              RecordStatus      @default(ACTIVE)
   // Запись перенесена из старой программы (имя файла заявки): только история клиента — без сделки,
   // не правится и не входит в статистику (дашборд, источники, календарь). bootstrap/legacyVisitsImport.ts
-  importKey          String?      @unique
-  smsLogs            SmsLog[]
-  isLegalEntity                Boolean      @default(false)
-  legalCompanyName             String?
-  legalAddress                 String?
-  legalActualAddress           String?
-  legalPostalAddress           String?
-  legalBankDetails             String?
-  legalBic                     String?
-  legalUnp                     String?
-  legalOkpo                    String?
-  legalPhone                   String?
-  legalEmail                   String?
-  legalRepresentativePosition          String?
-  legalRepresentativePositionGenitive  String?
-  legalRepresentative                  String?
-  legalRepresentativeGenitive          String?
-  legalBasis                           String?
-  legalVin                     String?
-  legalEndDate                 String?
+  importKey                           String?           @unique
+  smsLogs                             SmsLog[]
+  isLegalEntity                       Boolean           @default(false)
+  legalCompanyName                    String?
+  legalAddress                        String?
+  legalActualAddress                  String?
+  legalPostalAddress                  String?
+  legalBankDetails                    String?
+  legalBic                            String?
+  legalUnp                            String?
+  legalOkpo                           String?
+  legalPhone                          String?
+  legalEmail                          String?
+  legalRepresentativePosition         String?
+  legalRepresentativePositionGenitive String?
+  legalRepresentative                 String?
+  legalRepresentativeGenitive         String?
+  legalBasis                          String?
+  legalVin                            String?
+  legalEndDate                        String?
   // Гарантия на работу для юр. лица — указывается при оформлении, печатается в договоре
   // и подставляется в сделку при закрытии (варианты — как у физ. лиц)
-  legalWarranty                String?
-  executorSignatoryName                String?
-  executorSignatoryNameGenitive        String?
-  executorSignatoryPosition            String?
-  executorSignatoryPositionGenitive    String?
-  executorSignatoryBasis               String?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
-  client             Client       @relation(fields: [clientId], references: [id])
-  car                Car          @relation(fields: [carId], references: [id])
-  items              RecordItem[]
-  deal               Deal?
-  media              RecordMedia[]
-  siteLeads          SiteLead[]
-  bookingProposals   BookingProposal[]
-  servicemanRef      Serviceman?  @relation("RecordServiceman", fields: [serviceman], references: [name], onUpdate: Cascade, onDelete: Restrict)
-  receptionistRef    Serviceman?  @relation("RecordReceptionist", fields: [receptionist], references: [name], onUpdate: Cascade, onDelete: Restrict)
-  clientSource       ClientSource? @relation(fields: [clientSourceId], references: [id], onDelete: SetNull)
+  legalWarranty                       String?
+  executorSignatoryName               String?
+  executorSignatoryNameGenitive       String?
+  executorSignatoryPosition           String?
+  executorSignatoryPositionGenitive   String?
+  executorSignatoryBasis              String?
+  createdAt                           DateTime          @default(now())
+  updatedAt                           DateTime          @updatedAt
+  client                              Client            @relation(fields: [clientId], references: [id])
+  car                                 Car               @relation(fields: [carId], references: [id])
+  items                               RecordItem[]
+  deal                                Deal?
+  media                               RecordMedia[]
+  siteLeads                           SiteLead[]
+  bookingProposals                    BookingProposal[]
+  servicemanRef                       Serviceman?       @relation("RecordServiceman", fields: [serviceman], references: [name], onUpdate: Cascade, onDelete: Restrict)
+  receptionistRef                     Serviceman?       @relation("RecordReceptionist", fields: [receptionist], references: [name], onUpdate: Cascade, onDelete: Restrict)
+  clientSource                        ClientSource?     @relation(fields: [clientSourceId], references: [id], onDelete: SetNull)
 
   @@index([scheduledAt])
   @@index([status, scheduledAt])
@@ -187,38 +187,38 @@ enum BookingProposalStatus {
 // Переписка в Instagram Direct (вебхук routes/integrations.routes.ts → services/instagram.service.ts).
 // Пишутся и сообщения клиентов, и наши ответы (из приложения Instagram тоже) — диалог для бота
 model InstagramMessage {
-  id          String   @id @default(cuid())
+  id           String   @id @default(cuid())
   // id сообщения у Meta: повторная доставка вебхука не задваивает
-  mid         String   @unique
+  mid          String   @unique
   // Собеседник — Instagram-scoped id клиента
-  igUserId    String
-  fromUs      Boolean
-  text        String?
+  igUserId     String
+  fromUs       Boolean
+  text         String?
   // [{ type, url }] — ссылки Meta временные
-  attachments Json?
-  sentAt      DateTime
+  attachments  Json?
+  sentAt       DateTime
   // Кто ответил из CRM (раздел «Директ»); у ответов из приложения Instagram и у клиентов — пусто
-  sentByName  String?
+  sentByName   String?
   // Ответ из CRM, эхо которого от Meta ещё не пришло: у эха другой mid, сопоставляется по тексту и времени
   // (matchSentEcho в instagram.logic.ts) и забирает mid себе — без дубля
-  awaitingEcho Boolean @default(false)
+  awaitingEcho Boolean  @default(false)
   // Написала нейросеть сама (режим «Автоответ»); черновик, отправленный менеджером, — его ответ
-  byAi        Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  byAi         Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
   @@index([igUserId, sentAt])
 }
 
 // Собеседник в Instagram Direct: имя и @username из профиля (Graph API), когда диалог прочитан в CRM
 model InstagramContact {
-  igUserId   String    @id
-  username   String?
-  name       String?
+  igUserId       String    @id
+  username       String?
+  name           String?
   // Ссылка Meta на аватар — временная, обновляется вместе с профилем
-  profilePic String?
-  fetchedAt  DateTime?
+  profilePic     String?
+  fetchedAt      DateTime?
   // Входящие позже — непрочитанные
-  readAt     DateTime?
+  readAt         DateTime?
   // Нейросеть (services/instagramAi.service.ts). Черновик ответа — режим «Черновики»: показывается
   // над полем ввода, отправляет менеджер. aiDraftBooking — запись, которую бот предлагает создать
   aiDraft        String?
@@ -232,19 +232,60 @@ model InstagramContact {
 
 // Ответы нейросети в Instagram (OpenRouter). Одна строка; по умолчанию выключено
 model AiReplySettings {
-  id            String      @id @default("singleton")
-  mode          AiReplyMode @default(OFF)
+  id                 String      @id @default("singleton")
+  mode               AiReplyMode @default(OFF)
   // id модели OpenRouter
-  model         String      @default("anthropic/claude-sonnet-5.5")
+  model              String      @default("anthropic/claude-sonnet-5.5")
   // Знания и правила сервиса — дописываются к инструкции бота
-  instructions  String      @default("")
+  instructions       String      @default("")
   // Цены для бота по сезону: двухчиповые bi-led под ключ и установка модулей клиента
-  biledPrice      Decimal   @default(1200) @db.Decimal(14, 2)
-  ownModulesPrice Decimal   @default(800) @db.Decimal(14, 2)
+  biledPrice         Decimal     @default(1200) @db.Decimal(14, 2)
+  ownModulesPrice    Decimal     @default(800) @db.Decimal(14, 2)
   // Станции ТО, где с модулями проходят без вопросов — по строке на адрес
-  inspectionStations String @default("")
-  updatedAt     DateTime    @updatedAt
-  updatedByName String?
+  inspectionStations String      @default("")
+  // Прайс стёкол поставщика (GlassPrice): к цене за сторону добавляется наценка, $ за сторону
+  glassMarkupUsd     Decimal     @default(20) @db.Decimal(14, 2)
+  glassUpdatedAt     DateTime?
+  glassUpdatedByName String?
+  updatedAt          DateTime    @updatedAt
+  updatedByName      String?
+}
+
+// Вопросы на разбор для нейросети (раздел «Нейросеть» → «Вопросы»): бот не нашёл ответа в инструкции
+// (AI, инструмент save_question) или менеджер отправил диалог кнопкой «На разбор» (MANUAL).
+// Ответ можно дописать в «Знания и правила»
+model AiQuestion {
+  id             String           @id @default(cuid())
+  igUserId       String
+  source         AiQuestionSource
+  question       String
+  status         AiQuestionStatus @default(OPEN)
+  answer         String?
+  createdByName  String?
+  createdAt      DateTime         @default(now())
+  resolvedAt     DateTime?
+  resolvedByName String?
+
+  @@index([status, createdAt])
+}
+
+enum AiQuestionSource {
+  AI // записал бот
+  MANUAL // отправил менеджер из диалога
+}
+
+enum AiQuestionStatus {
+  OPEN // ждёт разбора
+  RESOLVED // разобран
+}
+
+// Прайс стёкол и световодов поставщика (таблица «СТЕКЛА»): цена в $ за одну сторону. Бот берёт отсюда,
+// если товара нет в магазине vdf.by; клиенту — (цена + наценка) по курсу Нацбанка, в рублях
+model GlassPrice {
+  id       String  @id @default(cuid())
+  name     String
+  stock    Int     @default(0)
+  priceUsd Decimal @db.Decimal(14, 2)
 }
 
 enum AiReplyMode {
@@ -276,7 +317,7 @@ model InstagramAiLog {
 // Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка
 model BookingSettings {
   id         String  @id @default(cuid())
-  dailyLimit Decimal @db.Decimal(14, 2) @default(3500)
+  dailyLimit Decimal @default(3500) @db.Decimal(14, 2)
 }
 
 model RecordMedia {
@@ -307,51 +348,51 @@ enum RecordStatus {
 }
 
 model RecordItem {
-  id              String     @id @default(cuid())
-  recordId        String
-  serviceId       String
-  price           Decimal @db.Decimal(14, 2)
-  quantity        Int        @default(1)
-  netProfit       Decimal? @db.Decimal(14, 2)
-  servicemanName  String?
-  servicemanSplit Json?
-  equipmentId     String?
-  prepaidAmount   Decimal @db.Decimal(14, 2)   @default(0)
-  prepaidByCard   Boolean @default(false)
+  id                    String      @id @default(cuid())
+  recordId              String
+  serviceId             String
+  price                 Decimal     @db.Decimal(14, 2)
+  quantity              Int         @default(1)
+  netProfit             Decimal?    @db.Decimal(14, 2)
+  servicemanName        String?
+  servicemanSplit       Json?
+  equipmentId           String?
+  prepaidAmount         Decimal     @default(0) @db.Decimal(14, 2)
+  prepaidByCard         Boolean     @default(false)
   // Предоплата в валюте: prepaidAmount — эквивалент в BYN, здесь исходная сумма и курс
   prepaidCurrency       String?
-  prepaidCurrencyAmount Decimal? @db.Decimal(14, 2)
+  prepaidCurrencyAmount Decimal?    @db.Decimal(14, 2)
   prepaidRate           Float?
-  record          Record     @relation(fields: [recordId], references: [id], onDelete: Cascade)
-  service         Service    @relation(fields: [serviceId], references: [id])
-  equipment       Equipment? @relation(fields: [equipmentId], references: [id])
-  servicemanRef   Serviceman? @relation("RecordItemServiceman", fields: [servicemanName], references: [name], onUpdate: Cascade, onDelete: Restrict)
+  record                Record      @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  service               Service     @relation(fields: [serviceId], references: [id])
+  equipment             Equipment?  @relation(fields: [equipmentId], references: [id])
+  servicemanRef         Serviceman? @relation("RecordItemServiceman", fields: [servicemanName], references: [name], onUpdate: Cascade, onDelete: Restrict)
 
   @@index([recordId])
   @@index([serviceId])
 }
 
 model Service {
-  id            String       @id @default(cuid())
-  name          String
-  categoryId    String
-  standardPrice Decimal @db.Decimal(14, 2)
-  estimatedTime Int
-  isActive      Boolean      @default(true)
-  hasEquipment  Boolean      @default(false)
-  isProduct     Boolean      @default(false)
-  customPercent Float?
+  id                       String       @id @default(cuid())
+  name                     String
+  categoryId               String
+  standardPrice            Decimal      @db.Decimal(14, 2)
+  estimatedTime            Int
+  isActive                 Boolean      @default(true)
+  hasEquipment             Boolean      @default(false)
+  isProduct                Boolean      @default(false)
+  customPercent            Float?
   // Тип ремонта: по нему на странице записи для клиента показываются описание, фото и вопросы
-  repairTypeId  String?
+  repairTypeId             String?
   // Не предлагать в «Открытых возможностях» карточки записи (Настройки → Открытые возможности)
-  excludeFromOpportunities Boolean @default(false)
+  excludeFromOpportunities Boolean      @default(false)
   // Раздел вики, который мастер заполняет после такой работы (Настройки → Упущенная прибыль).
   // Нет раздела — после работы заполнять в вики нечего (полировка, оклейка)
-  wikiSectionId String?
-  category      Category     @relation(fields: [categoryId], references: [id])
-  repairType    RepairType?  @relation(fields: [repairTypeId], references: [id], onDelete: SetNull)
-  wikiSection   WikiSection? @relation(fields: [wikiSectionId], references: [id], onDelete: SetNull)
-  recordItems   RecordItem[]
+  wikiSectionId            String?
+  category                 Category     @relation(fields: [categoryId], references: [id])
+  repairType               RepairType?  @relation(fields: [repairTypeId], references: [id], onDelete: SetNull)
+  wikiSection              WikiSection? @relation(fields: [wikiSectionId], references: [id], onDelete: SetNull)
+  recordItems              RecordItem[]
 
   @@index([repairTypeId])
   @@index([wikiSectionId])
@@ -396,22 +437,22 @@ model Category {
 }
 
 model Deal {
-  id                  String          @id @default(cuid())
-  recordId            String          @unique
-  finalPrice          Decimal @db.Decimal(14, 2)
-  priceIncreaseReason String?
+  id                   String               @id @default(cuid())
+  recordId             String               @unique
+  finalPrice           Decimal              @db.Decimal(14, 2)
+  priceIncreaseReason  String?
   // Рекомендации клиенту — печатаются в акте под обнаруженными недостатками (Record.defects)
-  recommendations     String?
-  warranty            String?
-  isPaidByBankTransfer Boolean        @default(false)
-  splitCashAmount     Decimal? @db.Decimal(14, 2)
-  splitCardAmount     Decimal? @db.Decimal(14, 2)
+  recommendations      String?
+  warranty             String?
+  isPaidByBankTransfer Boolean              @default(false)
+  splitCashAmount      Decimal?             @db.Decimal(14, 2)
+  splitCardAmount      Decimal?             @db.Decimal(14, 2)
   // Часть оплаты в валюте: [{ currency, amount, rate }], сумма в BYN = amount × rate
-  currencyPayments    Json?
-  closedAt            DateTime        @default(now())
-  record              Record          @relation(fields: [recordId], references: [id])
-  equipment           DealEquipment[]
-  salaryTransfers     DealSalaryTransfer[]
+  currencyPayments     Json?
+  closedAt             DateTime             @default(now())
+  record               Record               @relation(fields: [recordId], references: [id])
+  equipment            DealEquipment[]
+  salaryTransfers      DealSalaryTransfer[]
 
   @@index([closedAt])
 }
@@ -444,8 +485,8 @@ model Equipment {
   id             String          @id @default(cuid())
   name           String          @unique
   warranty       String?
-  wholesalePrice Decimal? @db.Decimal(14, 2)
-  retailPrice    Decimal? @db.Decimal(14, 2)
+  wholesalePrice Decimal?        @db.Decimal(14, 2)
+  retailPrice    Decimal?        @db.Decimal(14, 2)
   isActive       Boolean         @default(true)
   deals          DealEquipment[]
   recordItems    RecordItem[]
@@ -453,36 +494,36 @@ model Equipment {
 
 enum ServicemanBadge {
   EMPLOYEE // Сотрудник
-  ADMIN    // Администратор
-  OTHER    // Другое
+  ADMIN // Администратор
+  OTHER // Другое
 }
 
 model Serviceman {
-  id             String   @id @default(cuid())
-  name           String   @unique
-  position       String?
-  role           String?
-  email          String?
-  password       String?
-  photoUrl       String?
-  isDismissed    Boolean   @default(false)
-  isReceptionist Boolean   @default(false)
-  isDefault      Boolean   @default(false)
+  id                    String                  @id @default(cuid())
+  name                  String                  @unique
+  position              String?
+  role                  String?
+  email                 String?
+  password              String?
+  photoUrl              String?
+  isDismissed           Boolean                 @default(false)
+  isReceptionist        Boolean                 @default(false)
+  isDefault             Boolean                 @default(false)
   // Показывать в списке исполнителей работ. null — старая запись, заполняется
   // при старте сервера (bootstrap/servicemanPerformers.ts)
-  isPerformer    Boolean?
+  isPerformer           Boolean?
   // Участвует в дашборде (карточки, пьедестал, упущенная прибыль); лишних скрывают в настройках
-  showInDashboard Boolean  @default(true)
+  showInDashboard       Boolean                 @default(true)
   // Начисления учитываются в «Зарплатном фонде» бухгалтерии; снимают, например, у учредителей
-  inSalaryFund   Boolean   @default(true)
+  inSalaryFund          Boolean                 @default(true)
   // Значок рядом с ФИО в списках выбора исполнителя (сотрудник, администратор, другое)
-  badge          ServicemanBadge?
-  profitPercent  Float     @default(0)
-  birthday       DateTime?
-  createdAt      DateTime  @default(now())
-  notes          Note[]
-  tasks          Task[]
-  salaryRates    SalaryRate[]
+  badge                 ServicemanBadge?
+  profitPercent         Float                   @default(0)
+  birthday              DateTime?
+  createdAt             DateTime                @default(now())
+  notes                 Note[]
+  tasks                 Task[]
+  salaryRates           SalaryRate[]
   // Ссылки по ФИО (см. Record.serviceman) — для каскадного переименования
   recordsAsServiceman   Record[]                @relation("RecordServiceman")
   recordsAsReceptionist Record[]                @relation("RecordReceptionist")
@@ -499,7 +540,7 @@ model SalaryRate {
   servicemanId String
   year         Int
   month        Int
-  amount       Decimal @db.Decimal(14, 2)
+  amount       Decimal    @db.Decimal(14, 2)
   createdAt    DateTime   @default(now())
   serviceman   Serviceman @relation(fields: [servicemanId], references: [id], onDelete: Cascade)
 
@@ -507,31 +548,31 @@ model SalaryRate {
 }
 
 model CompanySettings {
-  id                 String  @id @default(cuid())
-  name                  String
-  directorName                  String?
-  directorNameGenitive          String?
-  directorPosition              String?
-  directorPositionGenitive      String?
-  directorBasis                 String?
-  authorizedPersons             Json?
-  legalAddress          String?
-  actualAddress      String?
-  postalAddress      String?
-  phone              String?
-  email              String?
-  taxId              String?
-  bic                String?
-  okpo               String?
-  bankDetails        String?
-  logoUrl            String?
-  documentPrefix     String  @default("ПА")
-  nextDocumentNumber Int     @default(1)
+  id                       String  @id @default(cuid())
+  name                     String
+  directorName             String?
+  directorNameGenitive     String?
+  directorPosition         String?
+  directorPositionGenitive String?
+  directorBasis            String?
+  authorizedPersons        Json?
+  legalAddress             String?
+  actualAddress            String?
+  postalAddress            String?
+  phone                    String?
+  email                    String?
+  taxId                    String?
+  bic                      String?
+  okpo                     String?
+  bankDetails              String?
+  logoUrl                  String?
+  documentPrefix           String  @default("ПА")
+  nextDocumentNumber       Int     @default(1)
   // Памятка клиенту в акте выполненных работ. null — текст по умолчанию, "" — не печатать
-  actMemo            String?
+  actMemo                  String?
   // Памятка блоками: [{ id, title, text, targets: ['svc:<id>' | 'cat:<id>'] }]. Блок печатается,
   // если в записи есть одна из услуг targets (пусто — всегда). null — берётся actMemo
-  actMemoBlocks      Json?
+  actMemoBlocks            Json?
 }
 
 enum SmsType {
@@ -586,37 +627,37 @@ enum CashTransactionType {
 }
 
 model CashTransaction {
-  id          String              @id @default(cuid())
-  type        CashTransactionType
-  date        DateTime
-  amount      Decimal @db.Decimal(14, 2)
-  clientName  String?
-  clientPhone String?
-  carInfo     String?
-  description String?
-  person      String?
-  recordId     String?
-  isPrepayment Boolean             @default(false)
+  id                     String                 @id @default(cuid())
+  type                   CashTransactionType
+  date                   DateTime
+  amount                 Decimal                @db.Decimal(14, 2)
+  clientName             String?
+  clientPhone            String?
+  carInfo                String?
+  description            String?
+  person                 String?
+  recordId               String?
+  isPrepayment           Boolean                @default(false)
   // Приход в валюте: amount — сумма в BYN по курсу, здесь — исходная валюта и курс.
   // Такую валюту сразу отчисляем в капитал (см. capitalTransferExpense)
-  currency       String?           // USD | EUR
-  currencyAmount Decimal? @db.Decimal(14, 2)
-  currencyRate   Float?
+  currency               String? // USD | EUR
+  currencyAmount         Decimal?               @db.Decimal(14, 2)
+  currencyRate           Float?
   // Расход «Отчисление в капитал» за этот валютный приход. Удаляется вместе с приходом
-  linkedIncomeId         String?          @unique
-  linkedIncome           CashTransaction? @relation("CurrencyIncomeTransfer", fields: [linkedIncomeId], references: [id], onDelete: Cascade)
-  capitalTransferExpense CashTransaction? @relation("CurrencyIncomeTransfer")
-  createdAt    DateTime            @default(now())
-  debtPayment  DebtPayment?
-  founderSalary FounderSalary?
-  salaryPayment EmployeeSalaryPayment?
+  linkedIncomeId         String?                @unique
+  linkedIncome           CashTransaction?       @relation("CurrencyIncomeTransfer", fields: [linkedIncomeId], references: [id], onDelete: Cascade)
+  capitalTransferExpense CashTransaction?       @relation("CurrencyIncomeTransfer")
+  createdAt              DateTime               @default(now())
+  debtPayment            DebtPayment?
+  founderSalary          FounderSalary?
+  salaryPayment          EmployeeSalaryPayment?
   // Пополнение капитала, которым стал этот расход (отчисление в капитал)
-  capitalTransfer CapitalTransaction?
+  capitalTransfer        CapitalTransaction?
   // Оплата заказа сотрудника из магазина vdf.by, которой создан этот расход
-  vdfOrderPayment VdfOrderPayment?
+  vdfOrderPayment        VdfOrderPayment?
   // Категория затрат (только для обычных расходов, у системных — пусто)
-  expenseCategoryId String?
-  expenseCategory   ExpenseCategory? @relation(fields: [expenseCategoryId], references: [id], onDelete: SetNull)
+  expenseCategoryId      String?
+  expenseCategory        ExpenseCategory?       @relation(fields: [expenseCategoryId], references: [id], onDelete: SetNull)
 
   @@index([date])
   @@index([recordId])
@@ -633,7 +674,7 @@ model ExpenseCategory {
 }
 
 enum VdfOrderStatus {
-  PENDING  // ждёт исполнения
+  PENDING // ждёт исполнения
   EXECUTED // исполнен: в кассе расход с категорией «vdf.by»
   CANCELLED // отменён в бухгалтерии: оплаты не будет, магазин видит отмену
 }
@@ -642,27 +683,27 @@ enum VdfOrderStatus {
 // и отзывает, если отметку сняли. Исполнение создаёт расход в кассе: на весь остаток
 // (заказ исполнен) или на часть (заказ ждёт дальше с меньшим остатком).
 model VdfOrder {
-  id                String           @id @default(cuid())
-  shopOrderId       Int              @unique
-  status            VdfOrderStatus   @default(PENDING)
-  employeeName      String
-  employeePhone     String?
-  items             Json             // [{ title, options, sku, qty, price, sum }]
-  shopTotal         Decimal          @db.Decimal(14, 2)
+  id              String            @id @default(cuid())
+  shopOrderId     Int               @unique
+  status          VdfOrderStatus    @default(PENDING)
+  employeeName    String
+  employeePhone   String?
+  items           Json // [{ title, options, sku, qty, price, sum }]
+  shopTotal       Decimal           @db.Decimal(14, 2)
   // Сумма расхода. До исполнения её можно поправить; поправленную магазин уже не перезаписывает
-  amount            Decimal          @db.Decimal(14, 2)
-  amountEdited      Boolean          @default(false)
-  completedAt       DateTime         // когда заказ отметили «Выполнен» в магазине
+  amount          Decimal           @db.Decimal(14, 2)
+  amountEdited    Boolean           @default(false)
+  completedAt     DateTime // когда заказ отметили «Выполнен» в магазине
   // В магазине сняли «Выполнен», когда расход уже создан: решение по расходу за администратором
-  shopCancelled     Boolean          @default(false)
-  executedAt        DateTime?
-  executedByName    String?
-  payments          VdfOrderPayment[]
-  cancelledAt       DateTime?
-  cancelledByName   String?
-  cancelReason      String?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  shopCancelled   Boolean           @default(false)
+  executedAt      DateTime?
+  executedByName  String?
+  payments        VdfOrderPayment[]
+  cancelledAt     DateTime?
+  cancelledByName String?
+  cancelReason    String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   @@index([status])
 }
@@ -695,7 +736,7 @@ model FounderSalary {
   year              Int
   month             Int
   person            String
-  amount            Decimal @db.Decimal(14, 2)
+  amount            Decimal          @db.Decimal(14, 2)
   createdAt         DateTime         @default(now())
   // Расход в кассе, которым выдана эта ЗП. Сумма синхронизируется при правке расхода,
   // при удалении расхода запись удаляется вместе с ним
@@ -706,7 +747,7 @@ model FounderSalary {
 
 enum SalaryPaymentType {
   ADVANCE // Аванс — выплачено меньше остатка за период
-  FINAL   // Расчёт — выплачен весь остаток
+  FINAL // Расчёт — выплачен весь остаток
 }
 
 // Выплата ЗП сотруднику за расчётный период (year/month — как у SalaryAdjustment)
@@ -717,9 +758,9 @@ model EmployeeSalaryPayment {
   month             Int
   type              SalaryPaymentType
   // Вся выплата: наличные + карта. Остаток сотрудника уменьшается на неё целиком
-  amount            Decimal @db.Decimal(14, 2)
+  amount            Decimal           @db.Decimal(14, 2)
   // Часть, переведённая на карту. В кассу (только наличные) не попадает
-  cardAmount        Decimal @db.Decimal(14, 2)             @default(0)
+  cardAmount        Decimal           @default(0) @db.Decimal(14, 2)
   date              DateTime          @default(now())
   createdAt         DateTime          @default(now())
   // Расход в кассе на наличную часть (amount - cardAmount). Нет, если всё выплачено на карту.
@@ -732,10 +773,10 @@ model EmployeeSalaryPayment {
 }
 
 model SalaryAdjustment {
-  id             String                @id @default(cuid())
+  id             String               @id @default(cuid())
   servicemanName String
   type           SalaryAdjustmentType
-  amount         Decimal @db.Decimal(14, 2)
+  amount         Decimal              @db.Decimal(14, 2)
   reason         String
   // Расчётный месяц ЗП, в котором штраф или премия учитываются
   year           Int
@@ -743,27 +784,27 @@ model SalaryAdjustment {
   // Месяц, в котором начислено изначально, если перенесено в другой (иконка в расчёте ЗП); null — не переносили
   originYear     Int?
   originMonth    Int?
-  createdAt      DateTime              @default(now())
-  serviceman     Serviceman            @relation(fields: [servicemanName], references: [name], onUpdate: Cascade, onDelete: Restrict)
+  createdAt      DateTime             @default(now())
+  serviceman     Serviceman           @relation(fields: [servicemanName], references: [name], onUpdate: Cascade, onDelete: Restrict)
 
   @@index([servicemanName, year, month])
 }
 
 model CapitalTransaction {
-  id          String                 @id @default(cuid())
-  type        CapitalTransactionType
-  date        DateTime
-  amountByn   Decimal? @db.Decimal(14, 2)
-  amountUsd   Decimal? @db.Decimal(14, 2)
-  amountEur   Decimal? @db.Decimal(14, 2)
+  id                String                 @id @default(cuid())
+  type              CapitalTransactionType
+  date              DateTime
+  amountByn         Decimal?               @db.Decimal(14, 2)
+  amountUsd         Decimal?               @db.Decimal(14, 2)
+  amountEur         Decimal?               @db.Decimal(14, 2)
   // Курс BYN за единицу валюты, если деньги пришли через конвертацию
-  rate        Float?
-  description String?
-  person      String?
-  createdAt   DateTime               @default(now())
+  rate              Float?
+  description       String?
+  person            String?
+  createdAt         DateTime               @default(now())
   // Расход в кассе «Отчисление в капитал», из которого пришло пополнение. Удаляется вместе с ним
-  cashTransactionId String?          @unique
-  cashTransaction   CashTransaction? @relation(fields: [cashTransactionId], references: [id], onDelete: Cascade)
+  cashTransactionId String?                @unique
+  cashTransaction   CashTransaction?       @relation(fields: [cashTransactionId], references: [id], onDelete: Cascade)
   debtPayment       DebtPayment?
   // Пополнение из магазина vdf.by: валюта, которой вернули долг магазину. Ключ — номер погашения там
   vdfRef            String?                @unique
@@ -780,17 +821,17 @@ enum DebtStatus {
 }
 
 model Debt {
-  id              String        @id @default(cuid())
-  description     String
+  id                String           @id @default(cuid())
+  description       String
   // Суммы — в валюте долга
-  currency        String        @default("BYN") // BYN | USD | EUR
-  initialAmount   Decimal @db.Decimal(14, 2)
-  remainingAmount Decimal @db.Decimal(14, 2)
-  direction       DebtDirection
-  status          DebtStatus    @default(ACTIVE)
-  createdAt       DateTime      @default(now())
-  settledAt       DateTime?
-  payments        DebtPayment[]
+  currency          String           @default("BYN") // BYN | USD | EUR
+  initialAmount     Decimal          @db.Decimal(14, 2)
+  remainingAmount   Decimal          @db.Decimal(14, 2)
+  direction         DebtDirection
+  status            DebtStatus       @default(ACTIVE)
+  createdAt         DateTime         @default(now())
+  settledAt         DateTime?
+  payments          DebtPayment[]
   // Категория затрат: погашения долга «мы должны» попадают в аналитику расходов по ней,
   // а не в общую группу «Погашение долгов»
   expenseCategoryId String?
@@ -798,21 +839,21 @@ model Debt {
 }
 
 model DebtPayment {
-  id                String           @id @default(cuid())
-  debtId            String
+  id                   String              @id @default(cuid())
+  debtId               String
   // На сколько уменьшился долг — в валюте долга
-  amount            Decimal @db.Decimal(14, 2)
+  amount               Decimal             @db.Decimal(14, 2)
   // Чем фактически платили: валюта, сумма и курс BYN за единицу (если была конвертация)
-  paidCurrency      String           @default("BYN")
-  paidAmount        Decimal? @db.Decimal(14, 2)
-  rate              Float?
-  paidAt            DateTime         @default(now())
-  cashTransactionId String?          @unique
+  paidCurrency         String              @default("BYN")
+  paidAmount           Decimal?            @db.Decimal(14, 2)
+  rate                 Float?
+  paidAt               DateTime            @default(now())
+  cashTransactionId    String?             @unique
   // Мы отдали валюту — она списана из капитала
   capitalTransactionId String?             @unique
-  debt              Debt             @relation(fields: [debtId], references: [id], onDelete: Cascade)
-  cashTransaction   CashTransaction? @relation(fields: [cashTransactionId], references: [id], onDelete: SetNull)
-  capitalTransaction CapitalTransaction? @relation(fields: [capitalTransactionId], references: [id], onDelete: SetNull)
+  debt                 Debt                @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  cashTransaction      CashTransaction?    @relation(fields: [cashTransactionId], references: [id], onDelete: SetNull)
+  capitalTransaction   CapitalTransaction? @relation(fields: [capitalTransactionId], references: [id], onDelete: SetNull)
 }
 
 enum NoteProject {
@@ -825,7 +866,7 @@ model MonthlyRevenue {
   id        String   @id @default(cuid())
   year      Int
   month     Int
-  amount    Decimal @db.Decimal(14, 2)
+  amount    Decimal  @db.Decimal(14, 2)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -844,19 +885,19 @@ model MonthlyRecordCount {
 }
 
 model Note {
-  id           String       @id @default(cuid())
+  id           String      @id @default(cuid())
   servicemanId String
   text         String
   date         DateTime?
-  allDay       Boolean      @default(true)
+  allDay       Boolean     @default(true)
   time         String?
   repeat       String?
-  project      NoteProject  @default(CRM)
-  isDone       Boolean      @default(false)
+  project      NoteProject @default(CRM)
+  isDone       Boolean     @default(false)
   doneAt       DateTime?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  serviceman   Serviceman   @relation(fields: [servicemanId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  serviceman   Serviceman  @relation(fields: [servicemanId], references: [id], onDelete: Cascade)
 }
 
 // Полезные контакты (поставщики, службы, партнёры) — раздел «Контакты», менеджер и выше
@@ -951,18 +992,18 @@ model CarGeneration {
 // поэтому из записи на запись вики переходим без поиска по названиям.
 // Названия дублируются в карточке: справочник может обновиться, а подпись в списке правок должна остаться.
 model WikiEntry {
-  id             String         @id @default(cuid())
+  id             String             @id @default(cuid())
   markId         String
   modelId        String
   generationId   String
   markName       String
   modelName      String
   generationName String?
-  content        String         @default("")
-  legacyId       Int?           @unique // id карточки в старой вике (wiki.prime-auto.by)
+  content        String             @default("")
+  legacyId       Int?               @unique // id карточки в старой вике (wiki.prime-auto.by)
   updatedByName  String?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
   media          WikiMedia[]
   revisions      WikiRevision[]
   sections       WikiEntrySection[]
@@ -1009,12 +1050,12 @@ enum WikiMediaType {
 }
 
 model WikiMedia {
-  id             String        @id @default(cuid())
-  entryId        String
-  type           WikiMediaType
-  filename       String        @unique // имя файла в UPLOADS_DIR/wiki
-  originalName   String
-  size           Int
+  id              String        @id @default(cuid())
+  entryId         String
+  type            WikiMediaType
+  filename        String        @unique // имя файла в UPLOADS_DIR/wiki
+  originalName    String
+  size            Int
   uploadedByName  String?
   // Раздел карточки; null — «Общее»
   sectionId       String?
@@ -1042,7 +1083,7 @@ model WikiMedia {
 // Товар магазина vdf.by, прикреплённый к разделу карточки (ссылка на сайт).
 // Название и картинка — снимок на момент прикрепления, цену смотрят на сайте
 model WikiProduct {
-  id          String       @id @default(cuid())
+  id          String        @id @default(cuid())
   entryId     String
   // Раздел карточки; null — «Общее»
   sectionId   String?
@@ -1051,11 +1092,11 @@ model WikiProduct {
   url         String
   imageUrl    String?
   addedByName String?
-  createdAt   DateTime     @default(now())
+  createdAt   DateTime      @default(now())
   // Товар из предложения оптовика vdf.by: не виден, пока правку не приняли; null — опубликован
   revisionId  String?
-  entry       WikiEntry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  section     WikiSection? @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  entry       WikiEntry     @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  section     WikiSection?  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   revision    WikiRevision? @relation(fields: [revisionId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
@@ -1064,8 +1105,8 @@ model WikiProduct {
 }
 
 enum WikiRevisionStatus {
-  DRAFT    // предложение оптовика vdf.by, ещё не отправлено на проверку
-  PENDING  // ждёт проверки
+  DRAFT // предложение оптовика vdf.by, ещё не отправлено на проверку
+  PENDING // ждёт проверки
   CHANGES_REQUESTED // возвращена автору на доработку с замечанием
   REVIEWED // просмотрено без премии
   REWARDED // назначена премия
@@ -1088,17 +1129,17 @@ model WikiRevision {
   sectionId          String?
   prevContent        String
   newContent         String
-  addedMedia         Json?              // [{ id, type, filename, originalName }]
-  removedMedia       Json?              // [{ id, type, filename, originalName }]
-  reviewNotes        Json?              // замечания проверяющих по кругам доработки: [{ text, byName, at }]
+  addedMedia         Json? // [{ id, type, filename, originalName }]
+  removedMedia       Json? // [{ id, type, filename, originalName }]
+  reviewNotes        Json? // замечания проверяющих по кругам доработки: [{ text, byName, at }]
   isExternal         Boolean            @default(false) // оптовик vdf.by: authorId — «vdf:<id покупателя>»
-  proposalText       String?            // дописываемый оптовиком блок текста
-  authorPhone        String?            // телефон оптовика — связаться по правке
+  proposalText       String? // дописываемый оптовиком блок текста
+  authorPhone        String? // телефон оптовика — связаться по правке
   status             WikiRevisionStatus @default(PENDING)
   reviewedByName     String?
   reviewedAt         DateTime?
-  bonusAmount        Decimal? @db.Decimal(14, 2)
-  bonusBaseAmount    Decimal? @db.Decimal(14, 2) // размер премии из настроек на момент назначения — видно, что оплачено частично
+  bonusAmount        Decimal?           @db.Decimal(14, 2)
+  bonusBaseAmount    Decimal?           @db.Decimal(14, 2) // размер премии из настроек на момент назначения — видно, что оплачено частично
   salaryAdjustmentId String?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
@@ -1113,8 +1154,8 @@ model WikiRevision {
 }
 
 model WikiSettings {
-  id          String @id @default(cuid())
-  bonusAmount Decimal @db.Decimal(14, 2)  @default(0)
+  id          String  @id @default(cuid())
+  bonusAmount Decimal @default(0) @db.Decimal(14, 2)
 }
 
 // --- Журнал изменений денег ---
@@ -1236,25 +1277,25 @@ model SecurityState {
 // --- Почта (ящики компании, приём по IMAP: services/mail.service.ts) ---
 // Письмо из папки «Входящие». Удаление в CRM не трогает ящик: письмо пропадает только из CRM
 model MailMessage {
-  id          String           @id @default(cuid())
-  account     String           @default("") // адрес ящика (MAIL_USER, MAIL2_USER)
-  mailbox     String           // папка в ящике (INBOX)
-  uidValidity BigInt
-  uid         Int
-  messageId   String?          // заголовок Message-ID
-  fromName    String?
-  fromAddress String?
-  to          String?
-  subject     String?
-  date        DateTime
-  preview     String?          // начало текста для списка писем
-  text        String?
-  html        String?
-  isRead      Boolean          @default(false)
+  id             String           @id @default(cuid())
+  account        String           @default("") // адрес ящика (MAIL_USER, MAIL2_USER)
+  mailbox        String // папка в ящике (INBOX)
+  uidValidity    BigInt
+  uid            Int
+  messageId      String? // заголовок Message-ID
+  fromName       String?
+  fromAddress    String?
+  to             String?
+  subject        String?
+  date           DateTime
+  preview        String? // начало текста для списка писем
+  text           String?
+  html           String?
+  isRead         Boolean          @default(false)
   // Попало под правило «В уведомления» — вкладка «Уведомления», не в счётчиках и без пуша
-  isNotification Boolean       @default(false)
-  createdAt   DateTime         @default(now())
-  attachments MailAttachment[]
+  isNotification Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  attachments    MailAttachment[]
 
   @@unique([account, mailbox, uidValidity, uid])
   @@index([date])
@@ -1265,28 +1306,28 @@ model MailMessage {
 // Правило для входящих писем (services/mail.service.ts, совпадение — utils/mail.ts matchMailRule)
 model MailRule {
   id              String         @id @default(cuid())
-  account         String?        // ящик; null — все ящики
-  fromContains    String?        // отправитель (адрес или имя) содержит, без учёта регистра
-  subjectContains String?        // тема содержит, без учёта регистра
-  textContains    String?        // текст письма содержит, без учёта регистра
+  account         String? // ящик; null — все ящики
+  fromContains    String? // отправитель (адрес или имя) содержит, без учёта регистра
+  subjectContains String? // тема содержит, без учёта регистра
+  textContains    String? // текст письма содержит, без учёта регистра
   action          MailRuleAction
   createdAt       DateTime       @default(now())
 }
 
 enum MailRuleAction {
-  READ          // Сразу прочитано, без пуша
+  READ // Сразу прочитано, без пуша
   NOTIFICATIONS // Во вкладку «Уведомления», без пуша и не в счётчиках
 }
 
 // Вложение письма. Файл — в UPLOADS_DIR/mail, наружу отдаётся только через API с входом
 model MailAttachment {
-  id          String      @id @default(cuid())
-  messageId   String
-  filename    String      @unique
+  id           String      @id @default(cuid())
+  messageId    String
+  filename     String      @unique
   originalName String
-  contentType String
-  size        Int
-  message     MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  contentType  String
+  size         Int
+  message      MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
 }

@@ -18,6 +18,7 @@ import {
   splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
+import { aiKnowledgeService } from './aiKnowledge.service';
 import { vdfCatalogService } from './vdfCatalog.service';
 
 /**
@@ -99,6 +100,24 @@ const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'glass_price',
+    description: 'Прайс стёкол фар и световодов поставщика — если в магазине vdf.by подходящего нет. Цена для клиента в рублях за одну сторону (L — левая, R — правая).',
+    input_schema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Марка, модель, кузов; для световодов — со словом «световод». Например «BMW 5 E60», «световод BMW G30»' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'save_question',
+    description: 'Записать вопрос клиента, на который в инструкции нет ответа или ты не уверен в ответе, — владелец разберёт и допишет правило. Клиенту об этом не говори.',
+    input_schema: {
+      type: 'object',
+      properties: { question: { type: 'string', description: 'Вопрос клиента и чего не хватило в инструкции — коротко, с машиной' } },
+      required: ['question'],
+    },
+  },
+  {
     name: 'handoff_to_human',
     description: 'Передать диалог человеку из мастерской: дальше отвечает он. Клиенту об этом не говори.',
     input_schema: {
@@ -131,6 +150,7 @@ const proposeInput = z.object({
 });
 const reasonInput = z.object({ reason: z.string().trim().max(1000).default('') });
 const shopSearchInput = z.object({ query: z.string().trim().min(2).max(80) });
+const questionInput = z.object({ question: z.string().trim().min(3).max(2000) });
 
 /** Запись, которую бот предлагает создать (в «Черновиках» — по кнопке менеджера) */
 export interface AiDraftBooking {
@@ -216,6 +236,15 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
           title: p.title, price_byn: p.price, in_stock: p.inStock, category: p.category, url: p.url,
         })),
       });
+    }
+    if (name === 'glass_price') {
+      const { items } = await aiKnowledgeService.searchGlassForBot(shopSearchInput.parse(rawInput).query);
+      if (!items.length) return 'В прайсе не найдено. Цену не называй.';
+      return JSON.stringify({ items });
+    }
+    if (name === 'save_question') {
+      await aiKnowledgeService.add(state.igUserId, 'AI', questionInput.parse(rawInput).question, AI_AUTHOR);
+      return 'Готово: вопрос записан. Клиенту об этом не пиши.';
     }
     if (name === 'handoff_to_human') {
       state.handoff = reasonInput.parse(rawInput).reason || 'без причины';

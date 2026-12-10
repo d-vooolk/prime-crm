@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { instagramService } from '../services/instagram.service';
 import { instagramAiService } from '../services/instagramAi.service';
+import { aiKnowledgeService, KNOWLEDGE_MAX } from '../services/aiKnowledge.service';
 import { IG_MESSAGE_MAX } from '../services/instagram.logic';
 import { parse } from '../middleware/validate';
 
@@ -10,12 +11,22 @@ const igUserId = z.string().trim().regex(/^\d{1,40}$/, 'Некорректный
 const aiSettingsSchema = z.object({
   mode: z.enum(['OFF', 'DRAFT', 'AUTO']),
   model: z.string().trim().min(1).max(100),
-  instructions: z.string().max(20_000),
+  instructions: z.string().max(KNOWLEDGE_MAX),
   biledPrice: z.number().positive().max(100_000),
   ownModulesPrice: z.number().positive().max(100_000),
   inspectionStations: z.string().max(2000),
 });
 const pausedSchema = z.object({ paused: z.boolean() });
+const questionId = z.string().trim().min(1).max(40);
+const questionsQuery = z.object({ status: z.enum(['OPEN', 'RESOLVED']).default('OPEN') });
+const toReviewSchema = z.object({ note: z.string().trim().max(2000).default('') });
+const questionUpdateSchema = z.object({
+  answer: z.string().max(5000).nullable().optional(),
+  status: z.enum(['OPEN', 'RESOLVED']).optional(),
+});
+const knowledgeSchema = z.object({ text: z.string().trim().min(1, 'Пустой текст').max(5000) });
+const glassSchema = z.object({ text: z.string().min(1).max(2_000_000) });
+const markupSchema = z.object({ markupUsd: z.number().min(0).max(1000) });
 const notificationsSchema = z.object({ muted: z.boolean() });
 const sendSchema = z.object({
   text: z.string().trim().min(1, 'Пустое сообщение').max(IG_MESSAGE_MAX, `Не больше ${IG_MESSAGE_MAX} знаков`),
@@ -73,6 +84,54 @@ export const instagramController = {
     const { paused } = parse(pausedSchema, req.body);
     await instagramAiService.setPaused(parse(igUserId, req.params.igUserId), paused);
     res.json({ data: { ok: true } });
+  },
+
+  // ─── Раздел «Нейросеть»: вопросы на разбор и прайс стёкол ───
+
+  async aiQuestions(req: Request, res: Response) {
+    const { status } = parse(questionsQuery, req.query);
+    res.json({ data: await aiKnowledgeService.questions(status) });
+  },
+
+  async aiQuestionsCount(_req: Request, res: Response) {
+    res.json({ data: { count: await aiKnowledgeService.openCount() } });
+  },
+
+  /** «На разбор» в диалоге: менеджер отправляет переписку для обучения нейросети */
+  async aiToReview(req: Request, res: Response) {
+    const { note } = parse(toReviewSchema, req.body);
+    const id = parse(igUserId, req.params.igUserId);
+    res.json({ data: await aiKnowledgeService.add(id, 'MANUAL', note || 'Диалог на разбор', req.user!.name) });
+  },
+
+  async aiQuestionUpdate(req: Request, res: Response) {
+    res.json({
+      data: await aiKnowledgeService.update(parse(questionId, req.params.id), parse(questionUpdateSchema, req.body), req.user!.name),
+    });
+  },
+
+  async aiQuestionToKnowledge(req: Request, res: Response) {
+    const { text } = parse(knowledgeSchema, req.body);
+    res.json({ data: await aiKnowledgeService.toKnowledge(parse(questionId, req.params.id), text, req.user!.name) });
+  },
+
+  async aiQuestionRemove(req: Request, res: Response) {
+    await aiKnowledgeService.remove(parse(questionId, req.params.id));
+    res.json({ data: { ok: true } });
+  },
+
+  async aiGlass(_req: Request, res: Response) {
+    res.json({ data: await aiKnowledgeService.glass() });
+  },
+
+  async aiGlassReplace(req: Request, res: Response) {
+    const { text } = parse(glassSchema, req.body);
+    res.json({ data: await aiKnowledgeService.replaceGlass(text, req.user!.name) });
+  },
+
+  async aiGlassMarkup(req: Request, res: Response) {
+    const { markupUsd } = parse(markupSchema, req.body);
+    res.json({ data: await aiKnowledgeService.setGlassMarkup(markupUsd) });
   },
 
   async send(req: Request, res: Response) {

@@ -11,6 +11,7 @@ import { LoadError } from '@/components/Shared/LoadError';
 import { formatTime } from '@/utils/formatters';
 import { dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
 import { AiDraftPanel } from './AiDraftPanel';
+import { ToReviewButton } from './ToReviewButton';
 import styles from './DirectPage.module.scss';
 
 /** На телефоне Enter — перенос строки (отправка кнопкой), на компьютере Enter отправляет */
@@ -203,6 +204,7 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
                   <Button icon={<BulbOutlined />} loading={suggesting} onClick={suggest} aria-label="Предложить ответ" />
                 </Tooltip>
               )}
+              <ToReviewButton igUserId={igUserId} />
             </div>
           </>
         )}

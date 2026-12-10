@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { instagramApi } from '@/api/instagram.api';
+import { AiQuestionStatus, instagramApi } from '@/api/instagram.api';
 
 export const instagramKeys = {
   all: ['instagram'] as const,
@@ -9,6 +9,9 @@ export const instagramKeys = {
   dialog: (igUserId: string) => ['instagram', 'dialog', igUserId] as const,
   notifications: ['instagram', 'notifications'] as const,
   aiSettings: ['instagram', 'aiSettings'] as const,
+  aiQuestions: (status: AiQuestionStatus) => ['instagram', 'aiQuestions', status] as const,
+  aiQuestionsCount: ['instagram', 'aiQuestionsCount'] as const,
+  aiGlass: ['instagram', 'aiGlass'] as const,
 };
 
 /** Сообщения приходят вебхуком — открытая страница обновляется сама */
@@ -51,6 +54,28 @@ export const useAiReplySettings = (enabled = true) => useQuery({
   queryFn: instagramApi.aiSettings,
   enabled,
   meta: { errorTitle: 'Не удалось загрузить настройки нейросети' },
+});
+
+export const useAiQuestions = (status: AiQuestionStatus) => useQuery({
+  queryKey: instagramKeys.aiQuestions(status),
+  queryFn: () => instagramApi.aiQuestions(status),
+  meta: { errorTitle: 'Не удалось загрузить вопросы' },
+});
+
+/** Неразобранные вопросы — бейдж «Нейросети» в меню. enabled: false — роль без раздела */
+export const useAiQuestionsCount = (enabled = true) => useQuery({
+  queryKey: instagramKeys.aiQuestionsCount,
+  queryFn: instagramApi.aiQuestionsCount,
+  enabled,
+  staleTime: 30 * 1000,
+  refetchInterval: 2 * 60 * 1000,
+  meta: { silent: true },
+});
+
+export const useAiGlass = () => useQuery({
+  queryKey: instagramKeys.aiGlass,
+  queryFn: instagramApi.aiGlass,
+  meta: { errorTitle: 'Не удалось загрузить прайс стёкол' },
 });
 
 export function useInvalidateInstagram() {

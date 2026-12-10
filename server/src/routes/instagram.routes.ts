@@ -18,12 +18,23 @@ router.post('/dialogs/:igUserId/messages', manager, instagramController.send);
 router.get('/notifications', manager, instagramController.notifications);
 router.put('/notifications', manager, instagramController.setNotifications);
 
-// Нейросеть: настройки (Настройки → Базовые), черновик и пауза в диалоге
+// Нейросеть: настройки (раздел «Нейросеть»), черновик и пауза в диалоге
 router.get('/ai/settings', manager, instagramController.aiSettings);
 router.put('/ai/settings', manager, instagramController.updateAiSettings);
 router.post('/dialogs/:igUserId/ai/suggest', manager, instagramController.aiSuggest);
 router.post('/dialogs/:igUserId/ai/dismiss', manager, instagramController.aiDismiss);
 router.post('/dialogs/:igUserId/ai/booking', manager, instagramController.aiBooking);
 router.put('/dialogs/:igUserId/ai/paused', manager, instagramController.aiPaused);
+
+// Раздел «Нейросеть»: вопросы на разбор (от бота и кнопкой «На разбор» в диалоге) и прайс стёкол
+router.get('/ai/questions', manager, instagramController.aiQuestions);
+router.get('/ai/questions/count', manager, instagramController.aiQuestionsCount);
+router.post('/dialogs/:igUserId/ai/review', manager, instagramController.aiToReview);
+router.patch('/ai/questions/:id', manager, instagramController.aiQuestionUpdate);
+router.post('/ai/questions/:id/knowledge', manager, instagramController.aiQuestionToKnowledge);
+router.delete('/ai/questions/:id', manager, instagramController.aiQuestionRemove);
+router.get('/ai/glass', manager, instagramController.aiGlass);
+router.put('/ai/glass', manager, instagramController.aiGlassReplace);
+router.put('/ai/glass/markup', manager, instagramController.aiGlassMarkup);
 
 export default router;

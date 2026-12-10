@@ -79,6 +79,34 @@ export interface AiReplySettings {
   last30Days: { runs: number; replies: number; cost: number };
 }
 
+export type AiQuestionStatus = 'OPEN' | 'RESOLVED';
+
+/** Вопрос на разбор: бот не знал ответа (AI) или менеджер отправил диалог (MANUAL) */
+export interface AiQuestion {
+  id: string;
+  igUserId: string;
+  source: 'AI' | 'MANUAL';
+  question: string;
+  status: AiQuestionStatus;
+  answer: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  contactName: string | null;
+  contactUsername: string | null;
+}
+
+/** Прайс стёкол поставщика: цена в $ за сторону, клиенту — (цена + наценка) по курсу НБ */
+export interface GlassPriceList {
+  markupUsd: number;
+  updatedAt: string | null;
+  updatedByName: string | null;
+  /** Курс доллара Нацбанка; null — не удалось получить */
+  usdRate: number | null;
+  rows: { id: string; name: string; stock: number; priceUsd: number; clientPrice: number | null }[];
+}
+
 export interface IgDialogDetail {
   igUserId: string;
   username: string | null;
@@ -140,4 +168,36 @@ export const instagramApi = {
 
   aiPaused: (igUserId: string, paused: boolean) =>
     http.put(`/instagram/dialogs/${igUserId}/ai/paused`, { paused }).then(() => undefined),
+
+  // ─── Раздел «Нейросеть» ───
+
+  aiQuestions: (status: AiQuestionStatus) =>
+    http.get<{ data: AiQuestion[] }>('/instagram/ai/questions', { params: { status } }).then(r => r.data.data),
+
+  aiQuestionsCount: () =>
+    http.get<{ data: { count: number } }>('/instagram/ai/questions/count').then(r => r.data.data.count),
+
+  /** «На разбор» в диалоге */
+  aiToReview: (igUserId: string, note: string) =>
+    http.post<{ data: AiQuestion }>(`/instagram/dialogs/${igUserId}/ai/review`, { note }).then(r => r.data.data),
+
+  aiQuestionUpdate: (id: string, data: { answer?: string | null; status?: AiQuestionStatus }) =>
+    http.patch<{ data: AiQuestion }>(`/instagram/ai/questions/${id}`, data).then(r => r.data.data),
+
+  /** Ответ — в конец «Знаний и правил», вопрос разобран */
+  aiQuestionToKnowledge: (id: string, text: string) =>
+    http.post<{ data: AiQuestion }>(`/instagram/ai/questions/${id}/knowledge`, { text }).then(r => r.data.data),
+
+  aiQuestionRemove: (id: string) =>
+    http.delete(`/instagram/ai/questions/${id}`).then(() => undefined),
+
+  aiGlass: () =>
+    http.get<{ data: GlassPriceList }>('/instagram/ai/glass').then(r => r.data.data),
+
+  /** Таблица, скопированная из Excel, целиком заменяет прежнюю */
+  aiGlassReplace: (text: string) =>
+    http.put<{ data: GlassPriceList }>('/instagram/ai/glass', { text }).then(r => r.data.data),
+
+  aiGlassMarkup: (markupUsd: number) =>
+    http.put<{ data: GlassPriceList }>('/instagram/ai/glass/markup', { markupUsd }).then(r => r.data.data),
 };

@@ -10,12 +10,12 @@ import { useAuthStore } from '@/store/authStore';
 import { useWikiStore } from '@/store/wikiStore';
 import { Logo } from '@/components/Logo';
 import { recordsApi } from '@/api/records.api';
-import { canSeeBookings, canSeeDirect, canSeeMail, canSeePath, canSeeSiteLeads, canSeeTasks, isManagerOrAbove } from '@/utils/roles';
+import { canSeeAi, canSeeBookings, canSeeDirect, canSeeMail, canSeePath, canSeeSiteLeads, canSeeTasks, isManagerOrAbove } from '@/utils/roles';
 import { useStockLowCount } from '@/hooks/useStock';
 import { useMailUnreadCount } from '@/hooks/useMail';
 import { useSiteLeadsNewCount } from '@/hooks/useSiteLeads';
 import { useBookingPendingCount } from '@/hooks/useBooking';
-import { useInstagramNotifications, useInstagramUnreadCount } from '@/hooks/useInstagram';
+import { useAiQuestionsCount, useInstagramNotifications, useInstagramUnreadCount } from '@/hooks/useInstagram';
 import { useTasksMineCount } from '@/hooks/useTasks';
 import { useOnAppResume } from '@/hooks/useAppResume';
 import { NAV_ITEMS, NavItem } from './navItems';
@@ -45,6 +45,8 @@ export const SideBar: React.FC = () => {
   const instagramMuted = instagramNotifications?.muted ?? false;
   const { data: directUnread = 0 } = useInstagramUnreadCount(canSeeDirect(user) && !instagramMuted);
   const directUnreadCount = instagramMuted ? 0 : directUnread;
+  // Вопросы нейросети, которые ждут разбора
+  const { data: aiQuestionsCount = 0 } = useAiQuestionsCount(canSeeAi(user));
   // Невыполненные задания мне
   const { data: tasksMineCount = 0 } = useTasksMineCount(canSeeTasks(user));
   const navIcon = (item: NavItem) => {
@@ -53,6 +55,7 @@ export const SideBar: React.FC = () => {
     if (item.path === '/leads') return <Badge count={leadsNewCount} size="small">{item.icon}</Badge>;
     if (item.path === '/bookings') return <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>;
     if (item.path === '/direct') return <Badge count={directUnreadCount} size="small">{item.icon}</Badge>;
+    if (item.path === '/ai') return <Badge count={aiQuestionsCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     if (item.path === '/tasks') return <Badge count={tasksMineCount} size="small">{item.icon}</Badge>;
     if (item.path === '/settings') return <Badge count={lowStockCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     return item.icon;
@@ -84,7 +87,7 @@ export const SideBar: React.FC = () => {
     + (inMore('/direct') ? directUnreadCount : 0)
     + (inMore('/mail') ? mailUnreadCount : 0)
     + (inMore('/tasks') ? tasksMineCount : 0);
-  const moreWarnCount = inMore('/settings') ? lowStockCount : 0;
+  const moreWarnCount = (inMore('/settings') ? lowStockCount : 0) + (inMore('/ai') ? aiQuestionsCount : 0);
   const moreIcon = moreUrgentCount > 0
     ? <Badge count={moreUrgentCount} size="small"><AppstoreOutlined /></Badge>
     : <Badge count={moreWarnCount} size="small" color="var(--color-warning)"><AppstoreOutlined /></Badge>;

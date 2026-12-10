@@ -105,6 +105,8 @@ export const canSeeBookings = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
 // ─── Директ (Instagram) ────────────────────────────
 /** Переписка с клиентами — менеджер и выше; в облегчённом режиме раздела нет (routes/instagram.routes.ts) */
 export const canSeeDirect = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
+/** Раздел «Нейросеть» (настройки бота, вопросы на разбор, прайс стёкол) — те же, кто видит «Директ» */
+export const canSeeAi = canSeeDirect;
 
 // ─── Задания и контакты ────────────────────────────
 /**
@@ -128,6 +130,7 @@ export const canSeePath = (u: Subject, path: string) => {
   if (path === '/leads') return canSeeSiteLeads(u);
   if (path === '/bookings') return canSeeBookings(u);
   if (path === '/direct') return canSeeDirect(u);
+  if (path === '/ai') return canSeeAi(u);
   if (path === '/tasks') return canSeeTasks(u);
   if (path === '/contacts') return canSeeContacts(u);
   return !isEmployee(u) || EMPLOYEE_ALLOWED_PATHS.includes(path);

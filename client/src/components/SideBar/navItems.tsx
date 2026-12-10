@@ -12,6 +12,7 @@ import {
   ContactsOutlined,
   ScheduleOutlined,
   InstagramOutlined,
+  RobotOutlined,
 } from '@ant-design/icons';
 
 export interface NavItem {
@@ -29,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/leads', label: 'Заявки', icon: <InboxOutlined /> },
   { path: '/bookings', label: 'Согласование', icon: <ScheduleOutlined /> },
   { path: '/direct', label: 'Директ', icon: <InstagramOutlined /> },
+  { path: '/ai', label: 'Нейросеть', icon: <RobotOutlined /> },
   { path: '/dashboard', label: 'Дашборд', icon: <DashboardOutlined /> },
   { path: '/wiki', label: 'Wiki', icon: <BookOutlined /> },
   { path: '/accounting', label: 'Бухгалтерия', icon: <AccountBookOutlined /> },
