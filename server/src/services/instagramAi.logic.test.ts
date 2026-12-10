@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
-  imagesToLoad, parseBookingTime, splitForInstagram, toClaudeMessages,
+  AI_MESSAGE_BREAK, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 
 const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
@@ -106,5 +106,22 @@ describe('buildSystemPrompt / aiNowText', () => {
     expect(prompt).toContain('Железнодорожная, 23');
     expect(prompt).toContain('s1 | Ретрофит | Линзы | от 300 р. | 240 мин');
     expect(aiNowText(new Date(2026, 11, 9, 14, 5))).toBe('Сейчас среда, 2026-12-09, 14:05 (Минск).');
+  });
+});
+
+describe('splitAiMessages', () => {
+  it('режет ответ на отдельные сообщения по разделителю', () => {
+    expect(splitAiMessages(`Здравствуйте, Назар${AI_MESSAGE_BREAK}\nФары рефлекторные или линзы?`))
+      .toEqual(['Здравствуйте, Назар', 'Фары рефлекторные или линзы?']);
+    expect(splitAiMessages('Одно сообщение')).toEqual(['Одно сообщение']);
+    expect(splitAiMessages(`${AI_MESSAGE_BREAK} ${AI_MESSAGE_BREAK}`)).toEqual([]);
+  });
+});
+
+describe('aiContactText', () => {
+  it('отдаёт имя и username из профиля', () => {
+    expect(aiContactText({ name: 'Назар', username: 'nazar_bmw' })).toContain('«Назар», @nazar_bmw');
+    expect(aiContactText({ name: null, username: 'x_drift' })).toContain('не указано, @x_drift');
+    expect(aiContactText(null)).toContain('не указано');
   });
 });

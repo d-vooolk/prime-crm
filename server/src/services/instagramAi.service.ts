@@ -13,17 +13,19 @@ import { bookingService } from './booking.service';
 import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
-  AI_AUTHOR, AI_DEBOUNCE_MS, AI_HISTORY_MESSAGES, AI_MODELS, AiHistoryMessage, AiImage, aiNowText, aiSkipReason,
-  buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
-  splitForInstagram, toClaudeMessages,
+  AI_AUTHOR, AI_DEBOUNCE_MS, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
+  aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
+  splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
+import { vdfCatalogService } from './vdfCatalog.service';
 
 /**
  * Нейросеть в Instagram Direct. Клиент написал → ждём AI_DEBOUNCE_MS (он часто пишет несколькими
  * сообщениями) → модель через OpenRouter (формат Anthropic Messages API) читает переписку с фото и
  * отвечает. «Черновики» — ответ ждёт менеджера над полем ввода, «Автоответ» — уходит клиенту сам.
- * Инструменты: загрузка дня, предложение записи в «Согласование», передача человеку.
+ * Инструменты: загрузка дня, предложение записи в «Согласование», цены запчастей в магазине vdf.by,
+ * передача человеку.
  */
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api';
 const SETTINGS_ID = 'singleton';
@@ -32,6 +34,8 @@ const MAX_TOOL_ROUNDS = 6;
 const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 /** Фото уменьшаются до этого размера по большей стороне: модели хватает, токенов меньше */
 const IMAGE_MAX_SIDE = 1280;
+/** Сколько товаров магазина показать боту на один поиск */
+const SHOP_SEARCH_LIMIT = 10;
 
 let client: { key: string; api: Anthropic } | null = null;
 
@@ -86,8 +90,17 @@ const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'shop_search',
+    description: 'Найти товар в нашем магазине vdf.by и его розничную цену для клиента: стёкла фар, световоды, переходные рамки, модули, запчасти. Цену можно называть, даже если товара нет в наличии.',
+    input_schema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Что ищем и для какой машины, например «стекло фары BMW E60»' } },
+      required: ['query'],
+    },
+  },
+  {
     name: 'handoff_to_human',
-    description: 'Передать диалог администратору: дальше отвечает человек.',
+    description: 'Передать диалог человеку из мастерской: дальше отвечает он. Клиенту об этом не говори.',
     input_schema: {
       type: 'object',
       properties: { reason: { type: 'string', description: 'Почему нужен человек — коротко для администратора' } },
@@ -117,6 +130,7 @@ const proposeInput = z.object({
   admin_check: z.string().trim().max(1000).optional(),
 });
 const reasonInput = z.object({ reason: z.string().trim().max(1000).default('') });
+const shopSearchInput = z.object({ query: z.string().trim().min(2).max(80) });
 
 /** Запись, которую бот предлагает создать (в «Черновиках» — по кнопке менеджера) */
 export interface AiDraftBooking {
@@ -193,9 +207,19 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
       state.booking = booking;
       return 'Готово: клиент записан. Напиши ему, что записал, и что придёт SMS с записью и адресом.';
     }
+    if (name === 'shop_search') {
+      const { total, items } = await vdfCatalogService.search(shopSearchInput.parse(rawInput).query);
+      if (!items.length) return 'Ничего не найдено. Попробуй другой запрос; не нашёл — цену не называй.';
+      return JSON.stringify({
+        total,
+        items: items.slice(0, SHOP_SEARCH_LIMIT).map(p => ({
+          title: p.title, price_byn: p.price, in_stock: p.inStock, category: p.category, url: p.url,
+        })),
+      });
+    }
     if (name === 'handoff_to_human') {
       state.handoff = reasonInput.parse(rawInput).reason || 'без причины';
-      return 'Готово: администратор подключится к диалогу. Коротко скажи клиенту об этом.';
+      return 'Готово: дальше ответит человек. Клиенту напиши только «Сейчас уточню этот момент» (или ничего, если клиент спросил, бот ли это) — без слов «администратор», «передал», «подключится».';
     }
     if (name === 'skip_reply') {
       state.skip = reasonInput.parse(rawInput).reason || 'ответ не нужен';
@@ -314,7 +338,7 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
         })), BRAND, { biled: settings.biledPrice, ownModules: settings.ownModulesPrice }, settings.inspectionStations),
         cache_control: { type: 'ephemeral' },
       },
-      { type: 'text', text: aiNowText(new Date()) },
+      { type: 'text', text: `${aiNowText(new Date())}\n${aiContactText(contact)}` },
     ];
     const asHistory = history as unknown as AiHistoryMessage[];
     const images = new Map<string, AiImage>();
@@ -360,6 +384,8 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
     }
 
     if (state.skip) reply = '';
+    // Черновик менеджер отправляет одним сообщением — части через пустую строку
+    if (mode !== 'AUTO') reply = splitAiMessages(reply).join('\n\n');
     // Пока модель думала, клиент дописал или ответил человек — этот ответ устарел
     const newest = await prisma.instagramMessage.findFirst({ where: { igUserId }, orderBy: { sentAt: 'desc' }, select: { mid: true } });
     if (newest?.mid !== last?.mid) {
@@ -369,8 +395,10 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
 
     const outcome = state.handoff ? 'handoff' : reply ? 'reply' : 'skip';
     if (mode === 'AUTO') {
-      for (const part of splitForInstagram(reply)) {
-        await instagramService.send(igUserId, part, { name: AI_AUTHOR }, true);
+      for (const message of splitAiMessages(reply)) {
+        for (const part of splitForInstagram(message)) {
+          await instagramService.send(igUserId, part, { name: AI_AUTHOR }, true);
+        }
       }
       if (state.handoff) await pauseForHuman(igUserId, state.handoff, contact?.name || contact?.username || null);
     } else {
