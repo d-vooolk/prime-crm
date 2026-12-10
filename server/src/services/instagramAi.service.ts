@@ -101,10 +101,10 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'glass_price',
-    description: 'Прайс стёкол фар и световодов поставщика — если в магазине vdf.by подходящего нет. Цена для клиента в рублях за одну сторону (L — левая, R — правая).',
+    description: 'Прайс стёкол фар поставщика — только если в магазине vdf.by (shop_search) подходящего стекла нет. Только стёкла (не световоды). Цена для клиента в рублях за одну сторону (L — левая, R — правая).',
     input_schema: {
       type: 'object',
-      properties: { query: { type: 'string', description: 'Марка, модель, кузов; для световодов — со словом «световод». Например «BMW 5 E60», «световод BMW G30»' } },
+      properties: { query: { type: 'string', description: 'Марка, модель, кузов. Например «BMW 5 E60», «Audi A4 B6»' } },
       required: ['query'],
     },
   },

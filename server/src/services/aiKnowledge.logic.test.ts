@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { appendKnowledge, glassClientPrice, glassSide, parseGlassTable, searchGlass } from './aiKnowledge.logic';
+import { appendKnowledge, glassClientPrice, glassSide, isGlassRow, parseGlassTable, searchGlass } from './aiKnowledge.logic';
+
+describe('isGlassRow', () => {
+  it('световоды и крышки — не стёкла', () => {
+    expect(isGlassRow('AUDI-A4-B6-(2000-2004)-L')).toBe(true);
+    expect(isGlassRow('СВЕТОВОД-BMW-5-G30-дорест-(наруж.)-L')).toBe(false);
+    expect(isGlassRow('КРЫШКА ФАРЫ AUDI A6 C6 ЛЕВАЯ')).toBe(false);
+  });
+});
 
 describe('parseGlassTable', () => {
   it('разбирает строки из Excel и пропускает заголовки и пустые', () => {

@@ -38,6 +38,14 @@ function toNumber(cell: string | undefined): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+/**
+ * Нейросеть продаёт по прайсу только стёкла: световоды берутся только из магазина vdf.by, крышки
+ * (корпуса) фар не продаются
+ */
+export function isGlassRow(name: string): boolean {
+  return !/СВЕТОВОД|КРЫШК|КОРПУС/i.test(name);
+}
+
 /** Цена для клиента за одну сторону: (цена поставщика + наценка) $ по курсу, целыми рублями */
 export function glassClientPrice(priceUsd: number, markupUsd: number, usdRate: number): number {
   return Math.round((priceUsd + markupUsd) * usdRate);

@@ -2,7 +2,7 @@ import { AiQuestionSource, AiQuestionStatus } from '@prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { prisma } from '../prisma/client';
 import {
-  appendKnowledge, GLASS_MAX_ROWS, glassClientPrice, glassSide, parseGlassTable, searchGlass,
+  appendKnowledge, GLASS_MAX_ROWS, glassClientPrice, glassSide, isGlassRow, parseGlassTable, searchGlass,
 } from './aiKnowledge.logic';
 import { currencyService } from './currency.service';
 
@@ -124,7 +124,8 @@ export const aiKnowledgeService = {
       usdRate: rate,
       rows: rows.map(r => ({
         id: r.id, name: r.name, stock: r.stock, priceUsd: r.priceUsd,
-        clientPrice: rate ? glassClientPrice(r.priceUsd, markup, rate) : null,
+        // Не стекло (световоды, крышки) нейросеть по прайсу не продаёт
+        clientPrice: rate && isGlassRow(r.name) ? glassClientPrice(r.priceUsd, markup, rate) : null,
       })),
     };
   },
@@ -155,10 +156,10 @@ export const aiKnowledgeService = {
     return aiKnowledgeService.glass();
   },
 
-  /** Для бота: строки прайса по запросу с ценой для клиента в рублях за сторону */
+  /** Для бота: стёкла из прайса по запросу с ценой для клиента в рублях за сторону */
   async searchGlassForBot(query: string) {
     const all = await prisma.glassPrice.findMany({ select: { name: true, stock: true, priceUsd: true } });
-    const found = searchGlass(all, query);
+    const found = searchGlass(all.filter(r => isGlassRow(r.name)), query);
     if (!found.length) return { items: [] };
     const [rate, markup] = await Promise.all([usdRate(), markupUsd()]);
     return {
