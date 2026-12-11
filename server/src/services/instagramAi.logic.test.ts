@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_DEBOUNCE_MS, AI_DRAFT_DEBOUNCE_MS, AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, aiReplyDelay, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
-  AI_MESSAGE_BREAK, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
+  AI_MESSAGE_BREAK, aiTimeMark, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 
 const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
@@ -147,5 +147,21 @@ describe('splitAiParts', () => {
 
   it('пауза в начале и пустые части не считаются', () => {
     expect(splitAiParts(`${AI_PAUSE} Привет ${AI_PAUSE} ${AI_MESSAGE_BREAK}`)).toEqual([{ text: 'Привет', delayMs: 0 }]);
+  });
+});
+
+describe('toClaudeMessages: метки времени', () => {
+  const at = (h: number) => new Date(2026, 11, 11, h, 3);
+  const msg = (mid: string, fromUs: boolean, text: string, sentAt: Date) => ({ mid, fromUs, text, attachments: null, sentAt });
+
+  it('метка у первого сообщения и после перерыва от 3 часов, только у клиента', () => {
+    const out = toClaudeMessages([
+      msg('1', false, 'X5 цена', at(9)),
+      msg('2', true, 'Подскажите год', at(9)),
+      msg('3', false, '2005', at(10)),
+      msg('4', false, 'А для 2007?', at(17)),
+    ], new Map());
+    const texts = out.flatMap(m => (Array.isArray(m.content) ? m.content : [])).map(b => (b.type === 'text' ? b.text : ''));
+    expect(texts).toEqual([aiTimeMark(at(9)), 'X5 цена', 'Подскажите год', '2005', aiTimeMark(at(17)), 'А для 2007?']);
   });
 });

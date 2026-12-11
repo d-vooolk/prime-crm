@@ -20,7 +20,8 @@ interface Props {
 
 /**
  * Черновик нейросети над полем ввода: «Отправить» как есть (части — отдельными сообщениями), «Вставить»
- * в поле — поправить перед отправкой, одним сообщением. Предложенная запись создаётся в «Согласовании» только по кнопке
+ * в поле — поправить перед отправкой, одним сообщением. Предложенная запись уходит в «Согласование» вместе с
+ * «Отправить» (бот уже написал клиенту «Записал вас») или отдельно кнопкой «В согласование»
  */
 export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onInsert, onSend, onChanged }) => {
   const notify = useNotify();
@@ -84,9 +85,16 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
               icon={<SendOutlined />}
               disabled={sendDisabled}
               loading={busy === 'send'}
-              onClick={() => act('send', () => onSend(parts), 'Сообщение не отправлено')}
+              onClick={() => act('send', async () => {
+                // Сначала запись: не легла (день заняли) — «Записал вас» клиенту не уходит
+                if (ai.draftBooking) {
+                  await instagramApi.aiBooking(igUserId);
+                  notify.toast.success('Запись отправлена в «Согласование»');
+                }
+                await onSend(parts);
+              }, ai.draftBooking ? 'Запись не создана, сообщение не отправлено' : 'Сообщение не отправлено')}
             >
-              Отправить
+              {ai.draftBooking ? 'Отправить и записать' : 'Отправить'}
             </Button>
           </>
         )}
