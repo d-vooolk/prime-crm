@@ -12,6 +12,23 @@ export interface BookingProposalService {
   hasEquipment: boolean;
 }
 
+/** Строка работ с ценой, согласованной с клиентом в переписке */
+export interface BookingProposalLine extends BookingProposalService {
+  price: number;
+  quantity: number;
+}
+
+/** Машина из справочника авто (марка — id марки, модель и поколение — их id в справочнике) */
+export interface BookingProposalCar {
+  brandId: string;
+  brand: string;
+  modelId: string;
+  model: string;
+  generationId: string | null;
+  generationName: string | null;
+  year: string | null;
+}
+
 /** Предложение записи от ИИ-бота: клиенту уже сказали день и время */
 export interface BookingProposal {
   id: string;
@@ -23,6 +40,12 @@ export interface BookingProposal {
   car: string | null;
   scheduledAt: string;
   services: BookingProposalService[];
+  /** Работы и товары с согласованными ценами — так они встают в запись */
+  lines: BookingProposalLine[];
+  /** Машина из справочника, если бот её нашёл */
+  carInfo: BookingProposalCar | null;
+  /** Источник клиента по каналу (instagram → «Instagram») */
+  clientSourceId: string | null;
   /** Ориентировочная сумма работ — ей предложение занимает день */
   amount: number;
   summary: string | null;

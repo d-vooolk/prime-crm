@@ -4,6 +4,8 @@ import type { AuthPayload } from '../middleware/auth.middleware';
 import { ROLES } from '../utils/roles';
 import { parseDay } from '../utils/date';
 import { pushService, pushInBackground } from './push.service';
+import { carsService, CarRef } from './cars.service';
+import { Prisma } from '@prisma/client';
 import { BOT_DAY_TOLERANCE, buildDayLoads, DayLoad, fitsDay, suggestDays, sumByDay } from './booking.logic';
 
 type ProposalRow = Awaited<ReturnType<typeof prisma.bookingProposal.findMany>>[number];
@@ -13,19 +15,51 @@ const SERVICE_SELECT = {
   category: { select: { name: true } },
 } as const;
 
-/** Услуги предложения — чтобы окно записи открылось уже с ними */
+/** Позиция предложения с ценой, согласованной с клиентом */
+export interface ProposalItem {
+  serviceId: string;
+  price: number;
+  quantity: number;
+}
+
+function proposalItems(row: ProposalRow): ProposalItem[] | null {
+  return Array.isArray(row.items) ? (row.items as unknown as ProposalItem[]) : null;
+}
+
+/**
+ * Для окна записи: услуги, строки работ с согласованными ценами (старые предложения — по стандартной цене),
+ * машина из справочника с названиями и источник клиента по каналу (instagram → «Instagram»)
+ */
 async function withServices(rows: ProposalRow[]) {
-  const ids = [...new Set(rows.flatMap(r => r.serviceIds))];
-  const services = ids.length ? await prisma.service.findMany({ where: { id: { in: ids } }, select: SERVICE_SELECT }) : [];
+  const ids = [...new Set(rows.flatMap(r => [...r.serviceIds, ...(proposalItems(r) ?? []).map(i => i.serviceId)]))];
+  const [services, sources] = await Promise.all([
+    ids.length ? prisma.service.findMany({ where: { id: { in: ids } }, select: SERVICE_SELECT }) : [],
+    prisma.clientSource.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+  ]);
   const byId = new Map(services.map(s => [s.id, s]));
-  return rows.map(r => ({
-    ...r,
-    services: r.serviceIds.flatMap(sid => {
-      const s = byId.get(sid);
-      if (!s) return [];
-      const { category, ...service } = s;
-      return [{ ...service, categoryName: category.name }];
-    }),
+  const flat = (sid: string) => {
+    const s = byId.get(sid);
+    if (!s) return null;
+    const { category, ...service } = s;
+    return { ...service, categoryName: category.name };
+  };
+  return Promise.all(rows.map(async r => {
+    const items = proposalItems(r) ?? r.serviceIds.map(serviceId => ({ serviceId, price: byId.get(serviceId)?.standardPrice ?? 0, quantity: 1 }));
+    const carRef: CarRef | null = r.carBrandId && r.carModelId
+      ? { brandId: r.carBrandId, modelId: r.carModelId, generationId: r.carGenerationId, year: r.carYear }
+      : null;
+    const names = carRef ? await carsService.describe(carRef) : null;
+    const source = sources.find(s => s.name.toLowerCase() === r.channel.toLowerCase());
+    return {
+      ...r,
+      services: r.serviceIds.flatMap(sid => flat(sid) ?? []),
+      lines: items.flatMap(i => {
+        const s = flat(i.serviceId);
+        return s ? [{ ...s, price: i.price, quantity: i.quantity }] : [];
+      }),
+      carInfo: carRef && names ? { ...carRef, ...names } : null,
+      clientSourceId: source?.id ?? null,
+    };
   }));
 }
 
@@ -94,9 +128,10 @@ export const bookingService = {
   },
 
   /** Для бота: предложение записи. Сумма — по стандартным ценам услуг, если бот её не знает */
+  /** items — позиции с ценами, согласованными с клиентом; carRef — машина из справочника */
   async propose(data: {
     channel: string; clientName: string; phone?: string; car?: string; scheduledAt: Date;
-    serviceIds: string[]; amount?: number; summary?: string;
+    serviceIds: string[]; amount?: number; summary?: string; items?: ProposalItem[]; carRef?: CarRef | null;
   }) {
     const services = data.serviceIds.length
       ? await prisma.service.findMany({ where: { id: { in: data.serviceIds } }, select: { id: true, standardPrice: true, isProduct: true } })
@@ -113,6 +148,11 @@ export const bookingService = {
         serviceIds: data.serviceIds,
         amount,
         summary: data.summary ?? null,
+        items: data.items?.length ? (data.items as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+        carBrandId: data.carRef?.brandId ?? null,
+        carModelId: data.carRef?.modelId ?? null,
+        carGenerationId: data.carRef?.generationId ?? null,
+        carYear: data.carRef?.year ?? null,
       },
     });
     const when = proposal.scheduledAt.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

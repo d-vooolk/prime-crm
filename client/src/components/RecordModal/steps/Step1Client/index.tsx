@@ -28,6 +28,17 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
     setSelectedClientCars(client.cars || []);
   };
 
+  /**
+   * Окно открыли с машиной (предложение ИИ-бота), а у клиента такая уже есть — берём его машину:
+   * с ней номер и пробег, и запись не заводит дубль. Совпадение — марка, модель и поколение
+   */
+  const selectSameCar = (cars: Car[]) => {
+    if (data.carId || !data.carBrandId || !data.carModelId) return;
+    const same = cars.find(car => car.brandId === data.carBrandId && car.modelId === data.carModelId
+      && (!data.carGenerationId || car.generationId === data.carGenerationId));
+    if (same) handleSelectExistingCar(same);
+  };
+
   // Окно открыли с готовым номером (заявка с сайта): клиент с таким номером уже есть —
   // выбираем его, чтобы были видны его машины и не завёлся дубль. Молча: это подсказка
   useEffect(() => {
@@ -37,7 +48,10 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
     clientsApi.searchByPhone(data.clientPhone)
       .then(found => {
         const match = found.find(c => c.phone.replace(/\D/g, '') === digits);
-        if (match && !cancelled) handleSelectClient(match);
+        if (match && !cancelled) {
+          handleSelectClient(match);
+          selectSameCar(match.cars || []);
+        }
       })
       .catch(() => undefined);
     return () => { cancelled = true; };

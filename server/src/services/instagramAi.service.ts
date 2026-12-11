@@ -9,7 +9,8 @@ import { isLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { BRAND } from '../utils/publicRecordPage';
 import { ROLES } from '../utils/roles';
-import { bookingService } from './booking.service';
+import { bookingService, ProposalItem } from './booking.service';
+import { CarRef, carsService } from './cars.service';
 import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
@@ -83,12 +84,40 @@ const TOOLS: Anthropic.Tool[] = [
         time: { type: 'string', description: 'HH:mm' },
         client_name: { type: 'string', description: 'Имя или ФИО клиента' },
         car: { type: 'string', description: 'Марка, модель и год автомобиля' },
-        service_ids: { type: 'array', items: { type: 'string' } },
+        car_brand_id: { type: 'string', description: 'brand_id из car_lookup' },
+        car_model_id: { type: 'string', description: 'model_id из car_lookup' },
+        car_generation_id: { type: 'string', description: 'generation_id из car_lookup — поколение по году и рестайлингу' },
+        car_year: { type: 'string', description: 'Год выпуска, например «2007»' },
+        items: {
+          type: 'array',
+          description: 'Работы и товары, на которые клиент согласился, с ценой, которую ты ему назвал',
+          items: {
+            type: 'object',
+            properties: {
+              service_id: { type: 'string', description: 'id из справочника услуг' },
+              price: { type: 'number', description: 'Цена за единицу, как названа клиенту (bi-led с надбавками — итоговой суммой)' },
+              quantity: { type: 'integer', description: 'Количество, по умолчанию 1 (стёкла — сколько стёкол)' },
+            },
+            required: ['service_id', 'price'],
+          },
+        },
         phone: { type: 'string', description: 'Телефон клиента — на него уйдёт SMS с записью' },
         summary: { type: 'string', description: 'Коротко для администратора: что нужно клиенту, тип оптики, названная цена, договорённости' },
         admin_check: { type: 'string', description: 'Что администратору проверить или досчитать: рифлёные стёкла, обманки, неясный тип фар, свои модули клиента. Пусто, если нечего' },
       },
-      required: ['date', 'time', 'client_name', 'car', 'service_ids', 'phone', 'summary'],
+      required: ['date', 'time', 'client_name', 'car', 'items', 'phone', 'summary'],
+    },
+  },
+  {
+    name: 'car_lookup',
+    description: 'Найти машину клиента в справочнике авто CRM — перед propose_booking, чтобы запись открылась с машиной. Возвращает модели с поколениями и годами; поколение выбери по году и рестайлингу.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        brand: { type: 'string', description: 'Марка латиницей, как в справочнике: «BMW», «Volvo», «Mercedes-Benz»' },
+        model: { type: 'string', description: 'Модель: «X5», «XC90», «E-Класс»' },
+      },
+      required: ['brand', 'model'],
     },
   },
   {
@@ -157,12 +186,21 @@ const proposeInput = z.object({
   time: z.string(),
   client_name: z.string().trim().min(1).max(200),
   car: z.string().trim().min(1).max(200),
-  service_ids: z.array(z.string()).min(1),
+  items: z.array(z.object({
+    service_id: z.string(),
+    price: z.number().min(0).max(100_000),
+    quantity: z.number().int().min(1).max(20).default(1),
+  })).min(1),
+  car_brand_id: z.string().trim().max(100).optional(),
+  car_model_id: z.string().trim().max(100).optional(),
+  car_generation_id: z.string().trim().max(100).optional(),
+  car_year: z.string().trim().max(10).optional(),
   phone: z.string().trim().min(5).max(50),
   summary: z.string().trim().max(2000).default(''),
   admin_check: z.string().trim().max(1000).optional(),
 });
 const reasonInput = z.object({ reason: z.string().trim().max(1000).default('') });
+const carLookupInput = z.object({ brand: z.string().trim().min(1).max(60), model: z.string().trim().min(1).max(60) });
 const shopSearchInput = z.object({ query: z.string().trim().min(2).max(80) });
 const questionInput = z.object({ question: z.string().trim().min(3).max(2000) });
 
@@ -177,6 +215,10 @@ export interface AiDraftBooking {
   services: string[];
   amount: number;
   summary: string;
+  /** Позиции с согласованными ценами (старые черновики — без них) */
+  items?: ProposalItem[];
+  /** Машина из справочника */
+  carRef?: CarRef | null;
 }
 
 interface RunState {
@@ -222,8 +264,23 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
       const input = proposeInput.parse(rawInput);
       const when = parseBookingTime(input.date, input.time, new Date());
       if ('error' in when) return `Ошибка: ${when.error}`;
-      const { services, missing, amount } = await servicesByIds(input.service_ids);
+      const items: ProposalItem[] = input.items.map(i => ({ serviceId: i.service_id, price: i.price, quantity: i.quantity }));
+      const { services, missing } = await servicesByIds(items.map(i => i.serviceId));
       if (missing.length) return `Ошибка: нет таких услуг: ${missing.join(', ')}`;
+      // День занимают работы по согласованным ценам, товары — нет
+      const amount = items
+        .filter(i => !services.find(s => s.id === i.serviceId)?.isProduct)
+        .reduce((sum, i) => sum + i.price * i.quantity, 0);
+      let carRef: CarRef | null = null;
+      if (input.car_brand_id && input.car_model_id) {
+        carRef = {
+          brandId: input.car_brand_id,
+          modelId: input.car_model_id,
+          generationId: input.car_generation_id || null,
+          year: input.car_year || null,
+        };
+        if (!await carsService.describe(carRef)) return 'Ошибка: такой машины нет в справочнике — найди её через car_lookup или не передавай car_*_id';
+      }
       const day = await bookingService.checkDay(input.date, amount);
       if (!day.fits) {
         return `Ошибка: день занят. Ближайшие свободные: ${day.suggestions.map(d => d.date).join(', ') || 'нет в ближайший месяц'}`;
@@ -238,10 +295,18 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
         services: services.map(s => s.name),
         amount,
         summary: [input.admin_check && `Проверить: ${input.admin_check}`, input.summary].filter(Boolean).join('\n'),
+        items,
+        carRef,
       };
       if (state.mode === 'AUTO') await createProposal(booking, state.username);
       state.booking = booking;
       return 'Готово: клиент записан. Напиши ему, что записал, и что придёт SMS с записью и адресом.';
+    }
+    if (name === 'car_lookup') {
+      const input = carLookupInput.parse(rawInput);
+      const found = await carsService.findForBot(input.brand, input.model);
+      if (!found.length) return 'В справочнике не найдено. Попробуй другое написание марки или модели; нет — записывай без car_*_id.';
+      return JSON.stringify(found);
     }
     if (name === 'shop_search') {
       const { total, items } = await vdfCatalogService.search(shopSearchInput.parse(rawInput).query);
@@ -296,6 +361,8 @@ async function createProposal(b: AiDraftBooking, username: string | null) {
     serviceIds: b.serviceIds,
     amount: b.amount,
     summary: [who, b.summary].filter(Boolean).join('. '),
+    items: b.items,
+    carRef: b.carRef ?? null,
   });
 }
 

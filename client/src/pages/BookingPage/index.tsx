@@ -29,17 +29,29 @@ function proposalFormData(p: BookingProposal): Partial<RecordFormData> {
     ...(p.phone && { clientPhone: toCrmPhone(p.phone) }),
     date: dayjs(p.scheduledAt).startOf('day').toISOString(),
     time: dayjs(p.scheduledAt).format('HH:mm'),
-    services: p.services.map(s => ({
+    // Цены — как согласовали с клиентом в переписке
+    services: p.lines.map(s => ({
       serviceId: s.id,
       serviceName: s.name,
       categoryName: s.categoryName,
-      price: s.standardPrice,
-      quantity: 1,
+      price: s.price,
+      quantity: s.quantity,
       estimatedTime: s.estimatedTime,
       hasEquipment: s.hasEquipment,
       isProduct: s.isProduct,
     })),
-    clientNotes: [p.car && `Авто со слов клиента: ${p.car}`, p.summary].filter(Boolean).join('\n'),
+    // Машина из справочника: если она уже есть у клиента, шаг 1 выберет её из его машин
+    ...(p.carInfo && {
+      carBrandId: p.carInfo.brandId,
+      carBrand: p.carInfo.brand,
+      carModelId: p.carInfo.modelId,
+      carModel: p.carInfo.model,
+      carGenerationId: p.carInfo.generationId ?? '',
+      carGenerationName: p.carInfo.generationName ?? '',
+      carYear: p.carInfo.year ?? '',
+    }),
+    ...(p.clientSourceId && { clientSourceId: p.clientSourceId }),
+    clientNotes: [!p.carInfo && p.car && `Авто со слов клиента: ${p.car}`, p.summary].filter(Boolean).join('\n'),
   };
 }
 

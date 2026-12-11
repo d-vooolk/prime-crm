@@ -100,7 +100,59 @@ async function getManualGeneration(markId: string, modelExternalId: string, exte
   return generation;
 }
 
+/** Машина из справочника по id (как в Car): марка — CarMark.id, модель и поколение — externalId */
+export interface CarRef {
+  brandId: string;
+  modelId: string;
+  generationId: string | null;
+  year: string | null;
+}
+
 export const carsService = {
+  /**
+   * Поиск для нейросети: марка и модель словами («BMW», «X5») → модели справочника с поколениями
+   * и годами. Сначала точное совпадение названия, потом начало названия
+   */
+  async findForBot(brand: string, model: string) {
+    const marks = await prisma.carMark.findMany({
+      where: { name: { contains: brand.trim(), mode: 'insensitive' } },
+      select: { id: true, name: true },
+      take: 10,
+    });
+    if (!marks.length) return [];
+    const q = model.trim();
+    const models = await prisma.carModel.findMany({
+      where: { markId: { in: marks.map(m => m.id) }, name: { startsWith: q, mode: 'insensitive' } },
+      include: { generations: { orderBy: { yearFrom: 'asc' } } },
+      take: 20,
+    });
+    const exact = (name: string) => (name.toLowerCase() === q.toLowerCase() ? 0 : 1);
+    return models
+      .sort((a, b) => exact(a.name) - exact(b.name) || a.name.length - b.name.length)
+      .slice(0, 5)
+      .map(m => ({
+        brand_id: m.markId,
+        brand: marks.find(x => x.id === m.markId)?.name ?? '',
+        model_id: m.externalId,
+        model: m.name,
+        generations: m.generations.map(g => ({ generation_id: g.externalId, name: g.name, years: `${g.yearFrom ?? '?'}–${g.yearTo ?? '…'}` })),
+      }));
+  },
+
+  /** Названия машины по id справочника; null — такой машины в справочнике нет */
+  async describe(ref: CarRef) {
+    const model = await prisma.carModel.findUnique({
+      where: { markId_externalId: { markId: ref.brandId, externalId: ref.modelId } },
+      include: { mark: { select: { name: true } } },
+    });
+    if (!model) return null;
+    const generation = ref.generationId
+      ? await prisma.carGeneration.findUnique({ where: { modelId_externalId: { modelId: model.id, externalId: ref.generationId } } })
+      : null;
+    if (ref.generationId && !generation) return null;
+    return { brand: model.mark.name, model: model.name, generationName: generation?.name ?? null };
+  },
+
   async getMarks(manualOnly = false) {
     const marks = await prisma.carMark.findMany({
       where: manualOnly ? { source: 'MANUAL' } : undefined,

@@ -159,8 +159,16 @@ model BookingProposal {
   channel       String
   clientName    String
   phone         String?
-  // Машина словами клиента: в справочник авто её заводит администратор при записи
+  // Машина словами клиента
   car           String?
+  // Машина из справочника авто (бот нашёл её через car_lookup): окно записи открывается с ней.
+  // Марка — CarMark.id, модель и поколение — externalId (как в Car)
+  carBrandId      String?
+  carModelId      String?
+  carGenerationId String?
+  carYear         String?
+  // Работы и товары с ценами, согласованными с клиентом: [{ serviceId, price, quantity }]
+  items           Json?
   scheduledAt   DateTime
   serviceIds    String[]
   // Ориентировочная сумма работ (по стандартным ценам) — ей предложение занимает день
