@@ -4,6 +4,7 @@ import type { AuthPayload } from '../middleware/auth.middleware';
 import { ROLES } from '../utils/roles';
 import { parseDay } from '../utils/date';
 import { pushService, pushInBackground } from './push.service';
+import { liveEvents } from '../utils/liveEvents';
 import { carsService, CarRef } from './cars.service';
 import { Prisma } from '@prisma/client';
 import { BOT_DAY_TOLERANCE, buildDayLoads, DayLoad, fitsDay, suggestDays, sumByDay } from './booking.logic';
@@ -162,6 +163,7 @@ export const bookingService = {
       url: '/bookings',
       tag: `booking-${proposal.id}`,
     }));
+    liveEvents.publish({ type: 'booking' });
     return proposal;
   },
 
@@ -187,6 +189,7 @@ export const bookingService = {
       where: { id },
       data: { status: 'REJECTED', rejectReason: reason ?? null, handledAt: new Date(), handledByName: user.name },
     });
+    liveEvents.publish({ type: 'booking' });
     return (await withServices([updated]))[0];
   },
 
@@ -204,6 +207,7 @@ export const bookingService = {
       where: { id },
       data: { status: 'RECORDED', recordId, handledAt: new Date(), handledByName: user.name },
     });
+    liveEvents.publish({ type: 'booking' });
     return (await withServices([updated]))[0];
   },
 };

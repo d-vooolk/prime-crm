@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_DEBOUNCE_MS, AI_DRAFT_DEBOUNCE_MS, AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, aiReplyDelay, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
-  AI_MESSAGE_BREAK, aiTimeMark, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
+  AI_MESSAGE_BREAK, aiTimeMark, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, isCarYear, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 
 const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
@@ -163,5 +163,22 @@ describe('toClaudeMessages: метки времени', () => {
     ], new Map());
     const texts = out.flatMap(m => (Array.isArray(m.content) ? m.content : [])).map(b => (b.type === 'text' ? b.text : ''));
     expect(texts).toEqual([aiTimeMark(at(9)), 'X5 цена', 'Подскажите год', '2005', aiTimeMark(at(17)), 'А для 2007?']);
+  });
+});
+
+describe('isCarYear', () => {
+  const now = new Date(2026, 11, 11);
+
+  it('год со слов клиента — четыре цифры в разумных пределах', () => {
+    expect(isCarYear('2017', now)).toBe(true);
+    expect(isCarYear('2027', now)).toBe(true);
+  });
+
+  it('нет года или не год — запись не создаётся', () => {
+    expect(isCarYear(undefined, now)).toBe(false);
+    expect(isCarYear('', now)).toBe(false);
+    expect(isCarYear('2017–2020', now)).toBe(false);
+    expect(isCarYear('дорест', now)).toBe(false);
+    expect(isCarYear('2030', now)).toBe(false);
   });
 });

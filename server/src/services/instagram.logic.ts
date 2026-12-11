@@ -141,6 +141,24 @@ export function sendMessageBody(igUserId: string, text: string, window: Exclude<
 }
 
 /** Текст ошибки из ответа Graph API: { error: { message, error_user_msg } } */
+/**
+ * Запрос к Meta оборвался на уровне сети, а не по таймауту: чаще всего Node взял из пула соединение,
+ * которое Meta уже закрыла. GET Node повторяет сам, POST (отправку ответа) — нет; тогда пробуем ещё раз
+ */
+export function isRetryableFetchError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return false;
+  return err instanceof TypeError && err.message === 'fetch failed';
+}
+
+/** Код причины сетевой ошибки fetch (ECONNRESET, UND_ERR_SOCKET…) — для журнала */
+export function fetchErrorCause(err: unknown): string | null {
+  const cause = err instanceof Error ? (err as Error & { cause?: unknown }).cause : null;
+  if (!cause || typeof cause !== 'object') return null;
+  const { code, message } = cause as { code?: unknown; message?: unknown };
+  return typeof code === 'string' ? code : typeof message === 'string' ? message : null;
+}
+
 export function graphErrorMessage(body: unknown): string | null {
   const err = (body as { error?: { message?: unknown; error_user_msg?: unknown } } | null)?.error;
   const msg = typeof err?.error_user_msg === 'string' && err.error_user_msg

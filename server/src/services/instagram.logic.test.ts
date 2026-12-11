@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { graphErrorMessage, matchSentEcho, parseWebhook, replyWindow, sendMessageBody, verifySignature } from './instagram.logic';
+import { fetchErrorCause, graphErrorMessage, isRetryableFetchError, matchSentEcho, parseWebhook, replyWindow, sendMessageBody, verifySignature } from './instagram.logic';
 
 const sign = (body: Buffer, secret: string) => `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 
@@ -128,5 +128,21 @@ describe('matchSentEcho', () => {
     const a = { id: 'a', text: 'ок', sentAt: at(10) };
     expect(matchSentEcho([a], { text: 'да', sentAt: at(10) })).toBeNull();
     expect(matchSentEcho([a], { text: 'ок', sentAt: new Date(at(10).getTime() + 3 * 60_000) })).toBeNull();
+  });
+});
+
+describe('isRetryableFetchError / fetchErrorCause', () => {
+  const netError = (code: string) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
+
+  it('обрыв соединения — повторяем, причина в журнал', () => {
+    expect(isRetryableFetchError(netError('UND_ERR_SOCKET'))).toBe(true);
+    expect(fetchErrorCause(netError('ECONNRESET'))).toBe('ECONNRESET');
+  });
+
+  it('таймаут и прочие ошибки — без повтора', () => {
+    expect(isRetryableFetchError(new DOMException('timeout', 'TimeoutError'))).toBe(false);
+    expect(isRetryableFetchError(new Error('fetch failed'))).toBe(false);
+    expect(isRetryableFetchError('fetch failed')).toBe(false);
+    expect(fetchErrorCause(new Error('x'))).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { parseSse } from '@/utils/sse';
 import { instagramKeys } from './useInstagram';
+import { bookingKeys } from './useBooking';
 
 const RETRY_MIN_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
@@ -10,8 +11,9 @@ const RETRY_MAX_MS = 30_000;
 const HIDDEN_RECONNECT_MS = 5_000;
 
 /**
- * Мгновенное обновление «Директа»: сервер присылает событие (server/src/utils/liveEvents.ts), как только
- * в диалоге что-то изменилось, — список, диалог и счётчик в меню перечитываются сразу, а не по опросу.
+ * Мгновенное обновление «Директа» и «Согласования»: сервер присылает событие (server/src/utils/liveEvents.ts),
+ * как только в диалоге или в записях на согласование что-то изменилось, — списки, диалог и счётчики в меню
+ * перечитываются сразу, а не по опросу.
  * fetch, а не EventSource: нужен заголовок Authorization. Обрыв — переподключение с паузой; после
  * переподключения всё перечитывается (события за время обрыва потеряны). Опрос остаётся запасным
  */
@@ -32,11 +34,16 @@ export function useInstagramLive(enabled: boolean) {
       qc.invalidateQueries({ queryKey: instagramKeys.dialogs });
       qc.invalidateQueries({ queryKey: instagramKeys.unreadCount });
       qc.invalidateQueries({ queryKey: ['instagram', 'dialog'] });
+      qc.invalidateQueries({ queryKey: bookingKeys.all });
     };
 
     const onEvent = (raw: string) => {
       try {
         const event = JSON.parse(raw) as { type?: string; igUserId?: string };
+        if (event.type === 'booking') {
+          qc.invalidateQueries({ queryKey: bookingKeys.all });
+          return;
+        }
         if (event.type !== 'instagram' || !event.igUserId) return;
         qc.invalidateQueries({ queryKey: instagramKeys.dialogs });
         qc.invalidateQueries({ queryKey: instagramKeys.unreadCount });

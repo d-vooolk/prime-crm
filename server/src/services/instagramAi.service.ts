@@ -15,7 +15,7 @@ import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
   AI_AUTHOR, AI_DEBOUNCE_MS, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
-  aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
+  aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, isCarYear, parseBookingTime,
   AiMessagePart, joinAiParts, splitAiParts, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
@@ -76,7 +76,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'propose_booking',
-    description: 'Записать клиента. Запись попадает к администратору на проверку, после неё клиенту приходит SMS. Вызывай, когда известны дата, время, имя, телефон, автомобиль и работы, и день проверен check_day.',
+    description: 'Записать клиента. Запись попадает к администратору на проверку, после неё клиенту приходит SMS. Вызывай, только когда клиент сам согласился на эту дату и время, известны год авто, имя, телефон, работы, и день проверен check_day.',
     input_schema: {
       type: 'object',
       properties: {
@@ -87,7 +87,11 @@ const TOOLS: Anthropic.Tool[] = [
         car_brand_id: { type: 'string', description: 'brand_id из car_lookup' },
         car_model_id: { type: 'string', description: 'model_id из car_lookup' },
         car_generation_id: { type: 'string', description: 'generation_id из car_lookup — поколение по году и рестайлингу' },
-        car_year: { type: 'string', description: 'Год выпуска, например «2007»' },
+        car_year: { type: 'string', description: 'Год выпуска, например «2007» — со слов клиента. Не знаешь — не вызывай, сначала спроси год' },
+        client_agreed: {
+          type: 'string',
+          description: 'Слова клиента, которыми он согласился именно на эту дату и время (или сам их назвал) — цитатой. Ответ на другой вопрос (какую машину, какие модули) — не согласие на день: тогда не вызывай, сначала спроси, удобно ли',
+        },
         items: {
           type: 'array',
           description: 'Работы и товары, на которые клиент согласился, с ценой, которую ты ему назвал',
@@ -105,7 +109,7 @@ const TOOLS: Anthropic.Tool[] = [
         summary: { type: 'string', description: 'Коротко для администратора: что нужно клиенту, тип оптики, названная цена, договорённости' },
         admin_check: { type: 'string', description: 'Что администратору проверить или досчитать: рифлёные стёкла, обманки, неясный тип фар, свои модули клиента. Пусто, если нечего' },
       },
-      required: ['date', 'time', 'client_name', 'car', 'items', 'phone', 'summary'],
+      required: ['date', 'time', 'client_name', 'car', 'car_year', 'client_agreed', 'items', 'phone', 'summary'],
     },
   },
   {
@@ -195,6 +199,7 @@ const proposeInput = z.object({
   car_model_id: z.string().trim().max(100).optional(),
   car_generation_id: z.string().trim().max(100).optional(),
   car_year: z.string().trim().max(10).optional(),
+  client_agreed: z.string().trim().max(500).optional(),
   phone: z.string().trim().min(5).max(50),
   summary: z.string().trim().max(2000).default(''),
   admin_check: z.string().trim().max(1000).optional(),
@@ -262,6 +267,8 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
     }
     if (name === 'propose_booking') {
       const input = proposeInput.parse(rawInput);
+      if (!isCarYear(input.car_year)) return 'Ошибка: нет года выпуска — спроси у клиента год авто и только потом записывай';
+      if (!input.client_agreed) return 'Ошибка: клиент не подтвердил дату и время — спроси, удобно ли ему, и записывай после его согласия';
       const when = parseBookingTime(input.date, input.time, new Date());
       if ('error' in when) return `Ошибка: ${when.error}`;
       const items: ProposalItem[] = input.items.map(i => ({ serviceId: i.service_id, price: i.price, quantity: i.quantity }));
@@ -277,7 +284,7 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
           brandId: input.car_brand_id,
           modelId: input.car_model_id,
           generationId: input.car_generation_id || null,
-          year: input.car_year || null,
+          year: input.car_year,
         };
         if (!await carsService.describe(carRef)) return 'Ошибка: такой машины нет в справочнике — найди её через car_lookup или не передавай car_*_id';
       }
@@ -294,7 +301,11 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
         serviceIds: services.map(s => s.id),
         services: services.map(s => s.name),
         amount,
-        summary: [input.admin_check && `Проверить: ${input.admin_check}`, input.summary].filter(Boolean).join('\n'),
+        summary: [
+          input.admin_check && `Проверить: ${input.admin_check}`,
+          input.summary,
+          `Клиент согласился на время: «${input.client_agreed}»`,
+        ].filter(Boolean).join('\n'),
         items,
         carRef,
       };

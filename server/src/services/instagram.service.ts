@@ -5,7 +5,7 @@ import { prisma } from '../prisma/client';
 import { isLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { ROLES } from '../utils/roles';
-import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, graphErrorMessage, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
+import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, fetchErrorCause, graphErrorMessage, isRetryableFetchError, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
 import { splitAiParts } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
 import { liveEvents } from '../utils/liveEvents';
@@ -47,20 +47,32 @@ export interface IgDialog {
   unread: number;
 }
 
+/** Пауза перед повтором запроса, оборвавшегося на уровне сети */
+const GRAPH_RETRY_MS = 500;
+
 async function graph<T>(path: string, init?: { method: 'POST'; body: unknown }): Promise<T> {
+  const request = () => fetch(`${GRAPH}/${path}`, {
+    method: init?.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${env.instagramAccessToken}`,
+      ...(init ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: init ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(15_000),
+  });
   let res: Response;
   try {
-    res = await fetch(`${GRAPH}/${path}`, {
-      method: init?.method ?? 'GET',
-      headers: {
-        Authorization: `Bearer ${env.instagramAccessToken}`,
-        ...(init ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: init ? JSON.stringify(init.body) : undefined,
-      signal: AbortSignal.timeout(15_000),
-    });
+    try {
+      res = await request();
+    } catch (err) {
+      // Соединение из пула уже закрыто Meta — один повтор по новому соединению
+      if (!isRetryableFetchError(err)) throw err;
+      logger.warn('instagram: соединение с Meta оборвалось, повтор', { cause: fetchErrorCause(err), path: path.split('?')[0] });
+      await new Promise(resolve => setTimeout(resolve, GRAPH_RETRY_MS));
+      res = await request();
+    }
   } catch (err) {
-    logger.error('instagram: Meta не ответила', { err, path: path.split('?')[0] });
+    logger.error('instagram: Meta не ответила', { err, cause: fetchErrorCause(err), path: path.split('?')[0] });
     throw new AppError('Instagram не ответил, попробуйте ещё раз', 502);
   }
   const body: unknown = await res.json().catch(() => null);

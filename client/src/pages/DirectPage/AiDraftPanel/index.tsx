@@ -3,6 +3,7 @@ import { Button } from 'antd';
 import { CalendarOutlined, CloseOutlined, EditOutlined, SendOutlined } from '@ant-design/icons';
 import { IgDialogAi, IgDraftPart, instagramApi } from '@/api/instagram.api';
 import { useNotify } from '@/hooks/useNotify';
+import { useInvalidateBooking } from '@/hooks/useBooking';
 import { formatPrice } from '@/utils/formatters';
 import { bookingLine } from '../direct.utils';
 import styles from './AiDraftPanel.module.scss';
@@ -25,6 +26,8 @@ interface Props {
  */
 export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onInsert, onSend, onChanged }) => {
   const notify = useNotify();
+  // Своя запись сразу видна в «Согласовании» и на бейдже меню, не дожидаясь события сервера
+  const invalidateBooking = useInvalidateBooking();
   const [busy, setBusy] = useState<'send' | 'booking' | 'dismiss' | null>(null);
   const parts = ai.draftParts;
   const hasDraft = parts.length > 0;
@@ -89,6 +92,7 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
                 // Сначала запись: не легла (день заняли) — «Записал вас» клиенту не уходит
                 if (ai.draftBooking) {
                   await instagramApi.aiBooking(igUserId);
+                  invalidateBooking();
                   notify.toast.success('Запись отправлена в «Согласование»');
                 }
                 await onSend(parts);
@@ -105,6 +109,7 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
             loading={busy === 'booking'}
             onClick={() => act('booking', async () => {
               await instagramApi.aiBooking(igUserId);
+              invalidateBooking();
               notify.toast.success('Запись отправлена в «Согласование»');
             }, 'Не удалось создать запись')}
           >
