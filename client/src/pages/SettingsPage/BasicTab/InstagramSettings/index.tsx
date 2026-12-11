@@ -32,7 +32,7 @@ export const InstagramSettings: React.FC = () => {
         <div className={basic.label}>Уведомления из Instagram</div>
         <div className={basic.hint}>
           Пуши о сообщениях клиентов в «Директе» и счётчик в меню — для этого аккаунта на всех устройствах.
-          Выключите, если вы не отвечаете клиентам. Ответы нейросети — в разделе <Link to="/ai?tab=settings">«Нейросеть»</Link>
+          Выключите, если вы не отвечаете клиентам. Ответы нейросети — в разделе <Link to="/settings?tab=ai&sub=settings">«Нейросеть»</Link>
         </div>
       </div>
       <Switch checked={!(notifications?.muted ?? false)} onChange={toggleNotifications} disabled={!notifications} />

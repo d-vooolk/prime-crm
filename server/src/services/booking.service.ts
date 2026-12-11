@@ -159,7 +159,7 @@ export const bookingService = {
     pushInBackground(() => pushService.sendToRole(ROLES.MANAGER, {
       title: 'Запись на согласование',
       body: `${data.clientName}${data.car ? `, ${data.car}` : ''} — ${when}`,
-      url: '/settings?tab=bookings',
+      url: '/bookings',
       tag: `booking-${proposal.id}`,
     }));
     return proposal;

@@ -1,22 +1,22 @@
 import React from 'react';
 import { Badge, Button, Card, Grid } from 'antd';
 import {
-  AlertOutlined, AppstoreOutlined, AuditOutlined, ArrowLeftOutlined, BankOutlined, BulbOutlined, CarOutlined,
+  AlertOutlined, AppstoreOutlined, ArrowLeftOutlined, BankOutlined, BulbOutlined, CarOutlined,
   ContactsOutlined, FallOutlined, FileTextOutlined, InboxOutlined, MessageOutlined, RightOutlined,
-  RiseOutlined, SettingOutlined, ShareAltOutlined, SolutionOutlined, TeamOutlined, ToolOutlined,
+  RiseOutlined, RobotOutlined, SettingOutlined, ShareAltOutlined, SolutionOutlined, TeamOutlined, ToolOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import cn from 'classnames';
 import { useAuthStore } from '@/store/authStore';
-import { canSeeBookings, isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
+import { canSeeAi, isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
 import { useStockLowCount } from '@/hooks/useStock';
-import { useBookingPendingCount } from '@/hooks/useBooking';
+import { useAiQuestionsCount } from '@/hooks/useInstagram';
 import { CarCatalogEditor } from '@/components/CarCatalogEditor';
 import { ExpenseCategoriesEditor } from '@/components/ExpenseCategoriesEditor';
 import { ClientSourcesEditor } from '@/components/ClientSourcesEditor';
 import { ClientsPage } from '@/pages/ClientsPage';
-import { BookingPage } from '@/pages/BookingPage';
+import { AiPage } from '@/pages/AiPage';
 import { ServicesTab } from '@/pages/ServicesPage/ServicesTab';
 import { RepairTypesTab } from '@/pages/ServicesPage/RepairTypesTab';
 import { EquipmentTab } from '@/pages/ServicesPage/EquipmentTab';
@@ -37,10 +37,8 @@ interface SettingsSection {
   label: string;
   icon: React.ReactNode;
   group: string;
-  /** Счётчик у пункта меню (товары склада на исходе, записи на согласовании) */
+  /** Счётчик у пункта меню (товары склада на исходе, вопросы нейросети). Есть — бейдж и на «Настройках» в меню */
   badge?: number;
-  /** Счётчик красный (ждут действия), иначе — цвета предупреждения */
-  badgeUrgent?: boolean;
   children: React.ReactNode;
 }
 
@@ -50,7 +48,6 @@ interface SettingsSection {
  */
 const LITE_HIDDEN_SECTIONS = [
   'expenseCategories', 'employees', 'receptionists', 'clients', 'clientSources', 'opportunities', 'missedProfit',
-  'bookings',
   // Сам протокол AID после срабатывания тоже скрыт (повторный запуск сервер закрывает — 404)
   'aid',
 ];
@@ -76,7 +73,7 @@ export const SettingsPage: React.FC = () => {
   const location = useLocation();
   const isMobile = !Grid.useBreakpoint().md;
   const { data: lowStockCount = 0 } = useStockLowCount();
-  const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
+  const { data: aiQuestionsCount = 0 } = useAiQuestionsCount(canSeeAi(user));
 
   const sections: SettingsSection[] = [
     { key: 'basic', label: 'Базовые', icon: <SettingOutlined />, group: 'Общие', children: <BasicTab /> },
@@ -138,11 +135,13 @@ export const SettingsPage: React.FC = () => {
     // только руководителям (сервер проверяет роль сам)
     ...(isManagerOrAbove(user)
       ? [
-        // Записи, которые назначил ИИ-бот в Instagram
-        {
-          key: 'bookings', label: 'Согласование', icon: <AuditOutlined />, group: 'Руководителям',
-          badge: bookingsPendingCount, badgeUrgent: true, children: <BookingPage />,
-        },
+        // Ответы бота в Instagram; в облегчённом режиме нет (canSeeAi)
+        ...(canSeeAi(user)
+          ? [{
+            key: 'ai', label: 'Нейросеть', icon: <RobotOutlined />, group: 'Руководителям',
+            badge: aiQuestionsCount, children: <AiPage />,
+          }]
+          : []),
         { key: 'opportunities', label: 'Открытые возможности', icon: <RiseOutlined />, group: 'Руководителям', children: <OpportunitiesTab /> },
         { key: 'missedProfit', label: 'Упущенная прибыль', icon: <FallOutlined />, group: 'Руководителям', children: <MissedProfitTab /> },
         { key: 'aid', label: 'Протокол AID', icon: <AlertOutlined />, group: 'Руководителям', children: <AidProtocolTab /> },
@@ -160,6 +159,9 @@ export const SettingsPage: React.FC = () => {
   const requested = visible.find(s => s.key === requestedKey);
   // Телефон без выбранного раздела — меню; компьютер — первый раздел
   const active = requested ?? (isMobile && withMenu ? null : visible[0]);
+
+  // «Согласование» снова отдельный раздел меню — старые ссылки (пуши, закладки) ведут туда
+  if (requestedKey === 'bookings') return <Navigate to="/bookings" replace />;
 
   const open = (key: string) => {
     if (isMobile) {
@@ -189,7 +191,7 @@ export const SettingsPage: React.FC = () => {
             >
               <span className={styles.itemIcon}>{s.icon}</span>
               <span className={styles.itemLabel}>{s.label}</span>
-              {!!s.badge && <Badge count={s.badge} size="small" color={s.badgeUrgent ? undefined : 'var(--color-warning)'} />}
+              {!!s.badge && <Badge count={s.badge} size="small" color="var(--color-warning)" />}
               {isMobile && <RightOutlined className={styles.itemArrow} />}
             </button>
           ))}

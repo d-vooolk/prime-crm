@@ -1,7 +1,6 @@
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Segmented } from 'antd';
-import { RobotOutlined } from '@ant-design/icons';
 import { useAiQuestionsCount } from '@/hooks/useInstagram';
 import { AiQuestions } from './AiQuestions';
 import { AiSettings } from './AiSettings';
@@ -12,25 +11,25 @@ type Tab = 'questions' | 'settings' | 'glass';
 const TABS: Tab[] = ['questions', 'settings', 'glass'];
 
 /**
- * «Нейросеть» (менеджер и выше, в облегчённом режиме нет) — всё про ответы бота в Instagram: вопросы
- * на разбор, настройки (режим, модель, цены, знания и правила) и прайс стёкол. Вкладка — ?tab=
+ * «Нейросеть» (раздел Настроек, менеджер и выше, в облегчённом режиме нет) — всё про ответы бота в Instagram:
+ * вопросы на разбор, настройки (режим, модель, цены, знания и правила) и прайс стёкол. Вкладка — ?sub=
+ * (?tab= — раздел настроек)
  */
 export const AiPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const raw = searchParams.get('tab') as Tab | null;
+  const raw = searchParams.get('sub') as Tab | null;
   const tab: Tab = raw && TABS.includes(raw) ? raw : 'questions';
   const { data: openCount = 0 } = useAiQuestionsCount();
 
   const setTab = (next: Tab) => {
     const params = new URLSearchParams(searchParams);
-    params.set('tab', next);
+    params.set('sub', next);
     setSearchParams(params, { replace: true });
   };
 
   return (
-    <div className={styles.page}>
+    <div>
       <div className={styles.header}>
-        <h1 className={styles.title}><RobotOutlined /> Нейросеть</h1>
         <Segmented<Tab>
           value={tab}
           onChange={setTab}

@@ -32,36 +32,33 @@ export const SideBar: React.FC = () => {
   const visibleNavItems = NAV_ITEMS.filter(item => canSeePath(user, item.path));
   const wikiPendingCount = useWikiStore(s => s.pendingCount);
   // Бейдж правок вики на проверке (счётчик ненулевой только у проверяющих)
-  // Склад живёт в настройках → справочник: бейдж заканчивающихся товаров на пункте «Настройки»
+  // Склад живёт в настройках → справочник
   const { data: lowStockCount = 0 } = useStockLowCount(isManagerOrAbove(user));
   // Непрочитанные письма — только у создателя
   const { data: mailUnreadCount = 0 } = useMailUnreadCount(canSeeMail(user));
   // Новые заявки с сайта — менеджерам и выше
   const { data: leadsNewCount = 0 } = useSiteLeadsNewCount(canSeeSiteLeads(user));
-  // Записи от ИИ-бота, которые ждут согласования (раздел — в настройках, бейдж — на «Настройках»)
+  // Записи от ИИ-бота, которые ждут согласования
   const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
   // Диалоги в Instagram с непрочитанными сообщениями клиентов; кто выключил уведомления из Instagram — без счётчика
   const { data: instagramNotifications } = useInstagramNotifications(canSeeDirect(user));
   const instagramMuted = instagramNotifications?.muted ?? false;
   const { data: directUnread = 0 } = useInstagramUnreadCount(canSeeDirect(user) && !instagramMuted);
   const directUnreadCount = instagramMuted ? 0 : directUnread;
-  // Вопросы нейросети, которые ждут разбора
+  // Вопросы нейросети, которые ждут разбора (раздел — в настройках)
   const { data: aiQuestionsCount = 0 } = useAiQuestionsCount(canSeeAi(user));
+  // Бейдж «Настроек» — сумма счётчиков их разделов (склад на исходе, вопросы нейросети)
+  const settingsCount = lowStockCount + aiQuestionsCount;
   // Невыполненные задания мне
   const { data: tasksMineCount = 0 } = useTasksMineCount(canSeeTasks(user));
   const navIcon = (item: NavItem) => {
     if (item.path === '/wiki') return <Badge count={wikiPendingCount} size="small">{item.icon}</Badge>;
     if (item.path === '/mail') return <Badge count={mailUnreadCount} size="small">{item.icon}</Badge>;
     if (item.path === '/leads') return <Badge count={leadsNewCount} size="small">{item.icon}</Badge>;
+    if (item.path === '/bookings') return <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>;
     if (item.path === '/direct') return <Badge count={directUnreadCount} size="small">{item.icon}</Badge>;
-    if (item.path === '/ai') return <Badge count={aiQuestionsCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     if (item.path === '/tasks') return <Badge count={tasksMineCount} size="small">{item.icon}</Badge>;
-    if (item.path === '/settings') {
-      // Ждущие согласования важнее склада на исходе
-      return bookingsPendingCount > 0
-        ? <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>
-        : <Badge count={lowStockCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
-    }
+    if (item.path === '/settings') return <Badge count={settingsCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     return item.icon;
   };
   // Нижняя панель телефона — свой набор из настроек (до пяти), остальное — в «Ещё»
@@ -87,11 +84,11 @@ export const SideBar: React.FC = () => {
   const moreActive = moreItems.some(item => location.pathname.startsWith(item.path));
   // Бейджи пунктов меню «Ещё» видны и на самой кнопке: заявки и письма важнее склада
   const inMore = (path: string) => moreItems.some(item => item.path === path);
-  const moreUrgentCount = (inMore('/leads') ? leadsNewCount : 0) + (inMore('/settings') ? bookingsPendingCount : 0)
+  const moreUrgentCount = (inMore('/leads') ? leadsNewCount : 0) + (inMore('/bookings') ? bookingsPendingCount : 0)
     + (inMore('/direct') ? directUnreadCount : 0)
     + (inMore('/mail') ? mailUnreadCount : 0)
     + (inMore('/tasks') ? tasksMineCount : 0);
-  const moreWarnCount = (inMore('/settings') ? lowStockCount : 0) + (inMore('/ai') ? aiQuestionsCount : 0);
+  const moreWarnCount = inMore('/settings') ? settingsCount : 0;
   const moreIcon = moreUrgentCount > 0
     ? <Badge count={moreUrgentCount} size="small"><AppstoreOutlined /></Badge>
     : <Badge count={moreWarnCount} size="small" color="var(--color-warning)"><AppstoreOutlined /></Badge>;
@@ -246,8 +243,8 @@ export const SideBar: React.FC = () => {
             {item.path === '/leads' && leadsNewCount > 0 && (
               <span className={styles.moreItemHint}>{leadsNewCount} новых</span>
             )}
-            {item.path === '/settings' && bookingsPendingCount > 0 && (
-              <span className={styles.moreItemHint}>{bookingsPendingCount} ждут согласования</span>
+            {item.path === '/bookings' && bookingsPendingCount > 0 && (
+              <span className={styles.moreItemHint}>{bookingsPendingCount} ждут</span>
             )}
             {item.path === '/tasks' && tasksMineCount > 0 && (
               <span className={styles.moreItemHint}>{tasksMineCount} новых</span>
