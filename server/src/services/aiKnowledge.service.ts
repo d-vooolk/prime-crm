@@ -56,10 +56,10 @@ export const aiKnowledgeService = {
   async add(igUserId: string, source: AiQuestionSource, question: string, createdByName: string | null) {
     const text = question.trim().slice(0, QUESTION_MAX);
     if (!text) throw new AppError('Пустой вопрос', 400);
-    // Одинаковый открытый вопрос в одном диалоге бот не записывает повторно
+    // В диалоге у бота один открытый вопрос: повторный (тот же разговор другими словами) уточняет его
     if (source === 'AI') {
-      const same = await prisma.aiQuestion.findFirst({ where: { igUserId, status: 'OPEN', source, question: text } });
-      if (same) return same;
+      const open = await prisma.aiQuestion.findFirst({ where: { igUserId, status: 'OPEN', source }, orderBy: { createdAt: 'desc' } });
+      if (open) return open.question === text ? open : prisma.aiQuestion.update({ where: { id: open.id }, data: { question: text } });
     }
     return prisma.aiQuestion.create({ data: { igUserId, source, question: text, createdByName } });
   },
