@@ -7,7 +7,9 @@ import {
 } from '@ant-design/icons';
 import cn from 'classnames';
 import { useQueryClient } from '@tanstack/react-query';
-import { IG_MESSAGE_MAX, IgAttachment, IgDialog, IgDialogDetail, IgMessage, instagramApi } from '@/api/instagram.api';
+import {
+  IG_MESSAGE_MAX, IgAttachment, IgDialog, IgDialogDetail, IgDraftPart, IgMessage, instagramApi,
+} from '@/api/instagram.api';
 import { instagramKeys, useAiReplySettings, useInstagramDialog, useInstagramDialogs } from '@/hooks/useInstagram';
 import { useNotify } from '@/hooks/useNotify';
 import { LoadError } from '@/components/Shared/LoadError';
@@ -23,6 +25,8 @@ interface PendingMessage {
   localId: number;
   text: string;
   failed: boolean;
+  /** Ждёт паузу черновика («Вас записать?» после цены) — уйдёт в это время, если клиент не ответит */
+  sendAt?: number;
 }
 
 /** На телефоне Enter — перенос строки (отправка кнопкой), на компьютере Enter отправляет */
@@ -97,6 +101,8 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   // Отправка по очереди: сообщения (и части черновика) уходят клиенту в том порядке, в каком их отправили
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const nextIdRef = useRef(0);
+  // Части черновика, которые ждут паузу: таймеры, чтобы отменить или отправить сразу
+  const scheduledRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   // Черновик, на который уже ответили: сервер очистит его после отправки, а до тех пор обновление диалога
   // вернуло бы его обратно — и его можно было бы отправить второй раз
   const [answeredDraftAt, setAnsweredDraftAt] = useState<string | null>(null);
@@ -155,6 +161,44 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
     enqueue(localId, value);
   };
 
+  /** Часть черновика после паузы: в переписке сразу с отсчётом, уходит в очередь по таймеру */
+  const schedule = (value: string, delayMs: number) => {
+    const localId = ++nextIdRef.current;
+    setPending(list => [...list, { localId, text: value, failed: false, sendAt: Date.now() + delayMs }]);
+    scheduledRef.current.set(localId, setTimeout(() => sendScheduledNow(localId, value), delayMs));
+  };
+
+  const sendScheduledNow = (localId: number, value: string) => {
+    clearTimeout(scheduledRef.current.get(localId));
+    if (!scheduledRef.current.delete(localId)) return;
+    setPending(list => list.map(p => (p.localId === localId ? { ...p, sendAt: undefined } : p)));
+    enqueue(localId, value);
+  };
+
+  const cancelScheduled = (localId: number) => {
+    clearTimeout(scheduledRef.current.get(localId));
+    scheduledRef.current.delete(localId);
+    setPending(list => list.filter(p => p.localId !== localId));
+  };
+
+  // Клиент написал, пока ждала часть черновика, — она могла устареть: не отправляем
+  const scheduledIncomingRef = useRef(incomingId);
+  useEffect(() => {
+    if (incomingId === scheduledIncomingRef.current) return;
+    scheduledIncomingRef.current = incomingId;
+    if (!scheduledRef.current.size) return;
+    const ids = [...scheduledRef.current.keys()];
+    ids.forEach(cancelScheduled);
+    notify.toast.info('Клиент ответил — отложенное сообщение не отправлено');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- только при новом сообщении клиента
+  }, [incomingId]);
+
+  // Ушли из диалога — отложенное не отправляется
+  useEffect(() => {
+    const timers = scheduledRef.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
   const retry = (localId: number) => {
     const item = pending.find(p => p.localId === localId);
     if (!item) return;
@@ -164,9 +208,14 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
 
   const discard = (localId: number) => setPending(list => list.filter(p => p.localId !== localId));
 
-  /** Черновик нейросети: части — отдельными сообщениями, по порядку */
-  const sendParts = async (parts: string[]) => {
-    parts.forEach(sendText);
+  /** Черновик нейросети: части — отдельными сообщениями, по порядку; с паузы и дальше — по таймеру */
+  const sendParts = async (parts: IgDraftPart[]) => {
+    let delay = 0;
+    for (const part of parts) {
+      delay += part.delayMs;
+      if (delay) schedule(part.text, delay);
+      else sendText(part.text);
+    }
   };
 
   /** Быстрый ответ — в конец поля, с новой строки, если там уже что-то написано */
@@ -269,7 +318,14 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
           ? <div key={row.key} className={styles.day}>{row.label}</div>
           : <Bubble key={row.key} message={row.message} />))}
         {pending.map(p => (
-          <PendingBubble key={p.localId} message={p} onRetry={() => retry(p.localId)} onDiscard={() => discard(p.localId)} />
+          <PendingBubble
+            key={p.localId}
+            message={p}
+            onRetry={() => retry(p.localId)}
+            onDiscard={() => discard(p.localId)}
+            onSendNow={() => sendScheduledNow(p.localId, p.text)}
+            onCancel={() => cancelScheduled(p.localId)}
+          />
         ))}
       </div>
 
@@ -329,15 +385,44 @@ const Bubble: React.FC<{ message: IgMessage }> = ({ message }) => (
   </div>
 );
 
-/** Наше сообщение до ответа сервера: крутилка вместо времени; не ушло — «Повторить» или убрать */
-const PendingBubble: React.FC<{ message: PendingMessage; onRetry: () => void; onDiscard: () => void }> = ({
-  message, onRetry, onDiscard,
-}) => (
+interface PendingBubbleProps {
+  message: PendingMessage;
+  onRetry: () => void;
+  onDiscard: () => void;
+  onSendNow: () => void;
+  onCancel: () => void;
+}
+
+/** Секунды до отправки отложенной части — тикают раз в секунду */
+function useSecondsLeft(sendAt: number | undefined) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!sendAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [sendAt]);
+  return sendAt ? Math.max(0, Math.ceil((sendAt - now) / 1000)) : 0;
+}
+
+/**
+ * Наше сообщение до ответа сервера: крутилка вместо времени; не ушло — «Повторить» или убрать;
+ * отложенная часть черновика — отсчёт, «Сейчас» и «Отменить»
+ */
+const PendingBubble: React.FC<PendingBubbleProps> = ({ message, onRetry, onDiscard, onSendNow, onCancel }) => {
+  const secondsLeft = useSecondsLeft(message.sendAt);
+  return (
   <div className={cn(styles.bubbleRow, styles.bubbleRowOurs)}>
     <div className={cn(styles.bubble, styles.bubbleOurs, styles.bubblePending, message.failed && styles.bubbleFailed)}>
       <div className={styles.text}>{message.text}</div>
       <div className={styles.meta}>
-        {message.failed ? (
+        {message.sendAt ? (
+          <span className={styles.failedMeta}>
+            Через {secondsLeft} с ·{' '}
+            <button type="button" className={styles.metaAction} onClick={onSendNow}>Сейчас</button>
+            {' · '}
+            <button type="button" className={styles.metaAction} onClick={onCancel}>Отменить</button>
+          </span>
+        ) : message.failed ? (
           <span className={styles.failedMeta}>
             <ExclamationCircleOutlined /> Не отправлено ·{' '}
             <button type="button" className={styles.metaAction} onClick={onRetry}>Повторить</button>
@@ -350,7 +435,8 @@ const PendingBubble: React.FC<{ message: PendingMessage; onRetry: () => void; on
       </div>
     </div>
   </div>
-);
+  );
+};
 
 /** Видео клиента: кадр с кнопкой воспроизведения, по нажатию — плеер в окне поверх диалога */
 const VideoAttachment: React.FC<{ url: string }> = ({ url }) => {

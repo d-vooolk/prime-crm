@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AI_DEBOUNCE_MS, AI_DRAFT_DEBOUNCE_MS, AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, aiReplyDelay, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
-  AI_MESSAGE_BREAK, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
+  AI_MESSAGE_BREAK, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 
 const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
@@ -131,5 +131,21 @@ describe('aiReplyDelay', () => {
     expect(aiReplyDelay('AUTO')).toBe(AI_DEBOUNCE_MS);
     expect(aiReplyDelay('DRAFT')).toBe(AI_DRAFT_DEBOUNCE_MS);
     expect(AI_DRAFT_DEBOUNCE_MS).toBeLessThan(AI_DEBOUNCE_MS);
+  });
+});
+
+describe('splitAiParts', () => {
+  it('пауза — только перед сообщением после <pause/>', () => {
+    const parts = splitAiParts(`Цена 1200 р.${AI_MESSAGE_BREAK}Стёкла 270 р.${AI_PAUSE}Вас записать?`);
+    expect(parts).toEqual([
+      { text: 'Цена 1200 р.', delayMs: 0 },
+      { text: 'Стёкла 270 р.', delayMs: 0 },
+      { text: 'Вас записать?', delayMs: AI_PAUSE_MS },
+    ]);
+    expect(joinAiParts(parts)).toBe(`Цена 1200 р.${AI_MESSAGE_BREAK}Стёкла 270 р.${AI_PAUSE}Вас записать?`);
+  });
+
+  it('пауза в начале и пустые части не считаются', () => {
+    expect(splitAiParts(`${AI_PAUSE} Привет ${AI_PAUSE} ${AI_MESSAGE_BREAK}`)).toEqual([{ text: 'Привет', delayMs: 0 }]);
   });
 });

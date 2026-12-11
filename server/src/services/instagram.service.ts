@@ -6,7 +6,7 @@ import { isLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { ROLES } from '../utils/roles';
 import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, graphErrorMessage, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
-import { splitAiMessages } from './instagramAi.logic';
+import { splitAiParts } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
 import { liveEvents } from '../utils/liveEvents';
 
@@ -279,8 +279,8 @@ export const instagramService = {
       canSend: !!(env.instagramAccessToken && env.instagramAccountId),
       // Нейросеть в этом диалоге: черновик ответа и пауза (services/instagramAi.service.ts)
       ai: {
-        // Части — отдельные сообщения клиенту (в старых черновиках часть одна)
-        draftParts: contact?.aiDraft ? splitAiMessages(contact.aiDraft) : [],
+        // Части — отдельные сообщения клиенту, delayMs — пауза перед частью (в старых черновиках часть одна)
+        draftParts: contact?.aiDraft ? splitAiParts(contact.aiDraft) : [],
         draftBooking: contact?.aiDraftBooking ?? null,
         draftNote: contact?.aiDraftNote ?? null,
         draftAt: contact?.aiDraftAt ?? null,

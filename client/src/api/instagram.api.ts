@@ -48,10 +48,16 @@ export interface IgAiDraftBooking {
   summary: string;
 }
 
+/** Часть черновика: «Вас записать?» уходит через паузу после цены */
+export interface IgDraftPart {
+  text: string;
+  delayMs: number;
+}
+
 /** Нейросеть в диалоге: черновик ответа и пауза */
 export interface IgDialogAi {
-  /** Черновик: каждая часть уходит клиенту отдельным сообщением */
-  draftParts: string[];
+  /** Черновик: каждая часть уходит клиенту отдельным сообщением, delayMs — пауза перед ней */
+  draftParts: IgDraftPart[];
   draftBooking: IgAiDraftBooking | null;
   draftNote: string | null;
   draftAt: string | null;

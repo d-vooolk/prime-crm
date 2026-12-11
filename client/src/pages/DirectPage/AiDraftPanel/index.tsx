@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from 'antd';
 import { CalendarOutlined, CloseOutlined, EditOutlined, SendOutlined } from '@ant-design/icons';
-import { IgDialogAi, instagramApi } from '@/api/instagram.api';
+import { IgDialogAi, IgDraftPart, instagramApi } from '@/api/instagram.api';
 import { useNotify } from '@/hooks/useNotify';
 import { formatPrice } from '@/utils/formatters';
 import { bookingLine } from '../direct.utils';
@@ -13,8 +13,8 @@ interface Props {
   /** Отправка запрещена (окно закрыто, не настроено) — черновик можно только вставить */
   sendDisabled: boolean;
   onInsert: (text: string) => void;
-  /** Каждая часть — отдельным сообщением, по очереди */
-  onSend: (parts: string[]) => Promise<void>;
+  /** Каждая часть — отдельным сообщением, по очереди; часть с паузой — позже */
+  onSend: (parts: IgDraftPart[]) => Promise<void>;
   onChanged: () => void;
 }
 
@@ -57,7 +57,12 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
       {ai.draftNote && <div className={styles.note}>{ai.draftNote}</div>}
       {hasDraft && (
         <div className={styles.parts}>
-          {parts.map((part, i) => <div key={i} className={styles.text}>{part}</div>)}
+          {parts.map((part, i) => (
+            <div key={i}>
+              {part.delayMs > 0 && <div className={styles.delay}>через {Math.round(part.delayMs / 1000)} с, если клиент не ответит</div>}
+              <div className={styles.text}>{part.text}</div>
+            </div>
+          ))}
         </div>
       )}
       {ai.draftBooking && (
@@ -72,7 +77,7 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
       <div className={styles.actions}>
         {hasDraft && (
           <>
-            <Button size="small" icon={<EditOutlined />} onClick={() => onInsert(parts.join('\n\n'))}>Вставить</Button>
+            <Button size="small" icon={<EditOutlined />} onClick={() => onInsert(parts.map(p => p.text).join('\n\n'))}>Вставить</Button>
             <Button
               size="small"
               type="primary"

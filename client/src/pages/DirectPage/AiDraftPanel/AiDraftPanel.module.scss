@@ -28,6 +28,13 @@
   color: var(--color-warning);
 }
 
+// Пауза перед частью черновика
+.delay {
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
 // Части черновика — отдельные сообщения клиенту
 .parts {
   display: flex;

@@ -13,9 +13,9 @@ import { bookingService } from './booking.service';
 import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
-  AI_AUTHOR, AI_DEBOUNCE_MS, AI_MESSAGE_BREAK, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
+  AI_AUTHOR, AI_DEBOUNCE_MS, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
   aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
-  splitAiMessages, splitForInstagram, toClaudeMessages,
+  AiMessagePart, joinAiParts, splitAiParts, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
 import { liveEvents } from '../utils/liveEvents';
@@ -434,8 +434,8 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
     }
 
     if (state.skip) reply = '';
-    // Черновик хранит части с разделителем: «Отправить» в «Директе» шлёт их отдельными сообщениями
-    if (mode !== 'AUTO') reply = splitAiMessages(reply).join(AI_MESSAGE_BREAK);
+    // Черновик хранит части с разделителями и паузами: «Отправить» в «Директе» шлёт их отдельными сообщениями
+    if (mode !== 'AUTO') reply = joinAiParts(splitAiParts(reply));
     // Пока модель думала, клиент дописал или ответил человек — этот ответ устарел
     const newest = await prisma.instagramMessage.findFirst({ where: { igUserId }, orderBy: { sentAt: 'desc' }, select: { mid: true } });
     if (newest?.mid !== last?.mid) {
@@ -445,11 +445,7 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
 
     const outcome = state.handoff ? 'handoff' : reply ? 'reply' : 'skip';
     if (mode === 'AUTO') {
-      for (const message of splitAiMessages(reply)) {
-        for (const part of splitForInstagram(message)) {
-          await instagramService.send(igUserId, part, { name: AI_AUTHOR }, true);
-        }
-      }
+      await sendAiParts(igUserId, splitAiParts(reply), new Date());
       if (state.handoff) await pauseForHuman(igUserId, state.handoff, contact?.name || contact?.username || null);
       if (state.visit) notifyVisit(igUserId, state.visit, contact?.name || contact?.username || null);
     } else {
@@ -535,6 +531,41 @@ async function writeLog(
   }).catch(err => logger.warn('instagram ai: журнал не записан', { err }));
 }
 
+// ─── Автоответ: сообщения по очереди, после паузы — только если в диалоге тихо ──
+
+const delayedSends = new Map<string, NodeJS.Timeout>();
+
+/**
+ * Части ответа до первой паузы уходят сразу, остальные — через паузу («Вас записать?» через 30 с
+ * после цены). Клиент или человек за это время написали — отложенное не отправляется
+ */
+async function sendAiParts(igUserId: string, parts: AiMessagePart[], since: Date) {
+  clearTimeout(delayedSends.get(igUserId));
+  delayedSends.delete(igUserId);
+  for (let i = 0; i < parts.length; i++) {
+    if (i > 0 && parts[i].delayMs > 0) {
+      const rest = parts.slice(i);
+      delayedSends.set(igUserId, setTimeout(() => {
+        delayedSends.delete(igUserId);
+        sendDelayed(igUserId, rest, since).catch(err => logger.error('instagram ai: отложенное сообщение не отправлено', { err, igUserId }));
+      }, parts[i].delayMs));
+      return;
+    }
+    for (const chunk of splitForInstagram(parts[i].text)) {
+      await instagramService.send(igUserId, chunk, { name: AI_AUTHOR }, true);
+    }
+  }
+}
+
+async function sendDelayed(igUserId: string, parts: AiMessagePart[], since: Date) {
+  const interrupted = await prisma.instagramMessage.findFirst({
+    where: { igUserId, sentAt: { gt: since }, OR: [{ fromUs: false }, { fromUs: true, byAi: false }] },
+    select: { id: true },
+  });
+  if (interrupted) return;
+  await sendAiParts(igUserId, [{ ...parts[0], delayMs: 0 }, ...parts.slice(1)], since);
+}
+
 // ─── Очередь: ждём, пока клиент допишет; один запуск на диалог за раз ──
 
 const timers = new Map<string, NodeJS.Timeout>();
@@ -572,6 +603,9 @@ async function clearDraft(igUserId: string) {
 }
 
 instagramHooks.onIncoming = (igUserId) => {
+  // Клиент написал, пока ждало «Вас записать?», — бот ответит заново с учётом нового
+  clearTimeout(delayedSends.get(igUserId));
+  delayedSends.delete(igUserId);
   // Прежний черновик отвечал на старые сообщения — убираем, новый будет после паузы
   clearDraft(igUserId).catch(err => logger.warn('instagram ai: черновик не очищен', { err }));
   getSettings()
