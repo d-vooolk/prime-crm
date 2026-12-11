@@ -6,8 +6,8 @@ const http = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Эндпоинты входа: их 401 — это «неверный пароль», а не истёкшая сессия
-const LOGIN_ENDPOINTS = ['/auth/login'];
+// Эндпоинты входа: их 401 — это «неверный код», а не истёкшая сессия
+const LOGIN_ENDPOINTS = ['/auth/code', '/auth/verify'];
 
 const isLoginRequest = (url?: string) => !!url && LOGIN_ENDPOINTS.some(p => url.startsWith(p));
 

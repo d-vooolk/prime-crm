@@ -27,8 +27,9 @@ services:
       CLIENT_URL: ${CLIENT_URL:?задайте CLIENT_URL в .env}
       TZ: Europe/Minsk
       JWT_SECRET: ${JWT_SECRET:?задайте JWT_SECRET в .env}
-      MASTER_EMAIL: ${MASTER_EMAIL:?задайте MASTER_EMAIL в .env}
-      MASTER_PASSWORD: ${MASTER_PASSWORD:?задайте MASTER_PASSWORD в .env}
+      # Вход по номеру: мастер-доступ и хеш резервного кода; пусто — их нет
+      MASTER_PHONE: ${MASTER_PHONE:-}
+      LOGIN_BACKUP_CODE_HASH: ${LOGIN_BACKUP_CODE_HASH:-}
       UPLOADS_DIR: /app/uploads
       # Пуш-уведомления PWA; пусто — пуши выключены, остальное работает
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}

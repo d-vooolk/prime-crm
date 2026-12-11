@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { DatePicker, Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
+import MaskedInput from 'antd-mask-input';
 import { servicesApi } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateReference } from '@/hooks/useReferenceData';
 import { Serviceman, ServicemanBadgeType } from '@/types';
 import { SERVICEMAN_BADGES, ServicemanBadge } from '@/components/ServicemanBadge';
-import { buildServicemanPayload, ServicemanFormValues, servicemanToFormValues } from '../servicesPage.utils';
+import { buildServicemanPayload, isPartialPhone, ServicemanFormValues, servicemanToFormValues } from '../servicesPage.utils';
 import styles from './ServicemanModal.module.scss';
 
 interface Props {
@@ -56,7 +57,7 @@ export const ServicemanModal: React.FC<Props> = ({ open, item, allowedRoles, onC
       title={item ? 'Редактировать сотрудника' : 'Добавить сотрудника'}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" initialValues={{ phone: '+375 ' }}>
         <Form.Item label="ФИО" name="name" rules={[{ required: true, message: 'Введите ФИО' }]}>
           <Input prefix={<UserOutlined />} placeholder="Иванов Иван" />
         </Form.Item>
@@ -83,20 +84,17 @@ export const ServicemanModal: React.FC<Props> = ({ open, item, allowedRoles, onC
             )}
           />
         </Form.Item>
-        <Form.Item label="Email" name="email">
-          <Input type="email" placeholder="example@mail.com" />
-        </Form.Item>
-        {/* Сервер пароль не отдаёт: при редактировании поле пустое и необязательное */}
         <Form.Item
-          label="Пароль"
-          name="password"
-          extra={item ? 'Оставьте пустым, чтобы не менять пароль' : undefined}
+          label="Телефон для входа"
+          name="phone"
+          extra="На этот номер приходит SMS с кодом входа. Без номера сотрудник войти не сможет"
+          rules={[{
+            validator: (_, value?: string) => (isPartialPhone(value)
+              ? Promise.reject(new Error('Введите номер полностью: +375 (XX) XXX-XX-XX'))
+              : Promise.resolve()),
+          }]}
         >
-          <Input.Password
-            placeholder={item ? '••••••••' : 'Пароль для входа в систему'}
-            autoComplete="new-password"
-            visibilityToggle
-          />
+          <MaskedInput mask="+375 (00) 000-00-00" inputMode="tel" placeholder="+375 (29) 000-00-00" />
         </Form.Item>
         <Form.Item label="Дата рождения" name="birthday">
           <DatePicker className={styles.fullWidth} format="DD.MM.YYYY" placeholder="Выберите дату" />

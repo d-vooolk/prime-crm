@@ -4,7 +4,8 @@ import { authMiddleware } from '../middleware/auth.middleware';
 
 const router = Router();
 
-router.post('/login', authController.login);
+router.post('/code', authController.requestCode);
+router.post('/verify', authController.verify);
 router.get('/me', authMiddleware, authController.me);
 
 export default router;

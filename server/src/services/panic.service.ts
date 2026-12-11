@@ -43,6 +43,8 @@ export const PANIC_WIPE_TABLES = [
   'MonthlyRevenue', 'MonthlyRecordCount', 'VdfOrderPayment', 'VdfOrder',
   // Журнал изменений денег, заметки, задания, подписки устройств
   'AuditLog', 'Note', 'Task', 'PushSubscription',
+  // Коды входа по SMS и счётчики неверных кодов (телефоны сотрудников, IP)
+  'LoginCode', 'LoginGuard',
   // Заявки с сайта (имя, телефон; фото — в uploads). Новые принимаются как обычно
   'SiteLead',
   // Предложения записи от ИИ-бота (имя, телефон, машина)

@@ -17,6 +17,7 @@
     "cars:seed": "ts-node scripts/seed-cars.ts",
     "panic:keygen": "ts-node scripts/panic-keygen.ts",
     "panic:pin": "ts-node scripts/panic-pin.ts",
+    "login:backup-code": "ts-node scripts/login-backup-code.ts",
     "panic:decrypt": "ts-node scripts/panic-decrypt.ts",
     "panic:dryrun": "ts-node scripts/panic-dryrun.ts",
     "panic:setup:keys": "ts-node scripts/panic-setup-keys.ts",

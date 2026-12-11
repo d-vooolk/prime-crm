@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import dayjs from 'dayjs';
-import { birthdayInfo, buildServicemanPayload, formatThousands, servicemanToFormValues } from './servicesPage.utils';
+import { birthdayInfo, buildServicemanPayload, formatThousands, isPartialPhone, servicemanToFormValues } from './servicesPage.utils';
 import type { Serviceman } from '@/types';
 
 describe('birthdayInfo', () => {
@@ -25,12 +25,10 @@ describe('formatThousands', () => {
 });
 
 describe('buildServicemanPayload', () => {
-  it('пустой пароль не отправляется', () => {
-    expect(buildServicemanPayload({ name: 'Иван', password: '' }).password).toBeUndefined();
-  });
-
-  it('заполненный пароль отправляется', () => {
-    expect(buildServicemanPayload({ name: 'Иван', password: 'secret' }).password).toBe('secret');
+  it('телефон из маски — цифрами, пустой — null', () => {
+    expect(buildServicemanPayload({ name: 'Иван', phone: '+375 (29) 123-45-67' }).phone).toBe('375291234567');
+    expect(buildServicemanPayload({ name: 'Иван', phone: '+375 ' }).phone).toBeNull();
+    expect(buildServicemanPayload({ name: 'Иван' }).phone).toBeNull();
   });
 
   it('значения по умолчанию', () => {
@@ -42,11 +40,20 @@ describe('buildServicemanPayload', () => {
 });
 
 describe('servicemanToFormValues', () => {
-  it('пароль при редактировании всегда пустой', () => {
+  it('телефон — в маске, без телефона — только +375', () => {
     const row = { id: '1', name: 'Иван', isDismissed: false, isReceptionist: true, isDefault: false, profitPercent: 10 } as Serviceman;
     const v = servicemanToFormValues(row);
-    expect(v.password).toBe('');
+    expect(v.phone).toBe('+375 ');
+    expect(servicemanToFormValues({ ...row, phone: '375291234567' }).phone).toBe('+375 (29) 123-45-67');
     expect(v.isPerformer).toBe(false);
     expect(v.birthday).toBeNull();
+  });
+});
+
+describe('isPartialPhone', () => {
+  it('недонабранный номер', () => {
+    expect(isPartialPhone('+375 (29) 12')).toBe(true);
+    expect(isPartialPhone('+375 (29) 123-45-67')).toBe(false);
+    expect(isPartialPhone('+375 ')).toBe(false);
   });
 });

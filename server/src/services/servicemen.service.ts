@@ -4,6 +4,8 @@ import { prisma } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { baseSalaryFor, effectiveSalaryMonth, setBaseSalary } from './salaryRates';
 import { roleLevel, ROLES } from '../utils/roles';
+import { env } from '../config/env';
+import { formatLoginPhone, normalizeLoginPhone } from './phoneLogin.logic';
 
 // Создателя нельзя уволить или удалить: без него некому управлять системой
 const UNDISMISSABLE_ROLE = ROLES.CREATOR;
@@ -14,6 +16,7 @@ export interface ServicemanInput {
   role?: string | null;
   email?: string | null;
   password?: string;
+  phone?: string | null;
   photoUrl?: string | null;
   isReceptionist?: boolean;
   isPerformer?: boolean;
@@ -48,6 +51,18 @@ async function assertNameIsFree(name: string, excludeId?: string) {
   throw new AppError(`Сотрудник «${name}» уже есть в списке сотрудников. Укажите другое ФИО.`, 409);
 }
 
+/** Телефон входа — у одного сотрудника; номер мастер-доступа (MASTER_PHONE) занимать нельзя */
+async function assertPhoneIsFree(phone: string | null | undefined, excludeId?: string) {
+  if (!phone) return;
+  if (env.masterPhone && normalizeLoginPhone(env.masterPhone) === phone) {
+    throw new AppError('Этот номер занят мастер-доступом', 409);
+  }
+  const existing = await prisma.serviceman.findUnique({ where: { phone } });
+  if (existing && existing.id !== excludeId) {
+    throw new AppError(`Номер ${formatLoginPhone(phone)} уже привязан к сотруднику «${existing.name}»`, 409);
+  }
+}
+
 /** Менять можно только сотрудников своего уровня и ниже, и назначать роль не выше своей */
 function assertCanManage(myLevel: number, targetRole: string | null | undefined, action: string) {
   if (myLevel !== 0 && roleLevel(targetRole) < myLevel) {
@@ -80,6 +95,7 @@ export const servicemenService = {
   async create(input: ServicemanInput & { name: string }, myLevel: number) {
     assertCanAssignRole(myLevel, input.role);
     await assertNameIsFree(input.name);
+    await assertPhoneIsFree(input.phone);
     const s = await prisma.serviceman.create({
       data: {
         name: input.name,
@@ -87,6 +103,7 @@ export const servicemenService = {
         role: input.role ?? null,
         email: input.email ?? null,
         password: input.password ? await bcrypt.hash(input.password, 10) : undefined,
+        phone: input.phone ?? null,
         photoUrl: input.photoUrl ?? null,
         isReceptionist: !!input.isReceptionist,
         isPerformer: !!input.isPerformer,
@@ -107,6 +124,7 @@ export const servicemenService = {
     assertCanAssignRole(myLevel, input.role);
     const renamed = input.name !== undefined && input.name !== existing.name;
     if (renamed) await assertNameIsFree(input.name!, id);
+    await assertPhoneIsFree(input.phone, id);
 
     const password = input.password ? await bcrypt.hash(input.password, 10) : undefined;
     await prisma.$transaction(async (tx) => {
@@ -121,6 +139,7 @@ export const servicemenService = {
           ...(input.role !== undefined && { role: input.role }),
           ...(input.email !== undefined && { email: input.email }),
           ...(password !== undefined && { password }),
+          ...(input.phone !== undefined && { phone: input.phone }),
           ...(input.photoUrl !== undefined && { photoUrl: input.photoUrl }),
           ...(input.isReceptionist !== undefined && { isReceptionist: input.isReceptionist }),
           ...(input.isPerformer !== undefined && { isPerformer: input.isPerformer }),

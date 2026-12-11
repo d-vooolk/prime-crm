@@ -67,3 +67,67 @@
 .submit {
   margin-top: var(--spacing-sm);
 }
+
+.hint {
+  margin: 0 0 var(--spacing-md);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.phone {
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+// Код из SMS — крупно, цифры разрядкой
+.code {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-sm);
+}
+
+// Вторая строка приветствия после входа — крупнее обычной подписи анимации
+.welcome {
+  font-size: clamp(18px, 4.6vw, 24px);
+}
+
+// «Prime» в приветствии после входа — салатовый перелив бегущим бликом
+.prime {
+  font-weight: 800;
+  background: linear-gradient(
+    100deg,
+    var(--color-brand) 0%,
+    var(--color-brand) 35%,
+    var(--color-celebrate-text) 50%,
+    var(--color-brand) 65%,
+    var(--color-brand) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px var(--color-brand-glow));
+  animation: primeShimmer 1.6s linear 0.6s infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background: none;
+    color: var(--color-brand);
+  }
+}
+
+@keyframes primeShimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -150% 0; }
+}

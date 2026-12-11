@@ -60,7 +60,7 @@ async function main() {
     ],
   });
 
-  // ─── Сотрудники всех ролей (пароль у всех test1234) ──────
+  // ─── Сотрудники всех ролей (вход по номеру: без токена sms.by код пишется в лог сервера) ──────
   const mk = (name: string, role: string, extra: Record<string, unknown> = {}) =>
     prisma.serviceman.create({
       data: {
@@ -68,12 +68,12 @@ async function main() {
         isPerformer: true, inSalaryFund: true, showInDashboard: true, profitPercent: 40, ...extra,
       },
     });
-  const creator = await mk('Создатель Демо', 'Создатель', { email: 'creator@test', inSalaryFund: false });
-  const director = await mk('Директор Демо', 'Директор', { email: 'director@test', inSalaryFund: false });
-  const manager = await mk('Менеджер Демо', 'Менеджер', { email: 'manager@test', isReceptionist: true, isDefault: true });
-  const master1 = await mk('Мастер Пётр', 'Сотрудник', { email: 'petr@test' });
-  const master2 = await mk('Мастер Олег', 'Сотрудник', { email: 'oleg@test' });
-  await mk('Уволенный Семён', 'Сотрудник', { email: 'fired@test', isDismissed: true, isPerformer: false });
+  const creator = await mk('Создатель Демо', 'Создатель', { email: 'creator@test', phone: '375290000001', inSalaryFund: false });
+  const director = await mk('Директор Демо', 'Директор', { email: 'director@test', phone: '375290000002', inSalaryFund: false });
+  const manager = await mk('Менеджер Демо', 'Менеджер', { email: 'manager@test', phone: '375290000003', isReceptionist: true, isDefault: true });
+  const master1 = await mk('Мастер Пётр', 'Сотрудник', { email: 'petr@test', phone: '375290000004' });
+  const master2 = await mk('Мастер Олег', 'Сотрудник', { email: 'oleg@test', phone: '375290000005' });
+  await mk('Уволенный Семён', 'Сотрудник', { email: 'fired@test', phone: '375290000006', isDismissed: true, isPerformer: false });
 
   // ─── Категории и услуги ──────────────────────────────────
   const wikiBiLed = await prisma.wikiSection.create({ data: { name: 'Bi-Led модули', sortOrder: 1 } });
@@ -315,7 +315,7 @@ async function main() {
     долги: await prisma.debt.count(),
   };
   console.log('\n✅ Демо-данные засеяны:', counts);
-  console.log(`Вход: мастер admin@prime-auto.by, либо creator@test / director@test / manager@test / petr@test (пароль ${PASSWORD})\n`);
+  console.log('Вход по номеру: создатель +375 (29) 000-00-01, директор …02, менеджер …03, мастер Пётр …04 (код — в логе сервера)\n');
 }
 
 main()

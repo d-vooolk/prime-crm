@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { servicemenService } from '../services/servicemen.service';
 import { parse, nullableText, money, percent, dateString } from '../middleware/validate';
 import { ROLES, userLevel } from '../utils/roles';
+import { normalizeLoginPhone } from '../services/phoneLogin.logic';
 
 const roleSchema = z.preprocess(
   v => (v === '' ? null : v),
@@ -17,6 +18,17 @@ const fields = {
   email: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(200).nullable().optional()),
   // Пустой пароль при редактировании — «не менять»
   password: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(200).optional()),
+  // Телефон для входа по SMS: хранится как 375XXXXXXXXX; пусто — сотрудник войти не может
+  phone: z.preprocess(
+    v => (v === '' || v === '+375' ? null : v),
+    z.string().max(40).nullable().optional()
+      .transform((v, ctx) => {
+        if (v == null) return v;
+        const phone = normalizeLoginPhone(v);
+        if (!phone) ctx.addIssue({ code: 'custom', message: 'Телефон — в формате +375 (XX) XXX-XX-XX' });
+        return phone ?? z.NEVER;
+      }),
+  ),
   photoUrl: nullableText(500),
   isReceptionist: z.boolean().optional(),
   isPerformer: z.boolean().optional(),

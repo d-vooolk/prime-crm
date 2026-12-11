@@ -6,9 +6,15 @@ import styles from './DealCelebration.module.scss';
 
 interface Props {
   /** Итог сделки — считается от нуля, пока рисуется галочка */
-  amount: number;
+  amount?: number;
+  /** Крупная строка вместо суммы — например, имя при входе */
+  title?: string;
+  /** Надпись над суммой; по умолчанию «Сделка закрыта», null — без неё */
+  label?: string | null;
   /** «BMW X5» — подпись под суммой */
-  caption?: string;
+  caption?: React.ReactNode;
+  /** Сколько держать до ухода, мс (уход — ещё 0.4 с) */
+  holdMs?: number;
   onDone: () => void;
 }
 
@@ -43,19 +49,22 @@ function useCountUp(amount: number): number {
 /**
  * Закрытие сделки: кольцо и галочка прорисовываются салатовым неоном, от них расходится волна
  * и световые лучи, сумма сделки «набегает» от нуля. ~2 секунды, нажатия не перехватывает.
+ * Тот же эффект — при входе в систему (title — имя вместо суммы)
  */
-export const DealCelebration: React.FC<Props> = ({ amount, caption, onDone }) => {
+export const DealCelebration: React.FC<Props> = ({
+  amount, title, label = 'Сделка закрыта', caption, holdMs = 1650, onDone,
+}) => {
   const [exiting, setExiting] = useState(false);
-  const shown = useCountUp(amount);
+  const shown = useCountUp(amount ?? 0);
   // onDone приходит новой стрелкой на каждой перерисовке родителя — таймеры от этого не перезапускаются
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
   useEffect(() => {
-    const exitTimer = setTimeout(() => setExiting(true), 1650);
-    const doneTimer = setTimeout(() => onDoneRef.current(), 2050);
+    const exitTimer = setTimeout(() => setExiting(true), holdMs);
+    const doneTimer = setTimeout(() => onDoneRef.current(), holdMs + 400);
     return () => { clearTimeout(exitTimer); clearTimeout(doneTimer); };
-  }, []);
+  }, [holdMs]);
 
   return createPortal(
     <div className={cn(styles.overlay, exiting ? styles.exit : styles.enter)} role="status" aria-live="polite">
@@ -79,8 +88,8 @@ export const DealCelebration: React.FC<Props> = ({ amount, caption, onDone }) =>
           </svg>
         </div>
 
-        <div className={styles.label}>Сделка закрыта</div>
-        <div className={styles.amount}>{formatPrice(Math.round(shown))}</div>
+        {label && <div className={styles.label}>{label}</div>}
+        <div className={styles.amount}>{title ?? formatPrice(Math.round(shown))}</div>
         {caption && <div className={styles.caption}>{caption}</div>}
       </div>
     </div>,

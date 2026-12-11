@@ -5,8 +5,8 @@ export interface ServicemanPayload {
   name?: string;
   position?: string;
   role?: string;
-  email?: string;
-  password?: string;
+  /** Телефон для входа по SMS (375XXXXXXXXX); null — убрать */
+  phone?: string | null;
   isReceptionist?: boolean;
   isPerformer?: boolean;
   /** Участвует в дашборде (карточки, пьедестал, упущенная прибыль) */

@@ -526,6 +526,8 @@ model Serviceman {
   role                  String?
   email                 String?
   password              String?
+  // Телефон для входа по SMS (375XXXXXXXXX, services/phoneLogin.service.ts)
+  phone                 String?                 @unique
   photoUrl              String?
   isDismissed           Boolean                 @default(false)
   isReceptionist        Boolean                 @default(false)
@@ -1292,6 +1294,30 @@ model PushSubscription {
 // так тревожная кнопка разлогинивает все устройства (src/utils/sessionRevocation.ts)
 // liteMode — CRM после тревожной кнопки: без клиентской базы, сотрудников, аналитики, вики
 // и наличной бухгалтерии, все приходы — по РС (src/utils/liteMode.ts)
+// Код входа по SMS (services/phoneLogin.service.ts). В базе — только хеш кода
+model LoginCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  ip        String
+  sent      Boolean  @default(false)
+  error     String?
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+}
+
+// Неверные коды входа по номеру и по IP: после лимита — блокировка на сутки (phoneLogin.logic.ts)
+model LoginGuard {
+  key           String    @id // phone:375… или ip:…
+  failures      Int       @default(0)
+  lastFailureAt DateTime?
+  lockedUntil   DateTime?
+}
+
 model SecurityState {
   id                String    @id
   sessionsRevokedAt DateTime?

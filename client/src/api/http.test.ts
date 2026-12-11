@@ -19,8 +19,8 @@ describe('перехватчик ответов http', () => {
   });
 
   it('401 при входе — не разлогинивает, сообщение уходит в форму', async () => {
-    await expect(http.post('/auth/login', {}, { adapter: respond(401, 'Неверный email или пароль') }))
-      .rejects.toThrow('Неверный email или пароль');
+    await expect(http.post('/auth/verify', {}, { adapter: respond(401, 'Неверный код. Осталось попыток: 2') }))
+      .rejects.toThrow('Неверный код');
     expect(useAuthStore.getState().token).toBe('tok');
   });
 
@@ -38,8 +38,8 @@ describe('перехватчик ответов http', () => {
   });
 
   it('429 — сообщение сервера о блокировке', async () => {
-    await expect(http.post('/auth/login', {}, { adapter: respond(429, 'Слишком много попыток. Попробуйте через 15 минут') }))
-      .rejects.toThrow('Слишком много попыток');
+    await expect(http.post('/auth/verify', {}, { adapter: respond(429, 'Вход по этому номеру закрыт: трижды введён неверный код. Попробуйте через 24 ч') }))
+      .rejects.toThrow('Вход по этому номеру закрыт');
     expect(useAuthStore.getState().token).toBe('tok');
   });
 

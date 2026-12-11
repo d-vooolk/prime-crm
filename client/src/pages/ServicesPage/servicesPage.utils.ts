@@ -18,8 +18,8 @@ export interface ServicemanFormValues {
   name: string;
   position?: string;
   role?: string;
-  email?: string;
-  password?: string;
+  /** Телефон для входа по маске +375 (XX) XXX-XX-XX */
+  phone?: string;
   isReceptionist?: boolean;
   isPerformer?: boolean;
   showInDashboard?: boolean;
@@ -30,17 +30,28 @@ export interface ServicemanFormValues {
   baseSalary?: number | null;
 }
 
-/**
- * Данные формы сотрудника → тело запроса. Пароль отправляем только заполненным:
- * сервер его не отдаёт, и пустое поле при редактировании значит «не менять».
- */
+/** Цифры номера после 375 (то, что набрано в маске) */
+const phoneTail = (masked: string | undefined) => (masked ?? '').replace(/\D/g, '').replace(/^375/, '');
+
+/** Телефон в маске набран частично — форма не сохраняется */
+export const isPartialPhone = (masked: string | undefined) => {
+  const tail = phoneTail(masked);
+  return tail.length > 0 && tail.length < 9;
+};
+
+/** 375291234567 → +375 (29) 123-45-67 (как в маске поля) */
+export function formatPhoneMask(phone: string | null | undefined): string {
+  const m = /^375(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone ?? '');
+  return m ? `+375 (${m[1]}) ${m[2]}-${m[3]}-${m[4]}` : '+375 ';
+}
+
+/** Данные формы сотрудника → тело запроса. Пустой телефон — null: сотрудник не сможет войти */
 export function buildServicemanPayload(values: ServicemanFormValues): ServicemanPayload & { name: string } {
   return {
     name: values.name,
     position: values.position,
     role: values.role || undefined,
-    email: values.email,
-    password: values.password || undefined,
+    phone: phoneTail(values.phone).length === 9 ? `375${phoneTail(values.phone)}` : null,
     isReceptionist: !!values.isReceptionist,
     isPerformer: !!values.isPerformer,
     showInDashboard: values.showInDashboard ?? true,
@@ -52,14 +63,13 @@ export function buildServicemanPayload(values: ServicemanFormValues): Serviceman
   };
 }
 
-/** Значения формы при редактировании: пароль всегда пустой */
+/** Значения формы при редактировании */
 export function servicemanToFormValues(row: Serviceman): ServicemanFormValues {
   return {
     name: row.name,
     position: row.position,
     role: row.role,
-    email: row.email,
-    password: '',
+    phone: formatPhoneMask(row.phone),
     profitPercent: row.profitPercent ?? 0,
     baseSalary: row.baseSalary ?? 0,
     isReceptionist: row.isReceptionist,

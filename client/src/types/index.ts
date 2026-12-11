@@ -1,4 +1,4 @@
-/** Текущий пользователь — как его отдают /auth/login и /auth/me */
+/** Текущий пользователь — как его отдают /auth/verify и /auth/me */
 export interface AuthUser {
   id: string;
   name: string;
@@ -306,6 +306,8 @@ export interface Serviceman {
   position?: string;
   role?: string;
   email?: string;
+  /** Телефон для входа по SMS (375XXXXXXXXX) */
+  phone?: string | null;
   photoUrl?: string;
   isDismissed: boolean;
   isReceptionist: boolean;

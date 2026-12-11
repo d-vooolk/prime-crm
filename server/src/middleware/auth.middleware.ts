@@ -13,6 +13,8 @@ export interface AuthPayload {
   name: string;
   role?: string;
   isMaster: boolean;
+  /** 'phone' — вход по номеру; токены без него (вход по email и паролю) недействительны */
+  via?: 'phone';
 }
 
 declare global {
@@ -47,8 +49,17 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
       res.status(401).json({ message: 'Сессия недействительна, войдите заново' });
       return;
     }
+    if (payload.via !== 'phone') {
+      res.status(401).json({ message: 'Вход теперь по номеру телефона — войдите заново' });
+      return;
+    }
     if (payload.isMaster) {
-      req.user = payload;
+      // Мастер-доступ отключается вместе с MASTER_PHONE
+      if (!env.masterPhone) {
+        res.status(401).json({ message: 'Доступ закрыт' });
+        return;
+      }
+      req.user = { id: payload.id, email: '', name: payload.name, isMaster: true };
     } else {
       const serviceman = await prisma.serviceman.findUnique({ where: { id: payload.id } });
       // В облегчённом режиме (после тревожной кнопки) входят только руководители

@@ -11,8 +11,10 @@ function required(name: string): string {
 
 export const env = {
   get jwtSecret() { return required('JWT_SECRET'); },
-  get masterEmail() { return required('MASTER_EMAIL'); },
-  get masterPassword() { return required('MASTER_PASSWORD'); },
+  /** Мастер-доступ (без учётки сотрудника) — вход по этому номеру; пусто — мастер-доступа нет */
+  get masterPhone() { return process.env.MASTER_PHONE || ''; },
+  /** Хеш резервного кода входа (вместо кода из SMS, npm run login:backup-code); пусто — кода нет */
+  get loginBackupCodeHash() { return process.env.LOGIN_BACKUP_CODE_HASH || ''; },
   get clientUrl() { return process.env.CLIENT_URL || 'http://localhost:3000'; },
   get port() { return Number(process.env.PORT) || 3001; },
   get isProd() { return process.env.NODE_ENV === 'production'; },
@@ -100,5 +102,5 @@ export interface MailAccountConfig {
 
 /** Проверка при старте — падаем сразу, а не на первом входе пользователя. */
 export function assertEnv() {
-  for (const name of ['DATABASE_URL', 'JWT_SECRET', 'MASTER_EMAIL', 'MASTER_PASSWORD']) required(name);
+  for (const name of ['DATABASE_URL', 'JWT_SECRET']) required(name);
 }
