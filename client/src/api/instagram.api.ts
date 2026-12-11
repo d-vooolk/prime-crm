@@ -50,7 +50,8 @@ export interface IgAiDraftBooking {
 
 /** Нейросеть в диалоге: черновик ответа и пауза */
 export interface IgDialogAi {
-  draft: string | null;
+  /** Черновик: каждая часть уходит клиенту отдельным сообщением */
+  draftParts: string[];
   draftBooking: IgAiDraftBooking | null;
   draftNote: string | null;
   draftAt: string | null;

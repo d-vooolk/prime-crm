@@ -13,18 +13,21 @@ interface Props {
   /** Отправка запрещена (окно закрыто, не настроено) — черновик можно только вставить */
   sendDisabled: boolean;
   onInsert: (text: string) => void;
-  onSend: (text: string) => Promise<boolean>;
+  /** Каждая часть — отдельным сообщением, по очереди */
+  onSend: (parts: string[]) => Promise<void>;
   onChanged: () => void;
 }
 
 /**
- * Черновик нейросети над полем ввода: «Отправить» как есть, «Вставить» в поле — поправить
- * перед отправкой. Предложенная запись создаётся в «Согласовании» только по кнопке
+ * Черновик нейросети над полем ввода: «Отправить» как есть (части — отдельными сообщениями), «Вставить»
+ * в поле — поправить перед отправкой, одним сообщением. Предложенная запись создаётся в «Согласовании» только по кнопке
  */
 export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onInsert, onSend, onChanged }) => {
   const notify = useNotify();
   const [busy, setBusy] = useState<'send' | 'booking' | 'dismiss' | null>(null);
-  if (!ai.draft && !ai.draftNote && !ai.draftBooking) return null;
+  const parts = ai.draftParts;
+  const hasDraft = parts.length > 0;
+  if (!hasDraft && !ai.draftNote && !ai.draftBooking) return null;
 
   const act = async (kind: 'send' | 'booking' | 'dismiss', action: () => Promise<unknown>, error: string) => {
     setBusy(kind);
@@ -52,7 +55,11 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
         />
       </div>
       {ai.draftNote && <div className={styles.note}>{ai.draftNote}</div>}
-      {ai.draft && <div className={styles.text}>{ai.draft}</div>}
+      {hasDraft && (
+        <div className={styles.parts}>
+          {parts.map((part, i) => <div key={i} className={styles.text}>{part}</div>)}
+        </div>
+      )}
       {ai.draftBooking && (
         <div className={styles.booking}>
           <CalendarOutlined />
@@ -63,16 +70,16 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
         </div>
       )}
       <div className={styles.actions}>
-        {ai.draft && (
+        {hasDraft && (
           <>
-            <Button size="small" icon={<EditOutlined />} onClick={() => onInsert(ai.draft!)}>Вставить</Button>
+            <Button size="small" icon={<EditOutlined />} onClick={() => onInsert(parts.join('\n\n'))}>Вставить</Button>
             <Button
               size="small"
               type="primary"
               icon={<SendOutlined />}
               disabled={sendDisabled}
               loading={busy === 'send'}
-              onClick={() => act('send', () => onSend(ai.draft!), 'Сообщение не отправлено')}
+              onClick={() => act('send', () => onSend(parts), 'Сообщение не отправлено')}
             >
               Отправить
             </Button>

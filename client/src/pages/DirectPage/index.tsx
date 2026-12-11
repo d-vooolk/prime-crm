@@ -114,11 +114,16 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
     const message = await instagramApi.send(igUserId, value);
     qc.setQueryData<IgDialogDetail>(instagramKeys.dialog(igUserId), prev => (
       prev && !prev.messages.some(m => m.id === message.id)
-        ? { ...prev, messages: [...prev.messages, message], ai: { ...prev.ai, draft: null, draftNote: null } }
+        ? { ...prev, messages: [...prev.messages, message], ai: { ...prev.ai, draftParts: [], draftNote: null } }
         : prev
     ));
     qc.invalidateQueries({ queryKey: instagramKeys.all });
     return true;
+  };
+
+  /** Черновик нейросети: части — отдельными сообщениями, по порядку */
+  const sendParts = async (parts: string[]) => {
+    for (const part of parts) await sendText(part);
   };
 
   const send = async () => {
@@ -227,7 +232,7 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
             ai={data.ai}
             sendDisabled={disabled}
             onInsert={setText}
-            onSend={sendText}
+            onSend={sendParts}
             onChanged={refreshDialog}
           />
         )}

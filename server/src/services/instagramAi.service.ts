@@ -13,7 +13,7 @@ import { bookingService } from './booking.service';
 import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
-  AI_AUTHOR, AI_DEBOUNCE_MS, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
+  AI_AUTHOR, AI_DEBOUNCE_MS, AI_MESSAGE_BREAK, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
   aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
   splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
@@ -127,6 +127,18 @@ const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'notify_visit',
+    description: 'Клиент приедет без записи (регулировка фар, осмотр, консультация) — сообщить менеджеру. Запись не создаётся, имя и телефон не нужны.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        what: { type: 'string', description: 'Зачем приедет и машина. Например «регулировка фар, Honda Civic 2022»' },
+        when: { type: 'string', description: 'Когда собирается приехать, если сказал. Например «сегодня после 15:00»' },
+      },
+      required: ['what'],
+    },
+  },
+  {
     name: 'skip_reply',
     description: 'Не отвечать клиенту: ответ не нужен (поблагодарил, попрощался, прислал реакцию).',
     input_schema: {
@@ -137,6 +149,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
+const visitInput = z.object({ what: z.string(), when: z.string().optional() });
 const checkDayInput = z.object({ date: z.string(), service_ids: z.array(z.string()).default([]) });
 const proposeInput = z.object({
   date: z.string(),
@@ -171,6 +184,8 @@ interface RunState {
   username: string | null;
   booking: AiDraftBooking | null;
   handoff: string | null;
+  /** Приедет без записи (notify_visit) — менеджеру пуш или пометка в черновике */
+  visit: string | null;
   skip: string | null;
   toolCalls: { name: string; input: unknown; result: string }[];
 }
@@ -249,6 +264,11 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
     if (name === 'handoff_to_human') {
       state.handoff = reasonInput.parse(rawInput).reason || 'без причины';
       return 'Готово: дальше ответит человек. Клиенту напиши только «Сейчас уточню этот момент» (или ничего, если клиент спросил, бот ли это) — без слов «администратор», «передал», «подключится».';
+    }
+    if (name === 'notify_visit') {
+      const input = visitInput.parse(rawInput);
+      state.visit = [input.what.trim(), input.when?.trim()].filter(Boolean).join(', ') || 'без подробностей';
+      return 'Готово: менеджер узнает, что клиент приедет. Клиенту напиши, что ждём, — без записи, имени и телефона.';
     }
     if (name === 'skip_reply') {
       state.skip = reasonInput.parse(rawInput).reason || 'ответ не нужен';
@@ -349,7 +369,7 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
 
   const started = Date.now();
   const state: RunState = {
-    mode, igUserId, username: contact?.username ?? null, booking: null, handoff: null, skip: null, toolCalls: [],
+    mode, igUserId, username: contact?.username ?? null, booking: null, handoff: null, visit: null, skip: null, toolCalls: [],
   };
   const usage = { input: 0, output: 0, cost: 0 };
   let reply = '';
@@ -413,8 +433,8 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
     }
 
     if (state.skip) reply = '';
-    // Черновик менеджер отправляет одним сообщением — части через пустую строку
-    if (mode !== 'AUTO') reply = splitAiMessages(reply).join('\n\n');
+    // Черновик хранит части с разделителем: «Отправить» в «Директе» шлёт их отдельными сообщениями
+    if (mode !== 'AUTO') reply = splitAiMessages(reply).join(AI_MESSAGE_BREAK);
     // Пока модель думала, клиент дописал или ответил человек — этот ответ устарел
     const newest = await prisma.instagramMessage.findFirst({ where: { igUserId }, orderBy: { sentAt: 'desc' }, select: { mid: true } });
     if (newest?.mid !== last?.mid) {
@@ -430,10 +450,12 @@ async function run(igUserId: string, opts: RunOptions = {}): Promise<{ outcome: 
         }
       }
       if (state.handoff) await pauseForHuman(igUserId, state.handoff, contact?.name || contact?.username || null);
+      if (state.visit) notifyVisit(igUserId, state.visit, contact?.name || contact?.username || null);
     } else {
       await saveDraft(igUserId, reply, state);
     }
-    await writeLog(state, settings.model, outcome, reply, state.handoff ?? state.skip, usage, started);
+    const visit = state.visit ? `приедет без записи: ${state.visit}` : null;
+    await writeLog(state, settings.model, outcome, reply, state.handoff ?? state.skip ?? visit, usage, started);
     return { outcome, note: state.handoff ?? state.skip ?? undefined };
   } catch (err) {
     logger.error('instagram ai: ответ не получен', { err, igUserId });
@@ -453,7 +475,10 @@ function skipMessage(reason: string) {
 }
 
 async function saveDraft(igUserId: string, reply: string, state: RunState) {
-  const note = state.handoff ? `Нужен администратор: ${state.handoff}` : state.skip && !reply ? `Отвечать не нужно: ${state.skip}` : null;
+  const note = [
+    state.handoff ? `Нужен администратор: ${state.handoff}` : state.skip && !reply ? `Отвечать не нужно: ${state.skip}` : null,
+    state.visit ? `Приедет без записи: ${state.visit}` : null,
+  ].filter(Boolean).join('\n') || null;
   const data = {
     aiDraft: reply || null,
     aiDraftBooking: state.booking ? (state.booking as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
@@ -474,6 +499,15 @@ async function pauseForHuman(igUserId: string, reason: string, who: string | nul
     body: `${who ?? 'Клиент'}: ${reason}`.slice(0, 200),
     url: `/direct?u=${encodeURIComponent(igUserId)}`,
     tag: `instagram-${igUserId}`,
+  }));
+}
+
+function notifyVisit(igUserId: string, visit: string, who: string | null) {
+  pushInBackground(() => pushService.sendToRoleTopic(ROLES.MANAGER, INSTAGRAM_PUSH_TOPIC, {
+    title: 'Директ: приедет без записи',
+    body: `${who ?? 'Клиент'}: ${visit}`.slice(0, 200),
+    url: `/direct?u=${encodeURIComponent(igUserId)}`,
+    tag: `instagram-visit-${igUserId}`,
   }));
 }
 
