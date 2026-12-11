@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
+  AI_DEBOUNCE_MS, AI_DRAFT_DEBOUNCE_MS, AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, aiReplyDelay, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
   AI_MESSAGE_BREAK, aiContactText, imagesToLoad, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 
@@ -123,5 +123,13 @@ describe('aiContactText', () => {
     expect(aiContactText({ name: 'Назар', username: 'nazar_bmw' })).toContain('«Назар», @nazar_bmw');
     expect(aiContactText({ name: null, username: 'x_drift' })).toContain('не указано, @x_drift');
     expect(aiContactText(null)).toContain('не указано');
+  });
+});
+
+describe('aiReplyDelay', () => {
+  it('долгая пауза — только в «Автоответе», черновик — почти сразу', () => {
+    expect(aiReplyDelay('AUTO')).toBe(AI_DEBOUNCE_MS);
+    expect(aiReplyDelay('DRAFT')).toBe(AI_DRAFT_DEBOUNCE_MS);
+    expect(AI_DRAFT_DEBOUNCE_MS).toBeLessThan(AI_DEBOUNCE_MS);
   });
 });

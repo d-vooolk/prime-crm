@@ -13,7 +13,7 @@ import { bookingService } from './booking.service';
 import { replyWindow } from './instagram.logic';
 import { INSTAGRAM_PUSH_TOPIC, instagramHooks, instagramService } from './instagram.service';
 import {
-  AI_AUTHOR, AI_DEBOUNCE_MS, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
+  AI_AUTHOR, AI_DEBOUNCE_MS, aiReplyDelay, AI_HISTORY_MESSAGES, AI_MODELS, aiContactText, AiHistoryMessage, AiImage, aiNowText,
   aiSkipReason, buildSystemPrompt, DEFAULT_AI_INSTRUCTIONS, DEFAULT_INSPECTION_STATIONS, imagesToLoad, parseBookingTime,
   splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
@@ -22,8 +22,8 @@ import { aiKnowledgeService } from './aiKnowledge.service';
 import { vdfCatalogService } from './vdfCatalog.service';
 
 /**
- * Нейросеть в Instagram Direct. Клиент написал → ждём AI_DEBOUNCE_MS (он часто пишет несколькими
- * сообщениями) → модель через OpenRouter (формат Anthropic Messages API) читает переписку с фото и
+ * Нейросеть в Instagram Direct. Клиент написал → в «Автоответе» ждём AI_DEBOUNCE_MS (он часто пишет
+ * несколькими сообщениями, и человек не отвечает мгновенно), в «Черновиках» — пару секунд → модель через OpenRouter (формат Anthropic Messages API) читает переписку с фото и
  * отвечает. «Черновики» — ответ ждёт менеджера над полем ввода, «Автоответ» — уходит клиенту сам.
  * Инструменты: загрузка дня, предложение записи в «Согласование», цены запчастей в магазине vdf.by,
  * передача человеку.
@@ -536,7 +536,12 @@ async function clearDraft(igUserId: string) {
 instagramHooks.onIncoming = (igUserId) => {
   // Прежний черновик отвечал на старые сообщения — убираем, новый будет после паузы
   clearDraft(igUserId).catch(err => logger.warn('instagram ai: черновик не очищен', { err }));
-  schedule(igUserId);
+  getSettings()
+    .then(s => schedule(igUserId, aiReplyDelay(s.mode)))
+    .catch(err => {
+      logger.warn('instagram ai: настройки не прочитаны', { err });
+      schedule(igUserId);
+    });
 };
 instagramHooks.onOutgoing = (igUserId) => {
   clearDraft(igUserId).catch(err => logger.warn('instagram ai: черновик не очищен', { err }));
