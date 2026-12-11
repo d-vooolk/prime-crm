@@ -18,6 +18,7 @@ import {
   splitAiMessages, splitForInstagram, toClaudeMessages,
 } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
+import { liveEvents } from '../utils/liveEvents';
 import { aiKnowledgeService } from './aiKnowledge.service';
 import { vdfCatalogService } from './vdfCatalog.service';
 
@@ -486,6 +487,8 @@ async function saveDraft(igUserId: string, reply: string, state: RunState) {
     aiDraftAt: new Date(),
   };
   await prisma.instagramContact.upsert({ where: { igUserId }, create: { igUserId, ...data }, update: data });
+  // Черновик — сразу на открытой странице
+  liveEvents.publish({ type: 'instagram', igUserId });
 }
 
 async function pauseForHuman(igUserId: string, reason: string, who: string | null) {
@@ -561,10 +564,11 @@ function start(igUserId: string) {
 }
 
 async function clearDraft(igUserId: string) {
-  await prisma.instagramContact.updateMany({
+  const { count } = await prisma.instagramContact.updateMany({
     where: { igUserId, OR: [{ aiDraft: { not: null } }, { aiDraftNote: { not: null } }, { aiDraftBooking: { not: Prisma.DbNull } }] },
     data: { aiDraft: null, aiDraftBooking: Prisma.DbNull, aiDraftNote: null, aiDraftAt: null },
   });
+  if (count) liveEvents.publish({ type: 'instagram', igUserId });
 }
 
 instagramHooks.onIncoming = (igUserId) => {

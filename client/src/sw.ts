@@ -52,7 +52,9 @@ registerRoute(
     && request.method === 'GET'
     && !url.pathname.startsWith('/api/uploads/')
     && !url.pathname.startsWith('/api/auth/')
-    && !url.pathname.startsWith('/api/push/'),
+    && !url.pathname.startsWith('/api/push/')
+    // Поток событий «Директа» бесконечный — мимо service worker, напрямую в сеть
+    && url.pathname !== '/api/instagram/events',
   new NetworkFirst({
     cacheName: API_CACHE,
     // Без таймаута: сохранённое показываем только когда сети нет совсем, а не когда сервер

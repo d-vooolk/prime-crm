@@ -8,6 +8,7 @@ import { ROLES } from '../utils/roles';
 import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, graphErrorMessage, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
 import { splitAiMessages } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
+import { liveEvents } from '../utils/liveEvents';
 
 /**
  * Переписка в Instagram Direct: вебхук Meta складывает сообщения в InstagramMessage, раздел «Директ»
@@ -180,14 +181,19 @@ export const instagramService = {
     if (!events.length || await isLiteMode()) return;
     for (const e of events) {
       if (e.kind === 'deleted') {
+        const gone = await prisma.instagramMessage.findUnique({ where: { mid: e.mid }, select: { igUserId: true } });
         await prisma.instagramMessage.deleteMany({ where: { mid: e.mid } });
+        if (gone) liveEvents.publish({ type: 'instagram', igUserId: gone.igUserId });
         continue;
       }
       // Meta повторяет доставку, если ответ задержался, — тот же mid не записываем второй раз
       const exists = await prisma.instagramMessage.findUnique({ where: { mid: e.mid }, select: { id: true } });
       if (exists) continue;
       // Эхо ответа из CRM: он уже сохранён при отправке под id отправки — забирает mid эха
-      if (e.fromUs && await claimEcho(e.igUserId, e.mid, e.text, e.sentAt)) continue;
+      if (e.fromUs && await claimEcho(e.igUserId, e.mid, e.text, e.sentAt)) {
+        liveEvents.publish({ type: 'instagram', igUserId: e.igUserId });
+        continue;
+      }
       try {
         await prisma.instagramMessage.create({
           data: {
@@ -204,6 +210,8 @@ export const instagramService = {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue;
         throw err;
       }
+      // Открытые страницы CRM — сразу, до профиля собеседника и пуша
+      liveEvents.publish({ type: 'instagram', igUserId: e.igUserId });
       if (e.fromUs) {
         // Ответили из приложения Instagram — диалог прочитан
         await markReadUntil(e.igUserId, e.sentAt);
@@ -304,6 +312,8 @@ export const instagramService = {
 
   async markRead(igUserId: string) {
     await markReadUntil(igUserId, new Date());
+    // Счётчики непрочитанных у других менеджеров
+    liveEvents.publish({ type: 'instagram', igUserId });
   },
 
   /** byAi — ответ нейросети в режиме «Автоответ» (автор — «Нейросеть») */
@@ -325,6 +335,7 @@ export const instagramService = {
     const message = await saveSent(igUserId, res.message_id, text, sentAt, user.name, byAi);
     instagramHooks.onOutgoing(igUserId);
     await markReadUntil(igUserId, sentAt);
+    liveEvents.publish({ type: 'instagram', igUserId });
     logger.info('instagram: ответ отправлен', { igUserId, humanAgent: window === 'humanAgent' });
     return message;
   },

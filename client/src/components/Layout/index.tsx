@@ -5,11 +5,12 @@ import { BirthdayBanner } from '@/components/BirthdayBanner';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageLoader } from '@/components/PageLoader';
 import { useNotesNotifications } from '@/hooks/useNotesNotifications';
-import { canSeeNotes } from '@/utils/roles';
+import { canSeeDirect, canSeeNotes } from '@/utils/roles';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useWikiPendingCount } from '@/hooks/useWikiPendingCount';
 import { useAppResumeRefresh } from '@/hooks/useAppResume';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
+import { useInstagramLive } from '@/hooks/useInstagramLive';
 import { PushPrompt } from '@/components/PushPrompt';
 import { autoEnablePush } from '@/pwa';
 import { useAuthStore } from '@/store/authStore';
@@ -39,6 +40,8 @@ export const Layout: React.FC = () => {
   useResetDocumentScroll();
   useAppResumeRefresh();
   useNotificationNavigation();
+  // «Директ» и счётчик в меню обновляются сразу, как пришло сообщение
+  useInstagramLive(canSeeDirect(user));
 
   // Разрешение на уведомления уже есть — подписываем устройство на пуши вошедшего пользователя
   const userId = useAuthStore(s => s.user?.id);

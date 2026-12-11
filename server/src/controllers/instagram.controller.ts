@@ -6,6 +6,7 @@ import { aiKnowledgeService, KNOWLEDGE_MAX } from '../services/aiKnowledge.servi
 import { instagramQuickRepliesService } from '../services/instagramQuickReplies.service';
 import { IG_MESSAGE_MAX } from '../services/instagram.logic';
 import { parse } from '../middleware/validate';
+import { liveEvents } from '../utils/liveEvents';
 
 /** Instagram-scoped id собеседника — число строкой */
 const igUserId = z.string().trim().regex(/^\d{1,40}$/, 'Некорректный собеседник');
@@ -143,6 +144,11 @@ export const instagramController = {
   async send(req: Request, res: Response) {
     const { text } = parse(sendSchema, req.body);
     res.json({ data: await instagramService.send(parse(igUserId, req.params.igUserId), text, req.user!) });
+  },
+
+  /** Поток событий для открытых страниц: изменился диалог — страница перечитывает его сразу */
+  events(req: Request, res: Response) {
+    liveEvents.stream(req, res);
   },
 
   // ─── Быстрые ответы ───

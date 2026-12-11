@@ -8,6 +8,8 @@ const router = Router();
 // «Директ» — переписка с клиентами в Instagram: те же, кто разбирает заявки, — менеджер и выше
 const manager = requireRole(ROLES.MANAGER);
 
+// Мгновенное обновление открытых страниц (Server-Sent Events, utils/liveEvents.ts)
+router.get('/events', manager, instagramController.events);
 router.get('/dialogs', manager, instagramController.dialogs);
 router.get('/dialogs/unread-count', manager, instagramController.unreadCount);
 router.get('/dialogs/:igUserId', manager, instagramController.dialog);
