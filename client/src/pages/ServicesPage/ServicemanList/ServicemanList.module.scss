@@ -98,3 +98,24 @@
   font-weight: 600;
   color: var(--color-success);
 }
+
+// Строка открывает карточку сотрудника
+.clickable {
+  cursor: pointer;
+}
+
+.chevron {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  align-self: center;
+}
+
+.phone {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.noPhone {
+  color: var(--color-error);
+  font-size: 12px;
+}

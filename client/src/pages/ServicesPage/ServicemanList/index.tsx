@@ -1,12 +1,11 @@
 import React from 'react';
-import { Button, Checkbox, Empty, Popconfirm, Space, Table, Tag } from 'antd';
-import { EditOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons';
+import { Checkbox, Empty, Table, Tag } from 'antd';
+import { RightOutlined } from '@ant-design/icons';
 import cn from 'classnames';
 import { Serviceman } from '@/types';
 import { ServicemanBadge } from '@/components/ServicemanBadge';
 import { formatPrice } from '@/utils/formatters';
-import { UNDISMISSABLE_ROLE } from '@/utils/roles';
-import { birthdayInfo } from '../servicesPage.utils';
+import { birthdayInfo, formatPhoneMask } from '../servicesPage.utils';
 import styles from './ServicemanList.module.scss';
 
 /** employees — активные сотрудники, dismissed — уволенные, receptionists — мастера приёмщики */
@@ -17,10 +16,8 @@ interface Props {
   mode: ServicemanListMode;
   isMobile: boolean;
   loading?: boolean;
-  canEdit?: (row: Serviceman) => boolean;
-  onEdit?: (row: Serviceman) => void;
-  onDismiss?: (id: string) => void;
-  onRestore?: (id: string) => void;
+  /** Нажатие на сотрудника — карточка (ServicemanCard); кнопок действий в списке нет */
+  onOpen?: (row: Serviceman) => void;
   onSetDefault?: (id: string) => void;
 }
 
@@ -36,48 +33,21 @@ const ServicemanFlags: React.FC<{ row: Serviceman }> = ({ row }) => (
 
 const emptyColumn = (key: string) => ({ title: '', key, width: 0, render: () => null });
 
-/** Сотрудники таблицей, а на телефоне — списком карточек (таблица из четырёх столбцов там не читается) */
+/** Телефон для входа в списке; без него сотрудник не войдёт — отмечено красным */
+const LoginPhone: React.FC<{ phone?: string | null }> = ({ phone }) => (phone
+  ? <span className={styles.phone}>{formatPhoneMask(phone)}</span>
+  : <span className={styles.noPhone}>нет телефона для входа</span>);
+
+/**
+ * Сотрудники таблицей, а на телефоне — списком карточек (таблица из четырёх столбцов там не читается).
+ * Действия — в карточке сотрудника за «⋯», в списке их нет, чтобы не нажать случайно
+ */
 export const ServicemanList: React.FC<Props> = ({
-  list, mode, isMobile, loading, canEdit = () => false, onEdit, onDismiss, onRestore, onSetDefault,
+  list, mode, isMobile, loading, onOpen, onSetDefault,
 }) => {
   const isReceptionist = mode === 'receptionists';
   const isDismissedList = mode === 'dismissed';
   const emptyText = isReceptionist ? 'Нет мастеров приёмщиков' : 'Нет сотрудников';
-
-  const actions = (row: Serviceman) => {
-    if (!canEdit(row)) return null;
-    return (
-      <Space size="small">
-        <Button size="small" icon={<EditOutlined />} onClick={() => onEdit?.(row)} />
-        {row.role !== UNDISMISSABLE_ROLE && (
-          <Popconfirm
-            title="Уволить сотрудника?"
-            description="Сотрудник будет перемещён в список уволенных"
-            onConfirm={() => onDismiss?.(row.id)}
-            okText="Уволить"
-            cancelText="Отмена"
-          >
-            <Button size="small" danger icon={<StopOutlined />} title="Уволить" />
-          </Popconfirm>
-        )}
-      </Space>
-    );
-  };
-
-  const restoreAction = (row: Serviceman) => {
-    if (!canEdit(row)) return null;
-    return (
-      <Popconfirm
-        title="Восстановить сотрудника?"
-        description="Вернётся в активный список со всей историей по зарплате"
-        onConfirm={() => onRestore?.(row.id)}
-        okText="Восстановить"
-        cancelText="Отмена"
-      >
-        <Button size="small" icon={<UndoOutlined />}>Восстановить</Button>
-      </Popconfirm>
-    );
-  };
 
   const defaultCheckbox = (row: Serviceman, label?: React.ReactNode) => (
     <Checkbox
@@ -95,7 +65,11 @@ export const ServicemanList: React.FC<Props> = ({
         {list.map(row => {
           const bd = birthdayInfo(row.birthday);
           return (
-            <div key={row.id} className={cn(styles.mobileCard, { [styles.mobileCardDimmed]: isDismissedList })}>
+            <div
+              key={row.id}
+              className={cn(styles.mobileCard, { [styles.mobileCardDimmed]: isDismissedList, [styles.clickable]: !!onOpen })}
+              onClick={onOpen ? () => onOpen(row) : undefined}
+            >
               <div className={styles.mobileCardTop}>
                 <div className={styles.mobileCardInfo}>
                   <div className={styles.mobileCardName}>
@@ -104,8 +78,9 @@ export const ServicemanList: React.FC<Props> = ({
                     {row.role && <Tag className={styles.tag}>{row.role}</Tag>}
                   </div>
                   {row.position && <div className={styles.mobileCardSub}>{row.position}</div>}
+                  {!isReceptionist && <div className={styles.mobileCardSub}><LoginPhone phone={row.phone} /></div>}
                 </div>
-                {isReceptionist ? null : isDismissedList ? restoreAction(row) : actions(row)}
+                {onOpen && <RightOutlined className={styles.chevron} />}
               </div>
               <div className={styles.mobileCardMeta}>
                 {!isReceptionist && <ServicemanFlags row={row} />}
@@ -150,6 +125,12 @@ export const ServicemanList: React.FC<Props> = ({
       ),
     },
     !isReceptionist ? {
+      title: 'Телефон для входа',
+      key: 'phone',
+      width: 200,
+      render: (_: unknown, row: Serviceman) => <LoginPhone phone={row.phone} />,
+    } : emptyColumn('emptyPhone'),
+    !isReceptionist ? {
       title: 'Оклад',
       key: 'baseSalary',
       width: 110,
@@ -182,10 +163,10 @@ export const ServicemanList: React.FC<Props> = ({
       width: 130,
       render: (_: unknown, row: Serviceman) => defaultCheckbox(row),
     } : emptyColumn('empty'),
-    isReceptionist ? emptyColumn('emptyActions') : {
-      title: '', key: 'actions', width: isDismissedList ? 150 : 120,
-      render: (_: unknown, row: Serviceman) => (isDismissedList ? restoreAction(row) : actions(row)),
-    },
+    onOpen ? {
+      title: '', key: 'open', width: 40,
+      render: () => <RightOutlined className={styles.chevron} />,
+    } : emptyColumn('emptyOpen'),
   ];
 
   return (
@@ -197,7 +178,8 @@ export const ServicemanList: React.FC<Props> = ({
       loading={loading}
       columns={columns}
       locale={{ emptyText }}
-      rowClassName={isDismissedList ? () => 'ant-table-row-dimmed' : undefined}
+      rowClassName={() => cn({ 'ant-table-row-dimmed': isDismissedList, [styles.clickable]: !!onOpen })}
+      onRow={onOpen ? row => ({ onClick: () => onOpen(row) }) : undefined}
       scroll={isReceptionist ? { x: 'max-content' } : undefined}
     />
   );

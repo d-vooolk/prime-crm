@@ -10,19 +10,23 @@ import { canEditServicemanRole, getAssignableRoles } from '@/utils/roles';
 import { LoadError } from '@/components/Shared/LoadError';
 import { ServicemanList } from '../ServicemanList';
 import { ServicemanModal } from '../ServicemanModal';
+import { ServicemanCard } from '../ServicemanCard';
 import styles from './EmployeesTab.module.scss';
 
 interface Props {
   isMobile: boolean;
 }
 
-/** Все профили сотрудников: активные, уволенные и карточка сотрудника */
+/** Все профили сотрудников: активные, уволенные; нажатие — карточка сотрудника, действия в ней за «⋯» */
 export const EmployeesTab: React.FC<Props> = ({ isMobile }) => {
   const { user } = useAuthStore();
   const { data: allServicemen = [], isLoading, isError, error, refetch } = useAllServicemen();
   const notify = useNotify();
   const invalidate = useInvalidateReference();
   const [modal, setModal] = useState<{ open: boolean; item?: Serviceman }>({ open: false });
+  // Карточка по id: после правки, увольнения и восстановления показывает свежие данные из списка
+  const [cardId, setCardId] = useState<string | null>(null);
+  const card = allServicemen.find(s => s.id === cardId) ?? null;
 
   const canEdit = (row: Serviceman) => canEditServicemanRole(user, row.role);
   const active = allServicemen.filter(s => !s.isDismissed);
@@ -48,12 +52,21 @@ export const EmployeesTab: React.FC<Props> = ({ isMobile }) => {
     }
   };
 
+  const handleDelete = async (id: string) => {
+    try {
+      await servicesApi.deleteServiceman(id);
+      notify.toast.success('Сотрудник удалён');
+      setCardId(null);
+      await invalidate('servicemen');
+    } catch (e) {
+      // С историей записей и зарплаты сервер удалить не даст — текст причины от него
+      notify.error(e, 'Не удалось удалить сотрудника');
+    }
+  };
+
   const listProps = {
     isMobile,
-    canEdit,
-    onEdit: (row: Serviceman) => setModal({ open: true, item: row }),
-    onDismiss: handleDismiss,
-    onRestore: handleRestore,
+    onOpen: (row: Serviceman) => setCardId(row.id),
   };
 
   return (
@@ -75,6 +88,16 @@ export const EmployeesTab: React.FC<Props> = ({ isMobile }) => {
           }]}
         />
       )}
+
+      <ServicemanCard
+        serviceman={card}
+        canEdit={!!card && canEdit(card)}
+        onClose={() => setCardId(null)}
+        onEdit={row => setModal({ open: true, item: row })}
+        onDismiss={handleDismiss}
+        onRestore={handleRestore}
+        onDelete={handleDelete}
+      />
 
       <ServicemanModal
         open={modal.open}
