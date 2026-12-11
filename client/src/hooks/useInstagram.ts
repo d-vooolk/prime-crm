@@ -12,7 +12,17 @@ export const instagramKeys = {
   aiQuestions: (status: AiQuestionStatus) => ['instagram', 'aiQuestions', status] as const,
   aiQuestionsCount: ['instagram', 'aiQuestionsCount'] as const,
   aiGlass: ['instagram', 'aiGlass'] as const,
+  quickReplies: ['instagram', 'quickReplies'] as const,
 };
+
+/** Быстрые ответы — общие для всех, меняются редко */
+export const useInstagramQuickReplies = (enabled = true) => useQuery({
+  queryKey: instagramKeys.quickReplies,
+  queryFn: instagramApi.quickReplies,
+  enabled,
+  staleTime: 5 * 60 * 1000,
+  meta: { errorTitle: 'Не удалось загрузить быстрые ответы' },
+});
 
 /** Сообщения приходят вебхуком — открытая страница обновляется сама */
 export const useInstagramDialogs = () => useQuery({

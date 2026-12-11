@@ -1,7 +1,7 @@
 import React from 'react';
 import { Badge, Button, Card, Grid } from 'antd';
 import {
-  AlertOutlined, AppstoreOutlined, ArrowLeftOutlined, BankOutlined, BulbOutlined, CarOutlined,
+  AlertOutlined, AppstoreOutlined, AuditOutlined, ArrowLeftOutlined, BankOutlined, BulbOutlined, CarOutlined,
   ContactsOutlined, FallOutlined, FileTextOutlined, InboxOutlined, MessageOutlined, RightOutlined,
   RiseOutlined, SettingOutlined, ShareAltOutlined, SolutionOutlined, TeamOutlined, ToolOutlined,
   WalletOutlined,
@@ -9,12 +9,14 @@ import {
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import cn from 'classnames';
 import { useAuthStore } from '@/store/authStore';
-import { isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
+import { canSeeBookings, isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
 import { useStockLowCount } from '@/hooks/useStock';
+import { useBookingPendingCount } from '@/hooks/useBooking';
 import { CarCatalogEditor } from '@/components/CarCatalogEditor';
 import { ExpenseCategoriesEditor } from '@/components/ExpenseCategoriesEditor';
 import { ClientSourcesEditor } from '@/components/ClientSourcesEditor';
 import { ClientsPage } from '@/pages/ClientsPage';
+import { BookingPage } from '@/pages/BookingPage';
 import { ServicesTab } from '@/pages/ServicesPage/ServicesTab';
 import { RepairTypesTab } from '@/pages/ServicesPage/RepairTypesTab';
 import { EquipmentTab } from '@/pages/ServicesPage/EquipmentTab';
@@ -35,8 +37,10 @@ interface SettingsSection {
   label: string;
   icon: React.ReactNode;
   group: string;
-  /** Счётчик у пункта меню (товары склада на исходе) */
+  /** Счётчик у пункта меню (товары склада на исходе, записи на согласовании) */
   badge?: number;
+  /** Счётчик красный (ждут действия), иначе — цвета предупреждения */
+  badgeUrgent?: boolean;
   children: React.ReactNode;
 }
 
@@ -46,6 +50,7 @@ interface SettingsSection {
  */
 const LITE_HIDDEN_SECTIONS = [
   'expenseCategories', 'employees', 'receptionists', 'clients', 'clientSources', 'opportunities', 'missedProfit',
+  'bookings',
   // Сам протокол AID после срабатывания тоже скрыт (повторный запуск сервер закрывает — 404)
   'aid',
 ];
@@ -71,6 +76,7 @@ export const SettingsPage: React.FC = () => {
   const location = useLocation();
   const isMobile = !Grid.useBreakpoint().md;
   const { data: lowStockCount = 0 } = useStockLowCount();
+  const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
 
   const sections: SettingsSection[] = [
     { key: 'basic', label: 'Базовые', icon: <SettingOutlined />, group: 'Общие', children: <BasicTab /> },
@@ -132,6 +138,11 @@ export const SettingsPage: React.FC = () => {
     // только руководителям (сервер проверяет роль сам)
     ...(isManagerOrAbove(user)
       ? [
+        // Записи, которые назначил ИИ-бот в Instagram
+        {
+          key: 'bookings', label: 'Согласование', icon: <AuditOutlined />, group: 'Руководителям',
+          badge: bookingsPendingCount, badgeUrgent: true, children: <BookingPage />,
+        },
         { key: 'opportunities', label: 'Открытые возможности', icon: <RiseOutlined />, group: 'Руководителям', children: <OpportunitiesTab /> },
         { key: 'missedProfit', label: 'Упущенная прибыль', icon: <FallOutlined />, group: 'Руководителям', children: <MissedProfitTab /> },
         { key: 'aid', label: 'Протокол AID', icon: <AlertOutlined />, group: 'Руководителям', children: <AidProtocolTab /> },
@@ -178,7 +189,7 @@ export const SettingsPage: React.FC = () => {
             >
               <span className={styles.itemIcon}>{s.icon}</span>
               <span className={styles.itemLabel}>{s.label}</span>
-              {!!s.badge && <Badge count={s.badge} size="small" color="var(--color-warning)" />}
+              {!!s.badge && <Badge count={s.badge} size="small" color={s.badgeUrgent ? undefined : 'var(--color-warning)'} />}
               {isMobile && <RightOutlined className={styles.itemArrow} />}
             </button>
           ))}

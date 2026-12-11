@@ -121,6 +121,14 @@ export interface IgDialogDetail {
   messages: IgMessage[];
 }
 
+/** Быстрый ответ «Директа» — заготовка текста */
+export interface IgQuickReply {
+  id: string;
+  title: string;
+  text: string;
+  createdByName: string | null;
+}
+
 /** Предел Meta на одно сообщение */
 export const IG_MESSAGE_MAX = 1000;
 
@@ -139,6 +147,18 @@ export const instagramApi = {
 
   send: (igUserId: string, text: string) =>
     http.post<{ data: IgMessage }>(`/instagram/dialogs/${igUserId}/messages`, { text }).then(r => r.data.data),
+
+  quickReplies: () =>
+    http.get<{ data: IgQuickReply[] }>('/instagram/quick-replies').then(r => r.data.data),
+
+  quickReplyCreate: (data: { title: string; text: string }) =>
+    http.post<{ data: IgQuickReply }>('/instagram/quick-replies', data).then(r => r.data.data),
+
+  quickReplyUpdate: (id: string, data: { title: string; text: string }) =>
+    http.patch<{ data: IgQuickReply }>(`/instagram/quick-replies/${id}`, data).then(r => r.data.data),
+
+  quickReplyRemove: (id: string) =>
+    http.delete(`/instagram/quick-replies/${id}`).then(() => undefined),
 
   /** Уведомления из Instagram у своего аккаунта */
   notifications: () =>

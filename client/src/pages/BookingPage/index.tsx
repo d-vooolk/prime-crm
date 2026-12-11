@@ -46,7 +46,8 @@ function proposalFormData(p: BookingProposal): Partial<RecordFormData> {
 /**
  * «Согласование» (менеджер и выше): записи, которые ИИ-бот уже назначил клиенту в переписке.
  * «Записать» — окно новой записи с данными предложения; «Отклонить» — с клиентом
- * договаривается администратор. Сверху — загрузка дней и лимит, по которым решает бот
+ * договаривается администратор. Сверху — загрузка дней и лимит, по которым решает бот.
+ * Живёт разделом в Настройках (заголовок там свой)
  */
 export const BookingPage: React.FC = () => {
   const [tab, setTab] = useState<Tab>('pending');
@@ -106,9 +107,8 @@ export const BookingPage: React.FC = () => {
   };
 
   return (
-    <div className={styles.page}>
+    <div>
       <div className={styles.header}>
-        <h1 className={styles.title}>Согласование</h1>
         <Segmented<Tab>
           value={tab}
           onChange={setTab}

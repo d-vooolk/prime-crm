@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Avatar, Badge, Button, Empty, Image, Input, Spin, Switch, Tooltip } from 'antd';
-import { ArrowLeftOutlined, BulbOutlined, InstagramOutlined, SendOutlined, UserOutlined } from '@ant-design/icons';
+import { Avatar, Badge, Button, Empty, Image, Input, Modal, Spin, Switch, Tooltip } from 'antd';
+import {
+  ArrowLeftOutlined, BulbOutlined, ExclamationCircleOutlined, InstagramOutlined, LoadingOutlined, PlayCircleFilled, SendOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import cn from 'classnames';
 import { useQueryClient } from '@tanstack/react-query';
 import { IG_MESSAGE_MAX, IgAttachment, IgDialog, IgDialogDetail, IgMessage, instagramApi } from '@/api/instagram.api';
@@ -12,7 +15,15 @@ import { formatTime } from '@/utils/formatters';
 import { dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
 import { AiDraftPanel } from './AiDraftPanel';
 import { ToReviewButton } from './ToReviewButton';
+import { QuickReplies } from './QuickReplies';
 import styles from './DirectPage.module.scss';
+
+/** Наше сообщение, которое ещё уходит (или не ушло) — показывается в переписке сразу */
+interface PendingMessage {
+  localId: number;
+  text: string;
+  failed: boolean;
+}
 
 /** На телефоне Enter — перенос строки (отправка кнопкой), на компьютере Enter отправляет */
 const coarsePointer = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
@@ -82,7 +93,13 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useInstagramDialog(igUserId);
   const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
+  const [pending, setPending] = useState<PendingMessage[]>([]);
+  // Отправка по очереди: сообщения (и части черновика) уходят клиенту в том порядке, в каком их отправили
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const nextIdRef = useRef(0);
+  // Черновик, на который уже ответили: сервер очистит его после отправки, а до тех пор обновление диалога
+  // вернуло бы его обратно — и его можно было бы отправить второй раз
+  const [answeredDraftAt, setAnsweredDraftAt] = useState<string | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const { data: aiSettings } = useAiReplySettings();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -92,11 +109,11 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   const rows = useMemo(() => withDayDividers(messages ?? []), [messages]);
   const lastId = messages?.[messages.length - 1]?.id;
 
-  // Новое сообщение — прокрутка вниз
+  // Новое сообщение (в т.ч. только что отправленное) — прокрутка вниз
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lastId]);
+  }, [lastId, pending.length]);
 
   // Открытый диалог прочитан: отмечаем при каждом новом сообщении клиента
   const incomingId = messages ? lastIncomingId(messages) : null;
@@ -109,35 +126,62 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
       .catch(() => { markedRef.current = null; });
   }, [incomingId, igUserId, qc]);
 
-  /** Отправка текста; поле очищается, только если ушло то, что в нём было */
-  const sendText = async (value: string): Promise<boolean> => {
-    const message = await instagramApi.send(igUserId, value);
-    qc.setQueryData<IgDialogDetail>(instagramKeys.dialog(igUserId), prev => (
-      prev && !prev.messages.some(m => m.id === message.id)
-        ? { ...prev, messages: [...prev.messages, message], ai: { ...prev.ai, draftParts: [], draftNote: null } }
-        : prev
-    ));
-    qc.invalidateQueries({ queryKey: instagramKeys.all });
-    return true;
+  /** Одно сообщение из очереди: ушло — встаёт в переписку настоящим, нет — остаётся с «Повторить» */
+  const deliver = async (localId: number, value: string) => {
+    try {
+      const message = await instagramApi.send(igUserId, value);
+      qc.setQueryData<IgDialogDetail>(instagramKeys.dialog(igUserId), prev => (
+        prev && !prev.messages.some(m => m.id === message.id)
+          ? { ...prev, messages: [...prev.messages, message] }
+          : prev
+      ));
+      setPending(list => list.filter(p => p.localId !== localId));
+      qc.invalidateQueries({ queryKey: instagramKeys.all });
+    } catch (e) {
+      setPending(list => list.map(p => (p.localId === localId ? { ...p, failed: true } : p)));
+      notify.error(e, 'Сообщение не отправлено');
+    }
   };
+
+  const enqueue = (localId: number, value: string) => {
+    queueRef.current = queueRef.current.then(() => deliver(localId, value));
+  };
+
+  /** Сообщение сразу появляется в переписке с крутилкой, отправка — в фоне */
+  const sendText = (value: string) => {
+    const localId = ++nextIdRef.current;
+    setPending(list => [...list, { localId, text: value, failed: false }]);
+    if (data?.ai.draftAt) setAnsweredDraftAt(data.ai.draftAt);
+    enqueue(localId, value);
+  };
+
+  const retry = (localId: number) => {
+    const item = pending.find(p => p.localId === localId);
+    if (!item) return;
+    setPending(list => list.map(p => (p.localId === localId ? { ...p, failed: false } : p)));
+    enqueue(localId, item.text);
+  };
+
+  const discard = (localId: number) => setPending(list => list.filter(p => p.localId !== localId));
 
   /** Черновик нейросети: части — отдельными сообщениями, по порядку */
   const sendParts = async (parts: string[]) => {
-    for (const part of parts) await sendText(part);
+    parts.forEach(sendText);
   };
 
-  const send = async () => {
+  /** Быстрый ответ — в конец поля, с новой строки, если там уже что-то написано */
+  const insertQuickReply = (value: string) => {
+    setText(prev => {
+      const base = prev.trimEnd();
+      return (base ? `${base}\n${value}` : value).slice(0, IG_MESSAGE_MAX);
+    });
+  };
+
+  const send = () => {
     const value = text.trim();
-    if (!value || sending) return;
-    setSending(true);
-    try {
-      await sendText(value);
-      setText('');
-    } catch (e) {
-      notify.error(e, 'Сообщение не отправлено');
-    } finally {
-      setSending(false);
-    }
+    if (!value) return;
+    sendText(value);
+    setText('');
   };
 
   const refreshDialog = () => qc.invalidateQueries({ queryKey: instagramKeys.dialog(igUserId) });
@@ -173,6 +217,9 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   };
 
   const notice = data ? windowNotice(data.window, data.lastIncomingAt) : null;
+  const ai = data && data.ai.draftAt && data.ai.draftAt === answeredDraftAt
+    ? { ...data.ai, draftParts: [], draftNote: null, draftBooking: null }
+    : data?.ai;
   const disabled = !data || data.window === 'closed' || !data.canSend;
 
   return (
@@ -221,15 +268,18 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
         {rows.map(row => (row.kind === 'day'
           ? <div key={row.key} className={styles.day}>{row.label}</div>
           : <Bubble key={row.key} message={row.message} />))}
+        {pending.map(p => (
+          <PendingBubble key={p.localId} message={p} onRetry={() => retry(p.localId)} onDiscard={() => discard(p.localId)} />
+        ))}
       </div>
 
       <footer className={styles.composer}>
         {data && !data.canSend && <div className={styles.notice}>Отправка не настроена на сервере</div>}
         {notice && <div className={cn(styles.notice, data?.window === 'closed' && styles.noticeClosed)}>{notice}</div>}
-        {data && (
+        {ai && (
           <AiDraftPanel
             igUserId={igUserId}
-            ai={data.ai}
+            ai={ai}
             sendDisabled={disabled}
             onInsert={setText}
             onSend={sendParts}
@@ -237,20 +287,24 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
           />
         )}
         <div className={styles.composerRow}>
-          <Input.TextArea
-            value={text}
-            onChange={e => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            autoSize={{ minRows: 1, maxRows: 6 }}
-            maxLength={IG_MESSAGE_MAX}
-            placeholder="Сообщение"
-            disabled={disabled}
-            className={styles.input}
-          />
+          <div className={styles.inputWrap}>
+            <Input.TextArea
+              value={text}
+              onChange={e => setText(e.target.value)}
+              onKeyDown={onKeyDown}
+              autoSize={{ minRows: 1, maxRows: 6 }}
+              maxLength={IG_MESSAGE_MAX}
+              placeholder="Сообщение"
+              disabled={disabled}
+              className={styles.input}
+            />
+            <span className={styles.inputAction}>
+              <QuickReplies disabled={disabled} onInsert={insertQuickReply} />
+            </span>
+          </div>
           <Button
             type="primary"
             icon={<SendOutlined />}
-            loading={sending}
             disabled={disabled || !text.trim()}
             onClick={send}
             aria-label="Отправить"
@@ -275,6 +329,54 @@ const Bubble: React.FC<{ message: IgMessage }> = ({ message }) => (
   </div>
 );
 
+/** Наше сообщение до ответа сервера: крутилка вместо времени; не ушло — «Повторить» или убрать */
+const PendingBubble: React.FC<{ message: PendingMessage; onRetry: () => void; onDiscard: () => void }> = ({
+  message, onRetry, onDiscard,
+}) => (
+  <div className={cn(styles.bubbleRow, styles.bubbleRowOurs)}>
+    <div className={cn(styles.bubble, styles.bubbleOurs, styles.bubblePending, message.failed && styles.bubbleFailed)}>
+      <div className={styles.text}>{message.text}</div>
+      <div className={styles.meta}>
+        {message.failed ? (
+          <span className={styles.failedMeta}>
+            <ExclamationCircleOutlined /> Не отправлено ·{' '}
+            <button type="button" className={styles.metaAction} onClick={onRetry}>Повторить</button>
+            {' · '}
+            <button type="button" className={styles.metaAction} onClick={onDiscard}>Убрать</button>
+          </span>
+        ) : (
+          <LoadingOutlined aria-label="Отправляется" />
+        )}
+      </div>
+    </div>
+  </div>
+);
+
+/** Видео клиента: кадр с кнопкой воспроизведения, по нажатию — плеер в окне поверх диалога */
+const VideoAttachment: React.FC<{ url: string }> = ({ url }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={styles.video} onClick={() => setOpen(true)} aria-label="Открыть видео">
+        {/* #t=0.1 — Safari показывает первый кадр вместо чёрного прямоугольника */}
+        <video src={`${url}#t=0.1`} preload="metadata" muted playsInline className={styles.videoPreview} />
+        <PlayCircleFilled className={styles.videoPlay} />
+      </button>
+      <Modal
+        open={open}
+        onCancel={() => setOpen(false)}
+        footer={null}
+        centered
+        destroyOnHidden
+        width="min(900px, 95vw)"
+        className={styles.videoModal}
+      >
+        <video src={url} controls autoPlay playsInline className={styles.videoPlayer} />
+      </Modal>
+    </>
+  );
+};
+
 const ATTACHMENT_LABELS: Record<string, string> = {
   video: 'Видео',
   audio: 'Голосовое',
@@ -290,6 +392,7 @@ const Attachment: React.FC<{ attachment: IgAttachment }> = ({ attachment }) => {
   if (!attachment.url) return <div className={styles.attachment}>{ATTACHMENT_LABELS[attachment.type] ?? 'Вложение'}</div>;
   if (attachment.type === 'image') return <Image src={attachment.url} width={200} className={styles.image} />;
   if (attachment.type === 'audio') return <audio controls src={attachment.url} className={styles.audio} />;
+  if (attachment.type === 'video') return <VideoAttachment url={attachment.url} />;
   return (
     <a className={styles.attachment} href={attachment.url} target="_blank" rel="noreferrer">
       {ATTACHMENT_LABELS[attachment.type] ?? 'Вложение'}

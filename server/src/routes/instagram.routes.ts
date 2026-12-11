@@ -14,6 +14,12 @@ router.get('/dialogs/:igUserId', manager, instagramController.dialog);
 router.post('/dialogs/:igUserId/read', manager, instagramController.markRead);
 router.post('/dialogs/:igUserId/messages', manager, instagramController.send);
 
+// Быстрые ответы — заготовки текста для поля сообщения
+router.get('/quick-replies', manager, instagramController.quickReplies);
+router.post('/quick-replies', manager, instagramController.quickReplyCreate);
+router.patch('/quick-replies/:id', manager, instagramController.quickReplyUpdate);
+router.delete('/quick-replies/:id', manager, instagramController.quickReplyRemove);
+
 // Уведомления из Instagram у своего аккаунта (Настройки → Базовые)
 router.get('/notifications', manager, instagramController.notifications);
 router.put('/notifications', manager, instagramController.setNotifications);

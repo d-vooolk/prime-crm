@@ -38,7 +38,7 @@ export const SideBar: React.FC = () => {
   const { data: mailUnreadCount = 0 } = useMailUnreadCount(canSeeMail(user));
   // Новые заявки с сайта — менеджерам и выше
   const { data: leadsNewCount = 0 } = useSiteLeadsNewCount(canSeeSiteLeads(user));
-  // Записи от ИИ-бота, которые ждут согласования
+  // Записи от ИИ-бота, которые ждут согласования (раздел — в настройках, бейдж — на «Настройках»)
   const { data: bookingsPendingCount = 0 } = useBookingPendingCount(canSeeBookings(user));
   // Диалоги в Instagram с непрочитанными сообщениями клиентов; кто выключил уведомления из Instagram — без счётчика
   const { data: instagramNotifications } = useInstagramNotifications(canSeeDirect(user));
@@ -53,11 +53,15 @@ export const SideBar: React.FC = () => {
     if (item.path === '/wiki') return <Badge count={wikiPendingCount} size="small">{item.icon}</Badge>;
     if (item.path === '/mail') return <Badge count={mailUnreadCount} size="small">{item.icon}</Badge>;
     if (item.path === '/leads') return <Badge count={leadsNewCount} size="small">{item.icon}</Badge>;
-    if (item.path === '/bookings') return <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>;
     if (item.path === '/direct') return <Badge count={directUnreadCount} size="small">{item.icon}</Badge>;
     if (item.path === '/ai') return <Badge count={aiQuestionsCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
     if (item.path === '/tasks') return <Badge count={tasksMineCount} size="small">{item.icon}</Badge>;
-    if (item.path === '/settings') return <Badge count={lowStockCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
+    if (item.path === '/settings') {
+      // Ждущие согласования важнее склада на исходе
+      return bookingsPendingCount > 0
+        ? <Badge count={bookingsPendingCount} size="small">{item.icon}</Badge>
+        : <Badge count={lowStockCount} size="small" color="var(--color-warning)">{item.icon}</Badge>;
+    }
     return item.icon;
   };
   // Нижняя панель телефона — свой набор из настроек (до пяти), остальное — в «Ещё»
@@ -83,7 +87,7 @@ export const SideBar: React.FC = () => {
   const moreActive = moreItems.some(item => location.pathname.startsWith(item.path));
   // Бейджи пунктов меню «Ещё» видны и на самой кнопке: заявки и письма важнее склада
   const inMore = (path: string) => moreItems.some(item => item.path === path);
-  const moreUrgentCount = (inMore('/leads') ? leadsNewCount : 0) + (inMore('/bookings') ? bookingsPendingCount : 0)
+  const moreUrgentCount = (inMore('/leads') ? leadsNewCount : 0) + (inMore('/settings') ? bookingsPendingCount : 0)
     + (inMore('/direct') ? directUnreadCount : 0)
     + (inMore('/mail') ? mailUnreadCount : 0)
     + (inMore('/tasks') ? tasksMineCount : 0);
@@ -242,8 +246,8 @@ export const SideBar: React.FC = () => {
             {item.path === '/leads' && leadsNewCount > 0 && (
               <span className={styles.moreItemHint}>{leadsNewCount} новых</span>
             )}
-            {item.path === '/bookings' && bookingsPendingCount > 0 && (
-              <span className={styles.moreItemHint}>{bookingsPendingCount} ждут</span>
+            {item.path === '/settings' && bookingsPendingCount > 0 && (
+              <span className={styles.moreItemHint}>{bookingsPendingCount} ждут согласования</span>
             )}
             {item.path === '/tasks' && tasksMineCount > 0 && (
               <span className={styles.moreItemHint}>{tasksMineCount} новых</span>

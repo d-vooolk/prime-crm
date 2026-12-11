@@ -209,6 +209,17 @@ model InstagramMessage {
   @@index([igUserId, sentAt])
 }
 
+// Быстрый ответ в «Директе»: заготовка текста, вставляется в поле сообщения (иконка справа в поле)
+model InstagramQuickReply {
+  id            String   @id @default(cuid())
+  // Короткое название в списке
+  title         String
+  text          String
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
 // Собеседник в Instagram Direct: имя и @username из профиля (Graph API), когда диалог прочитан в CRM
 model InstagramContact {
   igUserId       String    @id

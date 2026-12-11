@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { instagramService } from '../services/instagram.service';
 import { instagramAiService } from '../services/instagramAi.service';
 import { aiKnowledgeService, KNOWLEDGE_MAX } from '../services/aiKnowledge.service';
+import { instagramQuickRepliesService } from '../services/instagramQuickReplies.service';
 import { IG_MESSAGE_MAX } from '../services/instagram.logic';
 import { parse } from '../middleware/validate';
 
@@ -28,6 +29,11 @@ const knowledgeSchema = z.object({ text: z.string().trim().min(1, 'Пустой 
 const glassSchema = z.object({ text: z.string().min(1).max(2_000_000) });
 const markupSchema = z.object({ markupUsd: z.number().min(0).max(1000) });
 const notificationsSchema = z.object({ muted: z.boolean() });
+const quickReplyId = z.string().trim().min(1).max(40);
+const quickReplySchema = z.object({
+  title: z.string().trim().min(1, 'Введите название').max(100),
+  text: z.string().trim().min(1, 'Введите текст').max(IG_MESSAGE_MAX),
+});
 const sendSchema = z.object({
   text: z.string().trim().min(1, 'Пустое сообщение').max(IG_MESSAGE_MAX, `Не больше ${IG_MESSAGE_MAX} знаков`),
 });
@@ -137,5 +143,24 @@ export const instagramController = {
   async send(req: Request, res: Response) {
     const { text } = parse(sendSchema, req.body);
     res.json({ data: await instagramService.send(parse(igUserId, req.params.igUserId), text, req.user!) });
+  },
+
+  // ─── Быстрые ответы ───
+
+  async quickReplies(_req: Request, res: Response) {
+    res.json({ data: await instagramQuickRepliesService.list() });
+  },
+
+  async quickReplyCreate(req: Request, res: Response) {
+    res.json({ data: await instagramQuickRepliesService.create(parse(quickReplySchema, req.body), req.user!.name) });
+  },
+
+  async quickReplyUpdate(req: Request, res: Response) {
+    res.json({ data: await instagramQuickRepliesService.update(parse(quickReplyId, req.params.id), parse(quickReplySchema, req.body)) });
+  },
+
+  async quickReplyRemove(req: Request, res: Response) {
+    await instagramQuickRepliesService.remove(parse(quickReplyId, req.params.id));
+    res.json({ data: { ok: true } });
   },
 };
