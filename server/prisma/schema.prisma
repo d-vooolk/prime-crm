@@ -1041,6 +1041,9 @@ model WikiSection {
   id        String             @id @default(cuid())
   name      String             @unique
   sortOrder Int                @default(0)
+  // «Для нейросети»: особенности машины для бота в Instagram (car_lookup). Не удаляется, без услуг,
+  // оптовикам vdf.by не показывается
+  forAi     Boolean            @default(false)
   createdAt DateTime           @default(now())
   services  Service[]
   contents  WikiEntrySection[]

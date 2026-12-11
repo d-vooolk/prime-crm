@@ -535,6 +535,8 @@ export interface WikiSection {
   name: string;
   sortOrder: number;
   serviceIds: string[];
+  /** «Для нейросети»: особенности машины для бота в Instagram — без услуг и премии, не удаляется */
+  forAi: boolean;
 }
 
 export interface WikiEntrySummary extends WikiKey {

@@ -103,7 +103,9 @@ const SectionRow: React.FC<SectionRowProps> = ({ section, options, onSave, onDel
  */
 export const MissedProfitTab: React.FC = () => {
   const { data: categories = [], isPending: categoriesPending } = useServiceCategories();
-  const { data: sections = [], isPending } = useWikiSections();
+  const { data: allSections = [], isPending } = useWikiSections();
+  // «Для нейросети» к премии не относится
+  const sections = useMemo(() => allSections.filter(s => !s.forAi), [allSections]);
   const queryClient = useQueryClient();
   const notify = useNotify();
 

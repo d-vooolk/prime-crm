@@ -54,12 +54,13 @@ const sectionFieldSchema = z.object({ sectionId: sectionIdSchema });
 
 export const wikiVdfController = {
   async entries(_req: Request, res: Response) {
-    res.json({ data: await wikiService.listEntries() });
+    res.json({ data: await wikiService.listEntries({ hideAi: true }) });
   },
 
   async sections(_req: Request, res: Response) {
     const sections = await wikiService.listSections();
-    res.json({ data: sections.map(({ id: sectionId, name, sortOrder }) => ({ id: sectionId, name, sortOrder })) });
+    // «Для нейросети» — внутренние цены и правила для бота, оптовикам не показывается
+    res.json({ data: sections.filter(s => !s.forAi).map(({ id: sectionId, name, sortOrder }) => ({ id: sectionId, name, sortOrder })) });
   },
 
   async entry(req: Request, res: Response) {

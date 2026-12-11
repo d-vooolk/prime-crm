@@ -74,6 +74,9 @@ async function openProposal(entryId: string, sectionId: SectionId, author: VdfAu
 /** Открытое предложение оптовика по разделу; нет — заводим черновик. На проверке менять нельзя */
 async function editableProposal(key: WikiKey, sectionId: SectionId, author: VdfAuthor) {
   await assertSection(sectionId);
+  if (sectionId && (await prisma.wikiSection.findUnique({ where: { id: sectionId } }))?.forAi) {
+    throw new AppError('Раздел вики не найден', 400);
+  }
   const entry = await getOrCreateEntry(key);
   const existing = await openProposal(entry.id, sectionId, author);
   if (existing) {
@@ -126,7 +129,13 @@ export const wikiProposalsService = {
 
   /** Карточка как её видят все (без чужих неодобренных предложений) + свои предложения по ней */
   async entryFor(key: WikiKey, author: VdfAuthor) {
-    const entry = await wikiService.getEntry(key);
+    const found = await wikiService.getEntry(key);
+    // «Для нейросети» оптовикам не показывается
+    const aiSections = await prisma.wikiSection.findMany({ where: { forAi: true }, select: { id: true } });
+    const entry = found && {
+      ...found,
+      sections: found.sections.filter(s => !aiSections.some(a => a.id === s.sectionId)),
+    };
     const proposals = entry
       ? await prisma.wikiRevision.findMany({
         where: { entryId: entry.id, authorId: authorIdOf(author.customerId), isExternal: true, status: { in: [...OPEN] } },

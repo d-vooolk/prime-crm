@@ -22,6 +22,7 @@ import { pushInBackground, pushService } from './push.service';
 import { liveEvents } from '../utils/liveEvents';
 import { aiKnowledgeService } from './aiKnowledge.service';
 import { vdfCatalogService } from './vdfCatalog.service';
+import { wikiKeyString, wikiService } from './wiki.service';
 
 /**
  * Нейросеть в Instagram Direct. Клиент написал → в «Автоответе» ждём AI_DEBOUNCE_MS (он часто пишет
@@ -114,7 +115,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'car_lookup',
-    description: 'Найти машину клиента в справочнике авто CRM — перед propose_booking, чтобы запись открылась с машиной. Возвращает модели с поколениями и годами; поколение выбери по году и рестайлингу.',
+    description: 'Найти машину клиента в справочнике авто CRM. Вызывай, как только понятны марка и модель, — до цены: у поколения может быть notes — особенности именно этой машины (цены, что уточнить у клиента, что не делаем), они главнее общих правил. И перед propose_booking — чтобы запись открылась с машиной. Возвращает модели с поколениями и годами; поколение выбери по году и рестайлингу.',
     input_schema: {
       type: 'object',
       properties: {
@@ -317,7 +318,16 @@ async function runTool(name: string, rawInput: unknown, state: RunState): Promis
       const input = carLookupInput.parse(rawInput);
       const found = await carsService.findForBot(input.brand, input.model);
       if (!found.length) return 'В справочнике не найдено. Попробуй другое написание марки или модели; нет — записывай без car_*_id.';
-      return JSON.stringify(found);
+      // Особенности машины — раздел вики «Для нейросети» у поколения
+      const keys = found.flatMap(m => m.generations.map(g => ({ markId: m.brand_id, modelId: m.model_id, generationId: g.generation_id })));
+      const notes = await wikiService.aiNotes(keys);
+      return JSON.stringify(found.map(m => ({
+        ...m,
+        generations: m.generations.map(g => {
+          const text = notes.get(wikiKeyString({ markId: m.brand_id, modelId: m.model_id, generationId: g.generation_id }));
+          return text ? { ...g, notes: text } : g;
+        }),
+      })));
     }
     if (name === 'shop_search') {
       const { total, items } = await vdfCatalogService.search(shopSearchInput.parse(rawInput).query);

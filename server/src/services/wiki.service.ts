@@ -118,6 +118,8 @@ export async function getOrCreateEntry(key: WikiKey) {
 /** Раздел карточки; null — «Общее» (WikiEntry.content) */
 export type SectionId = string | null;
 
+export const wikiKeyString = (k: WikiKey) => `${k.markId}|${k.modelId}|${k.generationId}`;
+
 export async function assertSection(sectionId: SectionId) {
   if (sectionId && !(await prisma.wikiSection.findUnique({ where: { id: sectionId } }))) {
     throw new AppError('Раздел вики не найден', 400);
@@ -272,8 +274,11 @@ export const wikiService = {
     return entry ? withUrls(entry) : null;
   },
 
-  /** Заполненные карточки — для списка «что уже есть в вики», недавно изменённые сверху. */
-  async listEntries() {
+  /**
+   * Заполненные карточки — для списка «что уже есть в вики», недавно изменённые сверху.
+   * hideAi — для оптовиков vdf.by: карточка только с разделом «Для нейросети» для них пустая
+   */
+  async listEntries(opts: { hideAi?: boolean } = {}) {
     const entries = await prisma.wikiEntry.findMany({
       orderBy: [{ updatedAt: 'desc' }, { markName: 'asc' }, { modelName: 'asc' }],
       select: {
@@ -282,14 +287,14 @@ export const wikiService = {
         updatedAt: true, updatedByName: true,
         _count: { select: { media: { where: { revisionId: null } } } },
         content: true,
-        sections: { select: { content: true } },
+        sections: { select: { content: true, section: { select: { forAi: true } } } },
       },
     });
     return entries
       .map(({ content, sections, _count, ...e }) => ({
         ...e,
         mediaCount: _count.media,
-        hasText: !!content.trim() || sections.some(s => s.content.trim()),
+        hasText: !!content.trim() || sections.some(s => !(opts.hideAi && s.section.forAi) && s.content.trim()),
       }))
       .filter(e => e.hasText || e.mediaCount > 0);
   },
@@ -649,6 +654,9 @@ export const wikiService = {
     await prisma.$transaction(async tx => {
       const section = await tx.wikiSection.findUnique({ where: { id } });
       if (!section) throw new AppError('Раздел вики не найден', 404);
+      if (section.forAi && data.serviceIds?.length) {
+        throw new AppError('К разделу «Для нейросети» услуги не привязываются: премии за него нет', 400);
+      }
       if (data.name !== undefined) await tx.wikiSection.update({ where: { id }, data: { name: data.name } });
       if (data.serviceIds) {
         await tx.service.updateMany({
@@ -664,6 +672,9 @@ export const wikiService = {
   /** Раздел, в котором уже что-то описано, не удаляется — иначе пропадут описания */
   async deleteSection(id: string) {
     await prisma.$transaction(async tx => {
+      if ((await tx.wikiSection.findUnique({ where: { id } }))?.forAi) {
+        throw new AppError('Раздел «Для нейросети» читает бот в Instagram — удалить его нельзя', 400);
+      }
       await tx.wikiEntrySection.deleteMany({ where: { sectionId: id, content: '' } });
       const used = await tx.wikiEntrySection.count({ where: { sectionId: id } })
         + await tx.wikiMedia.count({ where: { sectionId: id } })
@@ -674,6 +685,25 @@ export const wikiService = {
       await tx.wikiSection.delete({ where: { id } });
     });
     return this.listSections();
+  },
+
+  /**
+   * Раздел «Для нейросети» у машин — для бота в Instagram (car_lookup): ключ `markId|modelId|generationId` → текст.
+   * Только непустые
+   */
+  async aiNotes(keys: WikiKey[]): Promise<Map<string, string>> {
+    if (!keys.length) return new Map();
+    const rows = await prisma.wikiEntrySection.findMany({
+      where: {
+        section: { forAi: true },
+        content: { not: '' },
+        entry: { OR: keys.map(k => ({ markId: k.markId, modelId: k.modelId, generationId: k.generationId })) },
+      },
+      select: { content: true, entry: { select: { markId: true, modelId: true, generationId: true } } },
+    });
+    return new Map(rows
+      .filter(r => r.content.trim())
+      .map(r => [wikiKeyString(r.entry), r.content.trim()]));
   },
 
   // --- Настройки ---

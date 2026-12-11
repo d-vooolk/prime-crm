@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Card, Spin, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import cn from 'classnames';
+import { RobotOutlined } from '@ant-design/icons';
 import { wikiApi } from '@/api/wiki.api';
 import { WikiEntry, WikiKey } from '@/types';
 import { useNotify } from '@/hooks/useNotify';
@@ -50,6 +51,11 @@ const WikiCarHero: React.FC<{ carKey: WikiKey; title: string; meta?: React.React
   );
 };
 
+/** Подсказка в пустом разделе «Для нейросети» */
+const AI_PLACEHOLDER = 'Что знать нейросети про эту машину, когда она отвечает клиентам в Instagram: особые цены, '
+  + 'что уточнить у клиента (тип фар, адаптив, ILS, лазерные), что не делаем, что проверить администратору. '
+  + 'Например: «Bi-led: обычные LED-фары — 1300 р., адаптивные — 1500 р. Лазерные не делаем».';
+
 /**
  * Карточка автомобиля в вики: «Общее» и разделы по видам работ (Настройки → Упущенная прибыль).
  * Заполненные разделы — зелёные и первыми (даже перед пустым «Общим»), пустые — красные в конце;
@@ -96,15 +102,21 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
   );
 
   const generalPlaceholder = 'Снятие бампера и фар, рамки, обманки, особенности...';
-  const tabs = orderSections(
-    [
-      { key: GENERAL, id: null as string | null, name: 'Общее', placeholder: generalPlaceholder },
-      ...sections.map(s => ({
-        key: s.id, id: s.id as string | null, name: s.name, placeholder: `${s.name}: снятие, доступ, особенности, что важно знать...`,
-      })),
-    ],
-    t => isFilled(t.id),
-  );
+  // «Для нейросети» — всегда последним и без цвета заполненности: он нужен не у каждой машины
+  const tabs = [
+    ...orderSections(
+      [
+        { key: GENERAL, id: null as string | null, name: 'Общее', placeholder: generalPlaceholder, forAi: false },
+        ...sections.filter(s => !s.forAi).map(s => ({
+          key: s.id, id: s.id as string | null, name: s.name, placeholder: `${s.name}: снятие, доступ, особенности, что важно знать...`, forAi: false,
+        })),
+      ],
+      t => isFilled(t.id),
+    ),
+    ...sections.filter(s => s.forAi).map(s => ({
+      key: s.id, id: s.id as string | null, name: s.name, placeholder: AI_PLACEHOLDER, forAi: true,
+    })),
+  ];
   // Раздел из адреса, иначе первый в списке — заполненный, если такой есть
   const activeKey = tabs.some(t => t.key === sectionId) ? sectionId! : tabs[0].key;
 
@@ -131,6 +143,17 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
             items={tabs.map(t => {
               const isMissed = !!t.id && missedSections.has(t.id);
               const filled = isFilled(t.id);
+              if (t.forAi) {
+                return {
+                  key: t.key,
+                  label: (
+                    <span className={styles.sectionTab} title="Читает нейросеть, когда отвечает клиентам в Instagram">
+                      <RobotOutlined /> {t.name}
+                    </span>
+                  ),
+                  children: panel(t.id, t.placeholder),
+                };
+              }
               return {
                 key: t.key,
                 label: (
