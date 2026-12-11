@@ -10,7 +10,7 @@ import { smsBy } from './smsby.provider';
 import { pushService } from './push.service';
 import {
   CODE_TTL_MS, IP_MAX_FAILURES, PHONE_MAX_FAILURES, canSendCode, codeMatches, formatLoginPhone, generateCode,
-  hashCode, lockedUntil, normalizeLoginPhone, reserveAttempt, waitText, type GuardState,
+  hashCode, lockedUntil, loginSmsText, normalizeLoginPhone, reserveAttempt, waitText, type GuardState,
 } from './phoneLogin.logic';
 
 /**
@@ -140,7 +140,7 @@ export const phoneLoginService = {
       }
     } else {
       try {
-        await smsBy.sendQuickSMS(settings.token, phone, `Код входа в Prime CRM: ${code}`, settings.alphanameId);
+        await smsBy.sendQuickSMS(settings.token, phone, loginSmsText(code, env.clientUrl), settings.alphanameId);
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
       }

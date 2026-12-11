@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Form, Input, Button, Alert } from 'antd';
+import React, { useEffect, useRef, useState } from 'react';
+import { Form, Input, Button, Alert, type InputRef } from 'antd';
 import MaskedInput from 'antd-mask-input';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '@/api/auth.api';
@@ -8,7 +8,7 @@ import { Logo } from '@/components/Logo';
 import { DealCelebration } from '@/components/DealCelebration';
 import { getErrorMessage } from '@/utils/errors';
 import type { AuthUser } from '@/types';
-import { greetingName, isFullPhone, normalizeCode } from './login.utils';
+import { greetingName, isFullPhone, normalizeCode, readSmsCode, waitKeyboardClosed } from './login.utils';
 import styles from './LoginPage.module.scss';
 
 const PHONE_MASK = '+375 (00) 000-00-00';
@@ -26,6 +26,7 @@ export const LoginPage: React.FC = () => {
   const [now, setNow] = useState(() => Date.now());
   // Вход удался: сначала анимация, потом расписание
   const [welcome, setWelcome] = useState<{ token: string; user: AuthUser } | null>(null);
+  const codeInputRef = useRef<InputRef>(null);
   const { setAuth, logoutReason, clearLogoutReason } = useAuthStore();
   const navigate = useNavigate();
 
@@ -65,18 +66,34 @@ export const LoginPage: React.FC = () => {
 
   const verify = async (value = code) => {
     if (value.length < 4 || loading) return;
+    // Клавиатура телефона закрывает пол-экрана — убираем её до анимации входа
+    codeInputRef.current?.blur();
     setLoading(true);
     setError(null);
     try {
-      setWelcome(await authApi.verify(phone, value));
+      const result = await authApi.verify(phone, value);
+      await waitKeyboardClosed();
+      setWelcome(result);
     } catch (e: unknown) {
       // Неверный код (401, сколько осталось попыток) и блокировка на сутки (429)
       setError(getErrorMessage(e, 'Ошибка входа'));
       setCode('');
+      codeInputRef.current?.focus();
     } finally {
       setLoading(false);
     }
   };
+
+  // Android: код из SMS подставляется сам (WebOTP) и сразу отправляется
+  useEffect(() => {
+    if (step !== 'code') return;
+    const ctrl = new AbortController();
+    void readSmsCode(ctrl.signal).then((sms) => {
+      if (sms && !ctrl.signal.aborted) onCodeChange(sms);
+    });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ждём SMS один раз на каждый показ шага с кодом
+  }, [step, retryAt]);
 
   const onCodeChange = (raw: string) => {
     const value = normalizeCode(raw, CODE_LENGTH);
@@ -121,6 +138,7 @@ export const LoginPage: React.FC = () => {
             </p>
             <Form.Item label="Код из SMS">
               <Input
+                ref={codeInputRef}
                 className={styles.code}
                 value={code}
                 onChange={e => onCodeChange(e.target.value)}

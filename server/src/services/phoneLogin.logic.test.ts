@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  normalizeLoginPhone, formatLoginPhone, generateCode, hashCode, codeMatches, canSendCode,
+  normalizeLoginPhone, formatLoginPhone, loginSmsText, generateCode, hashCode, codeMatches, canSendCode,
   reserveAttempt, lockedUntil, waitText, LOCK_MS, PHONE_MAX_FAILURES, PHONE_CODES_PER_HOUR, IP_CODES_PER_HOUR,
 } from './phoneLogin.logic';
 
@@ -78,5 +78,14 @@ describe('waitText', () => {
   it('часы и минуты', () => {
     expect(waitText(new Date(NOW + LOCK_MS), NOW)).toBe('24 ч');
     expect(waitText(new Date(NOW + 15 * 60_000), NOW)).toBe('15 мин');
+  });
+});
+
+describe('loginSmsText', () => {
+  it('последняя строка — домен и код для автозаполнения', () => {
+    expect(loginSmsText('123456', 'https://crm.prime-auto.by')).toBe('Код входа в Prime CRM: 123456\n\n@crm.prime-auto.by #123456');
+  });
+  it('локально — без домена', () => {
+    expect(loginSmsText('123456', 'http://localhost:3000')).toBe('Код входа в Prime CRM: 123456');
   });
 });

@@ -39,6 +39,17 @@ export function generateCode(): string {
   return String(crypto.randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
 }
 
+/**
+ * Текст SMS. Последняя строка «@домен #код» — формат кодов, привязанных к сайту: iPhone
+ * предлагает код над клавиатурой, Android (WebOTP) подставляет его в поле сам. Домен — CRM
+ */
+export function loginSmsText(code: string, clientUrl: string): string {
+  let host = '';
+  try { host = new URL(clientUrl).hostname; } catch { /* без домена — просто код */ }
+  const text = `Код входа в Prime CRM: ${code}`;
+  return host && host !== 'localhost' ? `${text}\n\n@${host} #${code}` : text;
+}
+
 /** Хеш кода привязан к номеру — один и тот же код для разных номеров даёт разные хеши */
 export function hashCode(phone: string, code: string): string {
   return crypto.createHash('sha256').update(`${phone}:${code.trim()}`).digest('hex');
