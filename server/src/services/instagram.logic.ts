@@ -36,7 +36,9 @@ export type IgEvent =
     attachments: IgAttachment[];
     sentAt: Date;
   }
-  | { kind: 'deleted'; mid: string };
+  | { kind: 'deleted'; mid: string }
+  /** Клиент прочитал наши сообщения: mid — последнее прочитанное (бывает пустым), at — когда */
+  | { kind: 'seen'; igUserId: string; mid: string | null; at: Date };
 
 interface RawMessaging {
   sender?: { id?: string };
@@ -50,6 +52,8 @@ interface RawMessaging {
     is_deleted?: boolean;
     attachments?: { type?: string; payload?: { url?: string } }[];
   };
+  // Прочитано (подписка messaging_seen)
+  read?: { mid?: string; watermark?: number };
 }
 
 function toDate(ts: number | string | undefined): Date {
@@ -59,7 +63,7 @@ function toDate(ts: number | string | undefined): Date {
 }
 
 /**
- * Сообщения из тела вебхука. Остальное (прочитано, реакции, правки) пока не нужно — пропускаем,
+ * Сообщения и «прочитано» из тела вебхука. Остальное (реакции, правки) пока не нужно — пропускаем,
  * как и всё, что пришло не в том виде: из-за одного кривого события не теряем остальные
  */
 export function parseWebhook(body: unknown): IgEvent[] {
@@ -72,9 +76,13 @@ export function parseWebhook(body: unknown): IgEvent[] {
   for (const entry of root.entry) {
     // Настоящие сообщения приходят в messaging, кнопка «Тестировать» в кабинете Meta шлёт их в changes
     const fromChanges = (Array.isArray(entry?.changes) ? entry.changes : [])
-      .filter(c => c?.field === 'messages' && c.value)
+      .filter(c => (c?.field === 'messages' || c?.field === 'messaging_seen') && c.value)
       .map(c => c.value!);
     for (const m of [...(Array.isArray(entry?.messaging) ? entry.messaging : []), ...fromChanges]) {
+      if (m?.read && m.sender?.id) {
+        events.push({ kind: 'seen', igUserId: m.sender.id, mid: m.read.mid ?? null, at: toDate(m.read.watermark ?? m.timestamp) });
+        continue;
+      }
       const msg = m?.message;
       if (!msg?.mid) continue;
       if (msg.is_deleted) {

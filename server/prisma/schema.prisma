@@ -230,6 +230,8 @@ model InstagramContact {
   fetchedAt      DateTime?
   // Входящие позже — непрочитанные
   readAt         DateTime?
+  // Клиент прочитал наши сообщения до этого времени (вебхук messaging_seen) — «Просмотрено» в «Директе»
+  clientSeenAt   DateTime?
   // Нейросеть (services/instagramAi.service.ts). Черновик ответа — режим «Черновики»: показывается
   // над полем ввода, отправляет менеджер. aiDraftBooking — запись, которую бот предлагает создать
   aiDraft        String?

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { IgMessage } from '@/api/instagram.api';
-import { bookingLine, dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
+import {
+  bookingLine, dialogPreview, dialogTime, dialogTitle, lastIncomingId, seenMessageId, windowNotice, withDayDividers,
+} from './direct.utils';
 
 const msg = (id: string, sentAt: string, fromUs = false): IgMessage => ({
   id, mid: id, fromUs, text: id, attachments: null, sentAt, sentByName: null, byAi: false,
@@ -54,6 +56,18 @@ describe('lastIncomingId', () => {
   it('последнее сообщение клиента, наши пропускаются', () => {
     expect(lastIncomingId([msg('a', '2026-12-09T10:00:00Z'), msg('b', '2026-12-09T11:00:00Z', true)])).toBe('a');
     expect(lastIncomingId([msg('b', '2026-12-09T11:00:00Z', true)])).toBeNull();
+  });
+});
+
+describe('seenMessageId', () => {
+  const ours = msg('b', '2026-12-09T11:00:00Z', true);
+  it('под последним нашим, если клиент прочитал его', () => {
+    expect(seenMessageId([msg('a', '2026-12-09T10:00:00Z'), ours], '2026-12-09T11:00:05Z')).toBe('b');
+    expect(seenMessageId([msg('a', '2026-12-09T10:00:00Z'), ours], '2026-12-09T10:30:00Z')).toBeNull();
+    expect(seenMessageId([ours], null)).toBeNull();
+  });
+  it('последнее слово за клиентом — метки нет', () => {
+    expect(seenMessageId([ours, msg('c', '2026-12-09T12:00:00Z')], '2026-12-09T13:00:00Z')).toBeNull();
   });
 });
 

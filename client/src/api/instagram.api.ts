@@ -120,6 +120,8 @@ export interface IgDialogDetail {
   name: string | null;
   profilePic: string | null;
   lastIncomingAt: string | null;
+  /** Клиент прочитал наши сообщения до этого времени (если Instagram прислал «прочитано») */
+  clientSeenAt: string | null;
   window: IgReplyWindow;
   /** На сервере задан маркер — отправка включена */
   canSend: boolean;

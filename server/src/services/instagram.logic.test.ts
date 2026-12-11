@@ -37,6 +37,13 @@ describe('parseWebhook', () => {
     });
   });
 
+  it('прочитано: собеседник — тот, кто прочитал, время — по событию', () => {
+    const [e] = parseWebhook(wrap([{
+      sender: { id: 'CLIENT' }, recipient: { id: 'ME' }, timestamp: 1765000000000, read: { mid: 'm9' },
+    }]));
+    expect(e).toEqual({ kind: 'seen', igUserId: 'CLIENT', mid: 'm9', at: new Date(1765000000000) });
+  });
+
   it('наш ответ (echo): собеседник — получатель', () => {
     const [e] = parseWebhook(wrap([{
       sender: { id: 'ME' }, recipient: { id: 'CLIENT' }, timestamp: 1,
@@ -70,8 +77,9 @@ describe('parseWebhook', () => {
     expect(parseWebhook({ object: 'instagram', entry: [{ changes: [{ field: 'comments', value: { id: 'c1', text: 'класс' } }] }] })).toEqual([]);
   });
 
-  it('пропускает прочитано, реакции, чужие объекты и мусор', () => {
-    expect(parseWebhook(wrap([{ sender: { id: 'CLIENT' }, read: { mid: 'm1' } }, null, { message: {} }]))).toEqual([]);
+  it('пропускает реакции, чужие объекты и мусор', () => {
+    expect(parseWebhook(wrap([{ sender: { id: 'CLIENT' }, reaction: { mid: 'm1', action: 'react' } }, null, { message: {} }]))).toEqual([]);
+    expect(parseWebhook(wrap([{ read: { mid: 'm1' } }]))).toEqual([]);
     expect(parseWebhook({ object: 'page', entry: [] })).toEqual([]);
     expect(parseWebhook(null)).toEqual([]);
   });

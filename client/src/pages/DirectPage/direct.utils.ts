@@ -70,6 +70,16 @@ export function lastIncomingId(messages: IgMessage[]): string | null {
   return null;
 }
 
+/**
+ * Под каким сообщением писать «Просмотрено»: под последним нашим, если клиент прочитал его
+ * (как в Instagram — только под последним). Последнее слово за клиентом — метки нет
+ */
+export function seenMessageId(messages: IgMessage[], clientSeenAt: string | null): string | null {
+  const last = messages[messages.length - 1];
+  if (!clientSeenAt || !last?.fromUs) return null;
+  return new Date(last.sentAt).getTime() <= new Date(clientSeenAt).getTime() ? last.id : null;
+}
+
 /** Предложенная нейросетью запись одной строкой: «Иван, Audi A6 2012 — 10.12 в 10:00: Линзы» */
 export function bookingLine(b: { clientName: string; car: string; date: string; time: string; services: string[] }): string {
   const [y, m, d] = b.date.split('-');

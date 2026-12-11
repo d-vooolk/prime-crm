@@ -14,7 +14,9 @@ import { instagramKeys, useAiReplySettings, useInstagramDialog, useInstagramDial
 import { useNotify } from '@/hooks/useNotify';
 import { LoadError } from '@/components/Shared/LoadError';
 import { formatTime } from '@/utils/formatters';
-import { dialogPreview, dialogTime, dialogTitle, lastIncomingId, windowNotice, withDayDividers } from './direct.utils';
+import {
+  dialogPreview, dialogTime, dialogTitle, lastIncomingId, seenMessageId, windowNotice, withDayDividers,
+} from './direct.utils';
 import { AiDraftPanel } from './AiDraftPanel';
 import { ToReviewButton } from './ToReviewButton';
 import { QuickReplies } from './QuickReplies';
@@ -266,6 +268,7 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   };
 
   const notice = data ? windowNotice(data.window, data.lastIncomingAt) : null;
+  const seenId = useMemo(() => seenMessageId(messages ?? [], data?.clientSeenAt ?? null), [messages, data?.clientSeenAt]);
   const ai = data && data.ai.draftAt && data.ai.draftAt === answeredDraftAt
     ? { ...data.ai, draftParts: [], draftNote: null, draftBooking: null }
     : data?.ai;
@@ -316,7 +319,7 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
         {isLoading && <div className={styles.loader}><Spin /></div>}
         {rows.map(row => (row.kind === 'day'
           ? <div key={row.key} className={styles.day}>{row.label}</div>
-          : <Bubble key={row.key} message={row.message} />))}
+          : <Bubble key={row.key} message={row.message} seen={row.message.id === seenId} />))}
         {pending.map(p => (
           <PendingBubble
             key={p.localId}
@@ -371,7 +374,9 @@ const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, on
   );
 };
 
-const Bubble: React.FC<{ message: IgMessage }> = ({ message }) => (
+/** seen — клиент прочитал (под последним нашим сообщением, как в Instagram) */
+const Bubble: React.FC<{ message: IgMessage; seen?: boolean }> = ({ message, seen }) => (
+  <>
   <div className={cn(styles.bubbleRow, message.fromUs && styles.bubbleRowOurs)}>
     <div className={cn(styles.bubble, message.fromUs && styles.bubbleOurs)}>
       {message.attachments?.map((a, i) => <Attachment key={i} attachment={a} />)}
@@ -383,6 +388,8 @@ const Bubble: React.FC<{ message: IgMessage }> = ({ message }) => (
       </div>
     </div>
   </div>
+  {seen && <div className={styles.seen}>Просмотрено</div>}
+  </>
 );
 
 interface PendingBubbleProps {

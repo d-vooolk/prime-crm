@@ -175,11 +175,32 @@ function pushIncoming(igUserId: string, text: string | null, attachments: IgAtta
   });
 }
 
+/**
+ * Клиент прочитал: до времени прочитанного сообщения (по mid), иначе — до времени события.
+ * Время только растёт — поздно пришедшее старое событие «Просмотрено» не откатывает
+ */
+async function markSeenByClient(igUserId: string, mid: string | null, at: Date) {
+  const seen = mid ? await prisma.instagramMessage.findUnique({ where: { mid }, select: { sentAt: true } }) : null;
+  const seenAt = seen?.sentAt ?? at;
+  const contact = await prisma.instagramContact.findUnique({ where: { igUserId }, select: { clientSeenAt: true } });
+  if (contact?.clientSeenAt && contact.clientSeenAt >= seenAt) return;
+  await prisma.instagramContact.upsert({
+    where: { igUserId },
+    create: { igUserId, clientSeenAt: seenAt },
+    update: { clientSeenAt: seenAt },
+  });
+  liveEvents.publish({ type: 'instagram', igUserId });
+}
+
 export const instagramService = {
   async saveEvents(events: IgEvent[]) {
     // После тревожной кнопки клиентские данные не копим: Meta получает 200, сообщение не сохраняется
     if (!events.length || await isLiteMode()) return;
     for (const e of events) {
+      if (e.kind === 'seen') {
+        await markSeenByClient(e.igUserId, e.mid, e.at);
+        continue;
+      }
       if (e.kind === 'deleted') {
         const gone = await prisma.instagramMessage.findUnique({ where: { mid: e.mid }, select: { igUserId: true } });
         await prisma.instagramMessage.deleteMany({ where: { mid: e.mid } });
@@ -275,6 +296,8 @@ export const instagramService = {
       name: contact?.name ?? null,
       profilePic: contact?.profilePic ?? null,
       lastIncomingAt: incomingAt,
+      // Клиент прочитал наши сообщения до этого времени — «Просмотрено»
+      clientSeenAt: contact?.clientSeenAt ?? null,
       window: replyWindow(incomingAt),
       canSend: !!(env.instagramAccessToken && env.instagramAccountId),
       // Нейросеть в этом диалоге: черновик ответа и пауза (services/instagramAi.service.ts)
