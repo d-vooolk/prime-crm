@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Category, Service } from '@/types';
 import type { SelectedService } from './types';
 import {
-  addService, formatHoursMinutes, formatMileage, formatPlateNumber, generationYears, groupThousands,
+  patchItem, addService, formatHoursMinutes, formatMileage, formatPlateNumber, generationYears, groupThousands,
   initialSplitEntries, isPhoneValid, itemNetProfit, prepaidFromDraft, prepayDraftFromItem,
   servicesTotals, sortCategoriesByUsage, validateSplit,
 } from './calc';
@@ -188,5 +188,32 @@ describe('предоплата', () => {
     expect(prepaidFromDraft({ currency: 'USD', amount: 0, byCard: false, currencyAmount: 0, rate: null })).toEqual({
       prepaidAmount: 0, prepaidByCard: false, prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null,
     });
+  });
+});
+
+describe('patchItem — услуга по сторонам', () => {
+  const row = {
+    serviceId: 's', serviceName: 'Стекло', categoryName: 'Фары', price: 100, quantity: 1, estimatedTime: 60,
+    bySides: true, side: 'LEFT' as const,
+  };
+
+  it('пара — количество 2, сторона — 1', () => {
+    expect(patchItem(row, { side: 'PAIR' })).toMatchObject({ side: 'PAIR', quantity: 2 });
+    expect(patchItem({ ...row, side: 'PAIR', quantity: 2 }, { side: 'RIGHT' })).toMatchObject({ side: 'RIGHT', quantity: 1 });
+  });
+
+  it('количество 2 — пара, обратно на 1 — лево', () => {
+    expect(patchItem({ ...row, side: 'RIGHT' }, { quantity: 2 })).toMatchObject({ side: 'PAIR', quantity: 2 });
+    expect(patchItem({ ...row, side: 'PAIR', quantity: 2 }, { quantity: 1 })).toMatchObject({ side: 'LEFT', quantity: 1 });
+  });
+
+  it('пара перестала быть парой — стороны из разделения убираются', () => {
+    const split = [{ name: 'А', amount: 50, side: 'LEFT' as const }, { name: 'Б', amount: 50, side: 'RIGHT' as const }];
+    const next = patchItem({ ...row, side: 'PAIR', quantity: 2, servicemanSplit: split }, { side: 'LEFT' });
+    expect(next.servicemanSplit).toEqual([{ name: 'А', amount: 50 }, { name: 'Б', amount: 50 }]);
+  });
+
+  it('обычную услугу не трогает', () => {
+    expect(patchItem({ ...row, bySides: false, side: null }, { quantity: 3 })).toMatchObject({ side: null, quantity: 3 });
   });
 });

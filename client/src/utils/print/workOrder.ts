@@ -1,6 +1,7 @@
 import { Record, CompanySettings } from '@/types';
 import { formatDate, formatPrice } from '../formatters';
 import { openPrintWindow, printStyles } from './shared';
+import { nameWithSide } from '@/utils/itemSide';
 
 const DEFAULT_WORK_ORDER_TEMPLATE = `Дополнительные работы, необходимость в которых может возникнуть в процессе исполнения Заказа, их стоимость и сроки выполнения Исполнитель согласовывает с Заказчиком/Представителем устно и/или письменно с последующим отражением в документе, подтверждающий факт выполненных работ.
 Исполнитель не несёт ответственность за несоответствие параметрам гос. стандартов при прохождении государственного технического осмотра.
@@ -102,7 +103,7 @@ export function printWorkOrder(record: Record, settings?: CompanySettings, templ
         ${record.items.map((item, i) => `
           <tr>
             <td style="text-align:center">${i + 1}</td>
-            <td>${item.service.name}</td>
+            <td>${nameWithSide(item.service.name, item.side)}</td>
             <td style="text-align:center">${item.quantity}</td>
             <td style="text-align:right">${formatPrice(item.price)}</td>
             <td style="text-align:right">${formatPrice(item.price * item.quantity)}</td>

@@ -1,5 +1,6 @@
 import type { Deal, Record, ServicemanSplitEntry } from '@/types';
 import { roundMoney } from '@/utils/formatters';
+import type { ItemSide } from '@/utils/itemSide';
 
 /** Позиция записи в окне закрытия сделки: с чистой прибылью и сотрудником */
 export interface ItemRow {
@@ -16,6 +17,8 @@ export interface ItemRow {
   isProduct: boolean;
   equipmentId?: string;
   split?: ServicemanSplitEntry[] | null;
+  /** Сторона у услуги «по сторонам» */
+  side?: ItemSide | null;
   prepaidAmount: number;
   prepaidByCard: boolean;
 }
@@ -46,6 +49,7 @@ export function buildItemRows(record: Pick<Record, 'items' | 'serviceman'>): Ite
       isProduct,
       equipmentId: i.equipmentId ?? undefined,
       split: !isProduct && i.servicemanSplit?.length ? i.servicemanSplit : null,
+      side: i.side ?? null,
       prepaidAmount: i.prepaidAmount ?? 0,
       prepaidByCard: i.prepaidByCard ?? false,
     };

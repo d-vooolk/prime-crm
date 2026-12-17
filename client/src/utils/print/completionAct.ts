@@ -4,6 +4,7 @@ import { actMemoForRecord } from '../actMemo';
 import { multiline, openPrintWindow, printStyles } from './shared';
 import { buildMemoHtml, memoStyles, placeActMemo } from './actMemoLayout';
 import { COMPLETION_ACT_ACCEPTANCE, COMPLETION_ACT_WARRANTY, fillWarrantyTerm } from './warranty';
+import { nameWithSide } from '@/utils/itemSide';
 
 // ─── Completion act (физлица) ─────────────────────────────────────────────────
 
@@ -122,7 +123,7 @@ function buildCompletionActHtml(
         ${record.items.map((item, i) => `
           <tr>
             <td style="text-align:center">${i + 1}</td>
-            <td>${item.service.name}</td>
+            <td>${nameWithSide(item.service.name, item.side)}</td>
             <td style="text-align:center">${item.quantity}</td>
             <td style="text-align:right">${formatPrice(item.price)}</td>
             <td style="text-align:right">${formatPrice(item.price * item.quantity)}</td>

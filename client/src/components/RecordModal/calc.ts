@@ -1,3 +1,4 @@
+import { quantityForSide, sideForQuantity } from '@/utils/itemSide';
 import type { Category, Equipment, ForeignCurrency, Currency, Service, ServicemanSplitEntry, CarGeneration } from '@/types';
 import { toByn } from '@/utils/formatters';
 import type { SelectedService } from './types';
@@ -61,10 +62,26 @@ export const formatHoursMinutes = (minutes: number) => `${Math.floor(minutes / 6
 /** Цена с пробелами между разрядами — formatter для InputNumber */
 export const groupThousands = (v: string | number | undefined) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
+/**
+ * Изменение позиции. У услуги «по сторонам» сторона и количество связаны:
+ * «Пара» ставит количество 2, количество 2 — «Пара», с пары на 1 — «Лево».
+ * Пара перестала быть парой — разделение по сторонам становится обычным
+ */
+export function patchItem(row: SelectedService, patch: Partial<SelectedService>): SelectedService {
+  const next = { ...row, ...patch };
+  if (!next.bySides) return next;
+  if (patch.side) next.quantity = quantityForSide(patch.side, next.quantity);
+  else if (patch.quantity !== undefined) next.side = sideForQuantity(next.quantity, row.side);
+  if (next.side !== 'PAIR' && next.servicemanSplit?.some(e => e.side)) {
+    next.servicemanSplit = next.servicemanSplit.map(({ side: _side, ...e }) => e);
+  }
+  return next;
+}
+
 /** Добавить услугу в запись; повторный выбор той же услуги увеличивает количество */
 export function addService(services: SelectedService[], service: Service, categoryName: string): SelectedService[] {
   if (services.some(s => s.serviceId === service.id)) {
-    return services.map(s => (s.serviceId === service.id ? { ...s, quantity: s.quantity + 1 } : s));
+    return services.map(s => (s.serviceId === service.id ? patchItem(s, { quantity: s.quantity + 1 }) : s));
   }
   return [
     ...services,
@@ -77,6 +94,7 @@ export function addService(services: SelectedService[], service: Service, catego
       estimatedTime: service.estimatedTime,
       hasEquipment: service.hasEquipment ?? false,
       isProduct: service.isProduct ?? false,
+      ...(service.bySides && { bySides: true, side: 'LEFT' as const }),
       prepaidAmount: 0,
       prepaidByCard: false,
     },

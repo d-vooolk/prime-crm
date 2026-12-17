@@ -4,7 +4,7 @@ import { Category, Equipment, Serviceman, ServicemanSplitEntry } from '@/types';
 import { formatPrice } from '@/utils/formatters';
 import { useAllServicemen, useEquipment, useServiceCategories } from '@/hooks/useReferenceData';
 import { RecordFormData, SelectedService, ServiceRowContext } from '../../types';
-import { PrepaidFields, addService, itemNetProfit, servicesTotals, sortCategoriesByUsage } from '../../calc';
+import { PrepaidFields, addService, itemNetProfit, patchItem, servicesTotals, sortCategoriesByUsage } from '../../calc';
 import { ServicesTable } from '../../parts/ServicesTable';
 import { ServicesMobileList } from '../../parts/ServicesMobileList';
 import { SplitModal } from '../../parts/SplitModal';
@@ -55,7 +55,7 @@ export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocke
   };
 
   const updateServices = (serviceId: string, patch: Partial<SelectedService>) => {
-    onChange({ services: data.services.map(s => (s.serviceId === serviceId ? { ...s, ...patch } : s)) });
+    onChange({ services: data.services.map(s => (s.serviceId === serviceId ? patchItem(s, patch) : s)) });
   };
 
   const ctx: ServiceRowContext = {

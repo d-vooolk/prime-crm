@@ -62,7 +62,7 @@ describe('buildRecordPayload', () => {
     expect(payload.serviceman).toBe('Вася');
     expect(new Date(payload.scheduledAt).getHours()).toBe(14);
     expect(payload.items).toEqual([{
-      serviceId: 's1', price: 100, quantity: 2, equipmentId: undefined,
+      serviceId: 's1', price: 100, quantity: 2, equipmentId: undefined, side: null,
       prepaidAmount: 0, prepaidByCard: false, prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null,
     }]);
   });

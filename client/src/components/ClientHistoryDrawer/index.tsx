@@ -6,6 +6,7 @@ import { formatDate, formatTime, formatPrice } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
 import { MessengerLinks } from '@/components/MessengerLinks';
 import styles from './ClientHistoryDrawer.module.scss';
+import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   clientId: string | null;
@@ -156,7 +157,7 @@ const VisitDetails: React.FC<{ record: CrmRecord; onOpen?: () => void }> = ({ re
         pagination={false}
         className={styles.itemsTable}
         columns={[
-          { title: 'Услуга', key: 'name', render: (_, i) => i.service?.name || '—' },
+          { title: 'Услуга', key: 'name', render: (_, i) => (i.service?.name ? nameWithSide(i.service.name, i.side) : '—') },
           {
             title: 'Мастер', key: 'performer', render: (_, i) =>
               itemPerformers(i, record).join(', ') || '—',

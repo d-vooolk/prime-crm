@@ -1,3 +1,5 @@
+import type { ItemSide, SplitSide } from '@/utils/itemSide';
+
 /** Текущий пользователь — как его отдают /auth/verify и /auth/me */
 export interface AuthUser {
   id: string;
@@ -90,6 +92,8 @@ export interface SmsConnectionInfo {
 export interface ServicemanSplitEntry {
   name: string;
   amount: number;
+  /** Пара разделена по сторонам: какую сторону делал сотрудник */
+  side?: SplitSide;
 }
 
 export interface RecordItem {
@@ -100,6 +104,8 @@ export interface RecordItem {
   netProfit?: number;
   servicemanName?: string | null;
   servicemanSplit?: ServicemanSplitEntry[] | null;
+  /** Сторона у услуги «по сторонам» */
+  side?: ItemSide | null;
   equipmentId?: string | null;
   equipment?: Equipment | null;
   prepaidAmount?: number;
@@ -278,6 +284,8 @@ export interface Service {
   isActive: boolean;
   hasEquipment?: boolean;
   isProduct?: boolean;
+  /** Делается по сторонам: в записи — Лево / Право / Пара, цена — за сторону */
+  bySides?: boolean;
   customPercent?: number | null;
   /** Тип ремонта — блок на странице записи для клиента */
   repairTypeId?: string | null;

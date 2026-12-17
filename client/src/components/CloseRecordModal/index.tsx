@@ -174,6 +174,7 @@ export const CloseRecordModal: React.FC<Props> = ({ record, open, onClose, onSuc
           servicemanName: i.split?.length ? undefined : i.servicemanName,
           equipmentId: i.equipmentId,
           servicemanSplit: i.split?.length ? i.split : null,
+          side: i.side ?? null,
           prepaidAmount: i.prepaidAmount,
           prepaidByCard: i.prepaidByCard,
         })),

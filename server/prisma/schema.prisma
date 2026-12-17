@@ -154,13 +154,13 @@ enum SiteLeadStatus {
 // администратор проверяет и оформляет обычную запись («Согласование», менеджер и выше).
 // Пока предложение ждёт, его сумма занимает лимит дня (services/booking.service.ts)
 model BookingProposal {
-  id            String                @id @default(cuid())
+  id              String                @id @default(cuid())
   // Откуда пришёл клиент: instagram
-  channel       String
-  clientName    String
-  phone         String?
+  channel         String
+  clientName      String
+  phone           String?
   // Машина словами клиента
-  car           String?
+  car             String?
   // Машина из справочника авто (бот нашёл её через car_lookup): окно записи открывается с ней.
   // Марка — CarMark.id, модель и поколение — externalId (как в Car)
   carBrandId      String?
@@ -169,19 +169,19 @@ model BookingProposal {
   carYear         String?
   // Работы и товары с ценами, согласованными с клиентом: [{ serviceId, price, quantity }]
   items           Json?
-  scheduledAt   DateTime
-  serviceIds    String[]
+  scheduledAt     DateTime
+  serviceIds      String[]
   // Ориентировочная сумма работ (по стандартным ценам) — ей предложение занимает день
-  amount        Decimal               @db.Decimal(14, 2)
+  amount          Decimal               @db.Decimal(14, 2)
   // Что нужно клиенту, коротко — для администратора
-  summary       String?
-  status        BookingProposalStatus @default(PENDING)
-  rejectReason  String?
-  handledAt     DateTime?
-  handledByName String?
-  recordId      String?
-  record        Record?               @relation(fields: [recordId], references: [id], onDelete: SetNull)
-  createdAt     DateTime              @default(now())
+  summary         String?
+  status          BookingProposalStatus @default(PENDING)
+  rejectReason    String?
+  handledAt       DateTime?
+  handledByName   String?
+  recordId        String?
+  record          Record?               @relation(fields: [recordId], references: [id], onDelete: SetNull)
+  createdAt       DateTime              @default(now())
 
   @@index([status, scheduledAt])
 }
@@ -362,6 +362,12 @@ model RecordMedia {
   @@index([expiresAt])
 }
 
+enum ItemSide {
+  LEFT
+  RIGHT
+  PAIR
+}
+
 enum RecordStatus {
   ACTIVE
   CLOSED
@@ -376,7 +382,10 @@ model RecordItem {
   quantity              Int         @default(1)
   netProfit             Decimal?    @db.Decimal(14, 2)
   servicemanName        String?
+  // Разделение заработка: [{ name, amount, side? }], side (LEFT/RIGHT) — при разделении пары по сторонам
   servicemanSplit       Json?
+  // Сторона у услуги «по сторонам» (Service.bySides): LEFT / RIGHT / PAIR (пара — количество 2)
+  side                  ItemSide?
   equipmentId           String?
   prepaidAmount         Decimal     @default(0) @db.Decimal(14, 2)
   prepaidByCard         Boolean     @default(false)
@@ -403,6 +412,9 @@ model Service {
   hasEquipment             Boolean      @default(false)
   isProduct                Boolean      @default(false)
   customPercent            Float?
+  // Услуга делается по сторонам (фары): в записи — переключатель Лево / Право / Пара,
+  // стандартная цена — за сторону, пара — количество 2
+  bySides                  Boolean      @default(false)
   // Тип ремонта: по нему на странице записи для клиента показываются описание, фото и вопросы
   repairTypeId             String?
   // Не предлагать в «Открытых возможностях» карточки записи (Настройки → Открытые возможности)

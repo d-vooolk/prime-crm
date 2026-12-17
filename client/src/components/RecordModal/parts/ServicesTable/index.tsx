@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/formatters';
 import { SelectedService, ServiceRowContext } from '../../types';
 import { ServicesTotals as Totals, groupThousands } from '../../calc';
 import { PrepayTag } from '../PrepayTag';
+import { SideSwitch } from '../SideSwitch';
 import { ItemServiceman, SplitButton } from '../ItemServiceman';
 import { ServicesTotals } from '../ServicesTotals';
 import styles from './ServicesTable.module.scss';
@@ -30,6 +31,7 @@ export const ServicesTable: React.FC<Props> = ({ services, totals, ctx }) => {
           <div className={styles.name}>{name}</div>
           <Tag className={styles.categoryTag}>{row.categoryName}</Tag>
           <PrepayTag row={row} />
+          <SideSwitch row={row} ctx={ctx} />
           {row.hasEquipment && (
             <Select
               size="small"

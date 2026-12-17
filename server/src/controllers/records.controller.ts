@@ -14,7 +14,12 @@ const text = (max: number) => z.string().max(max).nullable().optional();
 const nullToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess(v => (v === null ? undefined : v), schema);
 const nameOrNull = z.preprocess(v => (v === '' ? null : v), z.string().trim().max(150).nullable().optional());
 
-const splitSchema = z.array(z.object({ name: z.string().trim().min(1).max(150), amount: z.coerce.number().finite() })).max(20).nullable().optional();
+const splitSchema = z.array(z.object({
+  name: z.string().trim().min(1).max(150),
+  amount: z.coerce.number().finite(),
+  // Пара разделена по сторонам: кто делал левую, кто правую
+  side: z.enum(['LEFT', 'RIGHT']).optional(),
+})).max(20).nullable().optional();
 
 const itemSchema = z.object({
   serviceId: z.string().min(1, 'Не выбрана услуга'),
@@ -24,6 +29,7 @@ const itemSchema = z.object({
   servicemanName: nameOrNull,
   equipmentId: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(100).optional()),
   servicemanSplit: splitSchema,
+  side: z.enum(['LEFT', 'RIGHT', 'PAIR']).nullable().optional(),
   prepaidAmount: nullToUndefined(money('Некорректная предоплата').optional()),
   prepaidByCard: z.boolean().optional(),
   prepaidCurrency: z.enum(['USD', 'EUR']).nullable().optional(),

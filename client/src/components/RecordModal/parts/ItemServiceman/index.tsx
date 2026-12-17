@@ -7,6 +7,7 @@ import { SelectedService, ServiceRowContext } from '../../types';
 import { hasSplit } from '../../calc';
 import { renderServicemanOption, servicemanLabelRender } from '@/components/ServicemanBadge';
 import styles from './ItemServiceman.module.scss';
+import { splitEntryName } from '@/utils/itemSide';
 
 interface Props {
   row: SelectedService;
@@ -41,9 +42,9 @@ export const ItemServiceman: React.FC<Props> = ({ row, ctx }) => {
     const split = row.servicemanSplit!;
     return (
       <div className={styles.split}>
-        <Tooltip title={split.map(e => `${e.name}: ${formatPrice(e.amount)}`).join(' / ')}>
+        <Tooltip title={split.map(e => `${splitEntryName(e)}: ${formatPrice(e.amount)}`).join(' / ')}>
           <Tag color="blue" className={cn(styles.tag, styles.clickable)} onClick={() => ctx.openSplit(row)}>
-            {split.map(e => e.name).join(', ')}
+            {split.map(splitEntryName).join(', ')}
           </Tag>
         </Tooltip>
         <Button type="text" size="small" className={styles.cancelSplit} onClick={() => ctx.cancelSplit(row.serviceId)}>

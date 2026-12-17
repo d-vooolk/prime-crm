@@ -91,7 +91,8 @@ export interface CreateRecordDto {
     netProfit?: number;
     servicemanName?: string | null;
     equipmentId?: string;
-    servicemanSplit?: Array<{ name: string; amount: number }> | null;
+    servicemanSplit?: Array<{ name: string; amount: number; side?: 'LEFT' | 'RIGHT' }> | null;
+    side?: 'LEFT' | 'RIGHT' | 'PAIR' | null;
     prepaidAmount?: number;
     prepaidByCard?: boolean;
     prepaidCurrency?: string | null;
@@ -303,6 +304,7 @@ export const recordsService = {
               servicemanSplit: item.servicemanSplit?.length
                 ? (item.servicemanSplit as Prisma.InputJsonValue)
                 : undefined,
+              side: item.side ?? null,
               equipmentId: item.equipmentId,
               ...prepaidFields(item),
             })),
@@ -426,6 +428,7 @@ export const recordsService = {
             servicemanSplit: servicemanSplit?.length
               ? (servicemanSplit as Prisma.InputJsonValue)
               : undefined,
+            side: item.side ?? null,
             equipmentId: item.equipmentId,
             ...prepaidFields(item),
           };

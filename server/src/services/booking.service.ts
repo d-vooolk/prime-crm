@@ -12,7 +12,7 @@ import { BOT_DAY_TOLERANCE, buildDayLoads, DayLoad, fitsDay, suggestDays, sumByD
 type ProposalRow = Awaited<ReturnType<typeof prisma.bookingProposal.findMany>>[number];
 
 const SERVICE_SELECT = {
-  id: true, name: true, standardPrice: true, estimatedTime: true, isProduct: true, hasEquipment: true,
+  id: true, name: true, standardPrice: true, estimatedTime: true, isProduct: true, hasEquipment: true, bySides: true,
   category: { select: { name: true } },
 } as const;
 

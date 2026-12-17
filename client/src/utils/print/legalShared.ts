@@ -1,5 +1,6 @@
 import { Record, CompanySettings } from '@/types';
 import { formatPrice } from '../formatters';
+import { nameWithSide } from '@/utils/itemSide';
 
 // ─── Helpers for legal entity docs ───────────────────────────────────────────
 
@@ -36,7 +37,7 @@ export function servicesTableRows(record: Record): string {
   return record.items.map((item, i) => `
     <tr>
       <td style="text-align:center;width:36px">${i + 1}</td>
-      <td>${item.service.name}</td>
+      <td>${nameWithSide(item.service.name, item.side)}</td>
       <td style="text-align:right;width:160px">${formatPrice(item.price * item.quantity)}</td>
     </tr>
   `).join('');

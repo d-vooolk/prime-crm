@@ -5,7 +5,7 @@ import { effectiveSalaryMonth, SalaryMonth } from '../salaryRates';
  * Расчётный период месяца M: с 25-го числа месяца M−1 по 24-е число месяца M.
  */
 
-export interface SplitEntry { name: string; amount: number }
+export interface SplitEntry { name: string; amount: number; side?: 'LEFT' | 'RIGHT' }
 
 /** Границы расчётного периода: [from; to) */
 export function salaryPeriod(year: number, month: number) {
@@ -28,8 +28,9 @@ export function servicemanShare(
     return item.servicemanName === name ? (item.netProfit ?? 0) : null;
   }
   const split = item.servicemanSplit as SplitEntry[];
-  const entry = Array.isArray(split) ? split.find(s => s.name === name) : undefined;
-  return entry ? entry.amount : null;
+  // Один сотрудник может стоять в дележе дважды (обе стороны пары) — доли складываются
+  const entries = Array.isArray(split) ? split.filter(s => s.name === name) : [];
+  return entries.length ? entries.reduce((sum, s) => sum + (Number(s.amount) || 0), 0) : null;
 }
 
 /** Процент сотрудника: свой у услуги, иначе у категории, иначе личный процент сотрудника */

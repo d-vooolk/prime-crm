@@ -23,6 +23,7 @@ interface ServiceFormValues {
   estimatedTime: number;
   hasEquipment?: boolean;
   isProduct?: boolean;
+  bySides?: boolean;
   repairTypeId?: string | null;
 }
 
@@ -44,6 +45,7 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         estimatedTime: service.estimatedTime,
         hasEquipment: service.hasEquipment ?? false,
         isProduct: service.isProduct ?? false,
+        bySides: service.bySides ?? false,
         repairTypeId: service.repairTypeId ?? null,
       });
     } else if (categoryId) {
@@ -106,6 +108,13 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         </Form.Item>
         <Form.Item name="isProduct" valuePropName="checked">
           <Checkbox>Товар (не учитывается в зарплате сотрудников)</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="bySides"
+          valuePropName="checked"
+          extra="В записи — переключатель Лево / Право / Пара, сторона пишется в заявке и акте. Цена — за сторону, пара — количество 2"
+        >
+          <Checkbox>По сторонам</Checkbox>
         </Form.Item>
       </Form>
     </Modal>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Button, InputNumber, Modal, Select } from 'antd';
+import { Button, Checkbox, InputNumber, Modal, Select } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ServicemanSplitEntry } from '@/types';
 import { formatPrice } from '@/utils/formatters';
+import { SPLIT_SIDE_LABEL, isSplitBySides, splitBySides, withoutSides } from '@/utils/itemSide';
 import { useNotify } from '@/hooks/useNotify';
 import { ItemRow, validateSplit } from '../closeDeal.utils';
 import { ServicemanOption, renderServicemanOption, servicemanLabelRender } from '@/components/ServicemanBadge';
@@ -34,6 +35,12 @@ export const ServicemanSplitModal: React.FC<Props> = ({ open, item, defaultServi
 
   const update = (idx: number, patch: Partial<ServicemanSplitEntry>) =>
     setEntries(prev => prev.map((e, i) => (i === idx ? { ...e, ...patch } : e)));
+
+  // Пара (количество 2): можно разделить по сторонам — левая одному, правая другому
+  const canSplitBySides = item?.side === 'PAIR';
+  const bySides = canSplitBySides && isSplitBySides(entries);
+  const toggleBySides = (on: boolean) =>
+    setEntries(prev => (on ? splitBySides(prev, item?.netProfit ?? 0) : withoutSides(prev)));
 
   const save = () => {
     const result = validateSplit(entries, item?.netProfit);
@@ -69,6 +76,7 @@ export const ServicemanSplitModal: React.FC<Props> = ({ open, item, defaultServi
       <div className={styles.entries}>
         {entries.map((entry, idx) => (
           <div key={idx} className={styles.entry}>
+            {bySides && entry.side && <span className={styles.side}>{SPLIT_SIDE_LABEL[entry.side]}</span>}
             <Select
               className={styles.entryName}
               placeholder="Сотрудник"
@@ -86,7 +94,7 @@ export const ServicemanSplitModal: React.FC<Props> = ({ open, item, defaultServi
               onChange={v => update(idx, { amount: v ?? 0 })}
               suffix="BYN"
             />
-            {entries.length > 2 && (
+            {entries.length > 2 && !bySides && (
               <Button
                 type="text"
                 danger
@@ -98,14 +106,22 @@ export const ServicemanSplitModal: React.FC<Props> = ({ open, item, defaultServi
         ))}
       </div>
 
-      <Button
-        type="dashed"
-        icon={<PlusOutlined />}
-        onClick={() => setEntries(prev => [...prev, { name: '', amount: 0 }])}
-        className={styles.addButton}
-      >
-        Добавить сотрудника
-      </Button>
+      {!bySides && (
+        <Button
+          type="dashed"
+          icon={<PlusOutlined />}
+          onClick={() => setEntries(prev => [...prev, { name: '', amount: 0 }])}
+          className={styles.addButton}
+        >
+          Добавить сотрудника
+        </Button>
+      )}
+
+      {canSplitBySides && (
+        <Checkbox className={styles.bySides} checked={bySides} onChange={e => toggleBySides(e.target.checked)}>
+          Разделить по сторонам
+        </Checkbox>
+      )}
 
       <div className={styles.footer}>
         <Button onClick={onCancel}>Отмена</Button>

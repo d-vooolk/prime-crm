@@ -5,6 +5,7 @@ import { formatDate, formatPrice } from '@/utils/formatters';
 import { TWO_COLUMNS } from '@/config/descriptions';
 import { PAYMENT_METHOD_LABELS, paymentMethodOf } from './paymentMethod';
 import styles from './RecordItems.module.scss';
+import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   record: Record;
@@ -28,7 +29,7 @@ export const RecordItems: React.FC<Props> = ({ record: r, isEmployee }) => {
         const rowTotal = row.price * row.quantity;
         return (
           <div>
-            <div>{row.service.name}</div>
+            <div>{nameWithSide(row.service.name, row.side)}</div>
             {!isEmployee && paid > 0 && (
               <Tag color={paid >= rowTotal ? 'success' : 'processing'} className={styles.prepaidTag}>
                 {paid >= rowTotal ? 'Оплачено' : `Предоплата ${formatPrice(paid)}`}

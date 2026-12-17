@@ -1,5 +1,6 @@
 import { ForeignCurrency, ServicemanSplitEntry } from '@/types';
 import { ServicemanOption } from '@/components/ServicemanBadge';
+import type { ItemSide } from '@/utils/itemSide';
 
 export interface SelectedService {
   serviceId: string;
@@ -17,6 +18,10 @@ export interface SelectedService {
   prepaidCurrencyAmount?: number | null;
   prepaidRate?: number | null;
   isProduct?: boolean;
+  /** Услуга «по сторонам» — у позиции переключатель Лево / Право / Пара */
+  bySides?: boolean;
+  /** Сторона (только у услуги «по сторонам»); пара — количество 2 */
+  side?: ItemSide | null;
   /**
    * Кто выполнял услугу.
    * undefined — не задано, подставляется основной мастер записи (шаг 1);

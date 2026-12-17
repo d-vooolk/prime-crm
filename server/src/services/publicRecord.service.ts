@@ -4,6 +4,7 @@ import { generatePublicToken, isPublicTokenFormat } from '../utils/publicToken';
 import { photoUrl, RepairTypeFaqItem, RepairTypeLink } from './repairTypes.service';
 import { BRAND, type RecordPageView } from '../utils/publicRecordPage';
 import { buildIcs, googleCalendarUrl, type CalendarEvent } from '../utils/recordCalendar';
+import { nameWithSide } from '../utils/itemSide';
 
 const TZ = 'Europe/Minsk';
 
@@ -40,6 +41,7 @@ async function loadActiveRecord(token: string) {
         orderBy: { id: 'asc' },
         select: {
           quantity: true,
+          side: true,
           service: {
             select: {
               name: true,
@@ -61,7 +63,7 @@ async function loadActiveRecord(token: string) {
 type ActiveRecord = NonNullable<Awaited<ReturnType<typeof loadActiveRecord>>>;
 
 const serviceLines = (r: ActiveRecord) =>
-  r.items.map(i => (i.quantity > 1 ? `${i.service.name} × ${i.quantity}` : i.service.name));
+  r.items.map(i => (i.quantity > 1 && !i.side ? `${i.service.name} × ${i.quantity}` : nameWithSide(i.service.name, i.side)));
 
 function calendarEvent(token: string, r: ActiveRecord): CalendarEvent {
   const carTitle = `${r.car.brand} ${r.car.model}`.trim();

@@ -10,6 +10,7 @@ export interface BookingProposalService {
   estimatedTime: number;
   isProduct: boolean;
   hasEquipment: boolean;
+  bySides?: boolean;
 }
 
 /** Строка работ с ценой, согласованной с клиентом в переписке */

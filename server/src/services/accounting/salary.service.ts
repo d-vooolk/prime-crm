@@ -5,6 +5,7 @@ import { baseSalaryFor, effectiveSalaryMonth, monthsWithBaseSalary, SalaryMonth,
 import { EMPLOYEE_SALARY_PREFIX, MONTH_NAMES_SHORT, roundMoney } from './shared';
 import { pushInBackground, pushService } from '../push.service';
 import { currentContext } from '../../utils/requestContext';
+import { nameWithSide, sideForServiceman } from '../../utils/itemSide';
 import {
   adjustedTotal, effectivePercent, paymentFor, paymentType, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
 } from './salaryCalc';
@@ -143,7 +144,7 @@ export const salaryService = {
         };
         recordMap.set(record.id, rec);
       }
-      rec.items.push({ serviceName: item.service.name, netProfit: share, payment });
+      rec.items.push({ serviceName: nameWithSide(item.service.name, sideForServiceman(item, servicemanName)), netProfit: share, payment });
       rec.totalNetProfit += share;
       rec.totalPayment += payment;
     }

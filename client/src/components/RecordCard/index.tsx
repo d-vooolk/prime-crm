@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/formatters';
 import { useAuthStore } from '@/store/authStore';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
 import styles from './RecordCard.module.scss';
+import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   record: CrmRecord;
@@ -115,8 +116,8 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
             {items.slice(0, 3).map(item => (
               <div key={item.id} className={styles.serviceItem}>
                 <span>
-                  {item.service.name}
-                  {item.quantity > 1 ? ` ×${item.quantity}` : ''}
+                  {nameWithSide(item.service.name, item.side)}
+                  {item.quantity > 1 && !item.side ? ` ×${item.quantity}` : ''}
                 </span>
                 {!isEmployee && (
                   <span className={styles.servicePrice}>{formatPrice(item.price * item.quantity)}</span>

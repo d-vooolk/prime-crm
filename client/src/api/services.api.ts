@@ -45,10 +45,10 @@ export const servicesApi = {
   deleteCategory: (id: string) =>
     http.delete(`/services/categories/${id}`),
 
-  createService: (data: { name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment?: boolean; isProduct?: boolean; repairTypeId?: string | null }) =>
+  createService: (data: { name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; repairTypeId?: string | null }) =>
     http.post('/services', data).then(r => r.data),
 
-  updateService: (id: string, data: Partial<{ name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment: boolean; isProduct: boolean; customPercent: number | null; repairTypeId: string | null }>) =>
+  updateService: (id: string, data: Partial<{ name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment: boolean; isProduct: boolean; bySides: boolean; customPercent: number | null; repairTypeId: string | null }>) =>
     http.patch(`/services/${id}`, data).then(r => r.data),
 
   deleteService: (id: string) =>

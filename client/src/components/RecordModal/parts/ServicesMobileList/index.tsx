@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/formatters';
 import { SelectedService, ServiceRowContext } from '../../types';
 import { ServicesTotals as Totals, groupThousands } from '../../calc';
 import { PrepayTag } from '../PrepayTag';
+import { SideSwitch } from '../SideSwitch';
 import { ItemServiceman, SplitButton } from '../ItemServiceman';
 import { ServicesTotals } from '../ServicesTotals';
 import styles from './ServicesMobileList.module.scss';
@@ -45,6 +46,7 @@ export const ServicesMobileList: React.FC<Props> = ({ services, totals, ctx }) =
                 <Button type="text" danger icon={<DeleteOutlined />} size="small" onClick={() => ctx.remove(row.serviceId)} />
               </Space>
             </div>
+            <SideSwitch row={row} ctx={ctx} />
             {row.hasEquipment && (
               <Select
                 size="small"

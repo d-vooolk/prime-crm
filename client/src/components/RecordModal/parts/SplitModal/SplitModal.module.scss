@@ -42,3 +42,14 @@
   gap: var(--spacing-sm);
   margin-top: var(--spacing-md);
 }
+
+.side {
+  flex: none;
+  min-width: 56px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.bySides:global(.ant-checkbox-wrapper) {
+  margin-top: 12px;
+}

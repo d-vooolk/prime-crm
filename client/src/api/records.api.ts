@@ -1,5 +1,6 @@
 import http from './http';
-import { Record, ForeignCurrency, CurrencyPart, RecordMedia, SmsType } from '@/types';
+import { Record, ForeignCurrency, CurrencyPart, RecordMedia, ServicemanSplitEntry, SmsType } from '@/types';
+import type { ItemSide } from '@/utils/itemSide';
 
 export interface CompanySuggestion {
   legalCompanyName: string;
@@ -67,7 +68,7 @@ export interface CreateRecordDto {
   executorSignatoryPositionGenitive?: string;
   executorSignatoryBasis?: string;
   clientSourceId?: string | null;
-  items: Array<{ serviceId: string; price: number; quantity: number; netProfit?: number; servicemanName?: string | null; equipmentId?: string; servicemanSplit?: Array<{ name: string; amount: number }> | null; prepaidAmount?: number; prepaidByCard?: boolean; prepaidCurrency?: ForeignCurrency | null; prepaidCurrencyAmount?: number | null; prepaidRate?: number | null }>;
+  items: Array<{ serviceId: string; price: number; quantity: number; netProfit?: number; servicemanName?: string | null; equipmentId?: string; servicemanSplit?: ServicemanSplitEntry[] | null; side?: ItemSide | null; prepaidAmount?: number; prepaidByCard?: boolean; prepaidCurrency?: ForeignCurrency | null; prepaidCurrencyAmount?: number | null; prepaidRate?: number | null }>;
 }
 
 export interface CloseDealDto {

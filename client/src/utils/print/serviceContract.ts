@@ -4,6 +4,7 @@ import { escapeHtml, openPrintWindow } from './shared';
 import { numberToRussianWords } from './numberToWords';
 import { buildCustomerBlock, buildExecutorBlock, legalDocStyles } from './legalShared';
 import { NO_WARRANTY } from './warranty';
+import { nameWithSide } from '@/utils/itemSide';
 
 // ─── Гарантия ─────────────────────────────────────────────────────────────────
 
@@ -55,7 +56,7 @@ export function printServiceContract(record: Record, settings?: CompanySettings)
     : record.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const totalWords = numberToRussianWords(total);
   const servicesList = record.items.map(i =>
-    `${i.service.name}${i.quantity > 1 ? ` (${i.quantity} шт.)` : ''}`
+    `${nameWithSide(i.service.name, i.side)}${i.quantity > 1 && !i.side ? ` (${i.quantity} шт.)` : ''}`
   ).join(', ');
   const vinPart = record.legalVin ? `, VIN: ${record.legalVin}` : '';
   const platePart = record.car.plateNumber ? `, г/н ${record.car.plateNumber}` : '';

@@ -15,6 +15,7 @@ import { RecordFormData } from '@/components/RecordModal/types';
 import { Record as CrmRecord } from '@/types';
 import { formatDateTime, formatPrice } from '@/utils/formatters';
 import { telHref, toCrmPhone } from '@/pages/LeadsPage/leads.utils';
+import { sideForQuantity } from '@/utils/itemSide';
 import { DayLoadStrip } from './DayLoadStrip';
 import styles from './BookingPage.module.scss';
 
@@ -39,6 +40,7 @@ function proposalFormData(p: BookingProposal): Partial<RecordFormData> {
       estimatedTime: s.estimatedTime,
       hasEquipment: s.hasEquipment,
       isProduct: s.isProduct,
+      ...(s.bySides && { bySides: true, side: sideForQuantity(s.quantity, null) }),
     })),
     // Машина из справочника: если она уже есть у клиента, шаг 1 выберет её из его машин
     ...(p.carInfo && {

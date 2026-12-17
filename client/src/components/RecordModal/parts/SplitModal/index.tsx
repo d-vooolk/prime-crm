@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Select, InputNumber, Button, Modal } from 'antd';
+import { Select, InputNumber, Button, Modal, Checkbox } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { ServicemanSplitEntry } from '@/types';
 import { formatPrice } from '@/utils/formatters';
+import { SPLIT_SIDE_LABEL, isSplitBySides, splitBySides, withoutSides } from '@/utils/itemSide';
 import { useNotify } from '@/hooks/useNotify';
 import { SelectedService } from '../../types';
 import { initialSplitEntries, validateSplit } from '../../calc';
@@ -34,6 +35,12 @@ export const SplitModal: React.FC<Props> = ({ item, netProfit, defaultServiceman
 
   const updateEntry = (idx: number, patch: Partial<ServicemanSplitEntry>) =>
     setEntries(prev => prev.map((e, i) => (i === idx ? { ...e, ...patch } : e)));
+
+  // Пара (количество 2): можно разделить по сторонам — левая одному, правая другому
+  const canSplitBySides = item?.side === 'PAIR';
+  const bySides = canSplitBySides && isSplitBySides(entries);
+  const toggleBySides = (on: boolean) =>
+    setEntries(prev => (on ? splitBySides(prev, netProfit) : withoutSides(prev)));
 
   const handleSave = () => {
     if (!item) return;
@@ -68,6 +75,7 @@ export const SplitModal: React.FC<Props> = ({ item, netProfit, defaultServiceman
       <div className={styles.entries}>
         {entries.map((entry, idx) => (
           <div key={idx} className={styles.entry}>
+            {bySides && entry.side && <span className={styles.side}>{SPLIT_SIDE_LABEL[entry.side]}</span>}
             <Select
               className={styles.name}
               placeholder="Сотрудник"
@@ -87,7 +95,7 @@ export const SplitModal: React.FC<Props> = ({ item, netProfit, defaultServiceman
               onChange={v => updateEntry(idx, { amount: v ?? 0 })}
               suffix="BYN"
             />
-            {entries.length > 2 && (
+            {entries.length > 2 && !bySides && (
               <Button
                 type="text"
                 danger
@@ -99,14 +107,22 @@ export const SplitModal: React.FC<Props> = ({ item, netProfit, defaultServiceman
         ))}
       </div>
 
-      <Button
-        type="dashed"
-        icon={<PlusOutlined />}
-        onClick={() => setEntries(prev => [...prev, { name: '', amount: 0 }])}
-        className={styles.add}
-      >
-        Добавить сотрудника
-      </Button>
+      {!bySides && (
+        <Button
+          type="dashed"
+          icon={<PlusOutlined />}
+          onClick={() => setEntries(prev => [...prev, { name: '', amount: 0 }])}
+          className={styles.add}
+        >
+          Добавить сотрудника
+        </Button>
+      )}
+
+      {canSplitBySides && (
+        <Checkbox className={styles.bySides} checked={bySides} onChange={e => toggleBySides(e.target.checked)}>
+          Разделить по сторонам
+        </Checkbox>
+      )}
 
       <div className={styles.footer}>
         <Button onClick={onCancel}>Отмена</Button>

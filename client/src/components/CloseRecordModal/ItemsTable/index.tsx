@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/formatters';
 import { ItemRow, PaymentTotals, isSplit } from '../closeDeal.utils';
 import { ServicemanOption, renderServicemanOption, servicemanLabelRender } from '@/components/ServicemanBadge';
 import styles from './ItemsTable.module.scss';
+import { nameWithSide, splitEntryName } from '@/utils/itemSide';
 
 interface Props {
   items: ItemRow[];
@@ -30,7 +31,7 @@ export const ItemsTable: React.FC<Props> = ({
       render: (name: string, row: ItemRow) => (
         <div className={styles.serviceCell}>
           <div>
-            <div className={styles.serviceName}>{name}</div>
+            <div className={styles.serviceName}>{nameWithSide(name, row.side)}</div>
             <div className={styles.categoryName}>{row.categoryName}</div>
           </div>
           {hasEmployees && !row.isProduct && (
@@ -75,9 +76,9 @@ export const ItemsTable: React.FC<Props> = ({
         if (isSplit(row)) {
           return (
             <div className={styles.splitCell}>
-              <Tooltip title={row.split!.map(s => `${s.name}: ${formatPrice(s.amount)}`).join(' / ')}>
+              <Tooltip title={row.split!.map(s => `${splitEntryName(s)}: ${formatPrice(s.amount)}`).join(' / ')}>
                 <Tag color="blue" className={cn(styles.tag, styles.clickable)}>
-                  {row.split!.map(s => s.name).join(', ')}
+                  {row.split!.map(splitEntryName).join(', ')}
                 </Tag>
               </Tooltip>
               <Button

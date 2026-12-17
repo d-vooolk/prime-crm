@@ -4,6 +4,7 @@ import type { Record } from '@/types';
 import { formatPrice } from '@/utils/formatters';
 import { ActLine, actLinesOf, actLinesTotal } from '../closeDeal.utils';
 import styles from './CorrectedActModal.module.scss';
+import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   open: boolean;
@@ -61,7 +62,7 @@ export const CorrectedActModal: React.FC<Props> = ({ open, record, cashAmount, c
                 onChange={e => update(item.id, { included: e.target.checked })}
                 className={styles.name}
               >
-                {item.service.name}
+                {nameWithSide(item.service.name, item.side)}
                 {item.quantity > 1 && <span className={styles.qty}> × {item.quantity}</span>}
               </Checkbox>
               <InputNumber
