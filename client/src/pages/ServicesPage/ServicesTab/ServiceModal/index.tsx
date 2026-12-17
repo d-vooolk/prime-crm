@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Checkbox, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Checkbox, Form, Input, InputNumber, Modal, Segmented, Select } from 'antd';
 import { servicesApi } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateReference, useRepairTypes } from '@/hooks/useReferenceData';
 import { Category, Service } from '@/types';
+import { ItemSide, SIDE_OPTIONS } from '@/utils/itemSide';
 import styles from './ServiceModal.module.scss';
 
 interface Props {
@@ -24,6 +25,7 @@ interface ServiceFormValues {
   hasEquipment?: boolean;
   isProduct?: boolean;
   bySides?: boolean;
+  defaultSide?: ItemSide;
   repairTypeId?: string | null;
 }
 
@@ -46,6 +48,7 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         hasEquipment: service.hasEquipment ?? false,
         isProduct: service.isProduct ?? false,
         bySides: service.bySides ?? false,
+        defaultSide: service.defaultSide ?? 'LEFT',
         repairTypeId: service.repairTypeId ?? null,
       });
     } else if (categoryId) {
@@ -115,6 +118,13 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
           extra="В записи — переключатель Лево / Право / Пара, сторона пишется в заявке и акте. Цена — за сторону, пара — количество 2"
         >
           <Checkbox>По сторонам</Checkbox>
+        </Form.Item>
+        <Form.Item noStyle dependencies={['bySides']}>
+          {({ getFieldValue }) => getFieldValue('bySides') && (
+            <Form.Item label="Сторона по умолчанию" name="defaultSide" initialValue="LEFT">
+              <Segmented<ItemSide> options={SIDE_OPTIONS} />
+            </Form.Item>
+          )}
         </Form.Item>
       </Form>
     </Modal>

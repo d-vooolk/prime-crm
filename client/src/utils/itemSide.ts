@@ -38,6 +38,16 @@ export function sideForQuantity(quantity: number, side: ItemSide | null | undefi
   return side && side !== 'PAIR' ? side : 'LEFT';
 }
 
+/**
+ * Позиция услуги «по сторонам» при добавлении в запись: сторона по умолчанию из настроек услуги,
+ * «Пара» — количество 2. Если количество уже задано (бот согласовал 2 шт.) — оно главнее
+ */
+export function initialSide(defaultSide: ItemSide | null | undefined, quantity?: number): { side: ItemSide; quantity: number } {
+  const side = defaultSide ?? 'LEFT';
+  if (quantity === undefined) return { side, quantity: quantityForSide(side, 1) };
+  return { side: sideForQuantity(quantity, side), quantity };
+}
+
 interface SplitEntryLike { name: string; amount: number; side?: SplitSide }
 
 /** Разделение пары по сторонам: у сотрудников проставлены стороны */

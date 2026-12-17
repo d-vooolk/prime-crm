@@ -25,6 +25,7 @@ const serviceFields = {
   hasEquipment: z.boolean().optional(),
   isProduct: z.boolean().optional(),
   bySides: z.boolean().optional(),
+  defaultSide: z.enum(['LEFT', 'RIGHT', 'PAIR']).optional(),
   customPercent: percent.nullable().optional(),
   repairTypeId: z.string().min(1).max(100).nullable().optional(),
 };

@@ -1,4 +1,5 @@
 import { prisma } from '../prisma/client';
+import type { ItemSide } from '../utils/itemSide';
 
 /** Категории и услуги прайса */
 export const catalogService = {
@@ -37,14 +38,14 @@ export const catalogService = {
 
   createService(data: {
     name: string; categoryId: string; standardPrice: number; estimatedTime: number;
-    hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; customPercent?: number | null; repairTypeId?: string | null;
+    hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; defaultSide?: ItemSide; customPercent?: number | null; repairTypeId?: string | null;
   }) {
     return prisma.service.create({ data, include: { category: true } });
   },
 
   updateService(id: string, data: Partial<{
     name: string; categoryId: string; standardPrice: number; estimatedTime: number;
-    hasEquipment: boolean; isProduct: boolean; bySides: boolean; customPercent: number | null; repairTypeId: string | null;
+    hasEquipment: boolean; isProduct: boolean; bySides: boolean; defaultSide: ItemSide; customPercent: number | null; repairTypeId: string | null;
   }>) {
     return prisma.service.update({ where: { id }, data, include: { category: true } });
   },

@@ -1,3 +1,4 @@
+import type { ItemSide } from '@/utils/itemSide';
 import http from './http';
 import { Category, ClientSource, RepairType, RepairTypeFaqItem, RepairTypeLink, Equipment, Serviceman, ServicemanBadgeType, CompanySettings, DocumentTemplate, SmsSettings, SmsConnectionInfo } from '@/types';
 
@@ -45,10 +46,10 @@ export const servicesApi = {
   deleteCategory: (id: string) =>
     http.delete(`/services/categories/${id}`),
 
-  createService: (data: { name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; repairTypeId?: string | null }) =>
+  createService: (data: { name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; defaultSide?: ItemSide; repairTypeId?: string | null }) =>
     http.post('/services', data).then(r => r.data),
 
-  updateService: (id: string, data: Partial<{ name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment: boolean; isProduct: boolean; bySides: boolean; customPercent: number | null; repairTypeId: string | null }>) =>
+  updateService: (id: string, data: Partial<{ name: string; categoryId: string; standardPrice: number; estimatedTime: number; hasEquipment: boolean; isProduct: boolean; bySides: boolean; defaultSide: ItemSide; customPercent: number | null; repairTypeId: string | null }>) =>
     http.patch(`/services/${id}`, data).then(r => r.data),
 
   deleteService: (id: string) =>

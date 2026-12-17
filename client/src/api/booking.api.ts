@@ -1,3 +1,4 @@
+import type { ItemSide } from '@/utils/itemSide';
 import http from './http';
 
 export type BookingProposalStatus = 'PENDING' | 'RECORDED' | 'REJECTED';
@@ -11,6 +12,7 @@ export interface BookingProposalService {
   isProduct: boolean;
   hasEquipment: boolean;
   bySides?: boolean;
+  defaultSide?: ItemSide;
 }
 
 /** Строка работ с ценой, согласованной с клиентом в переписке */

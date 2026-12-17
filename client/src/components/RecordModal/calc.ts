@@ -1,4 +1,4 @@
-import { quantityForSide, sideForQuantity } from '@/utils/itemSide';
+import { initialSide, quantityForSide, sideForQuantity } from '@/utils/itemSide';
 import type { Category, Equipment, ForeignCurrency, Currency, Service, ServicemanSplitEntry, CarGeneration } from '@/types';
 import { toByn } from '@/utils/formatters';
 import type { SelectedService } from './types';
@@ -94,7 +94,7 @@ export function addService(services: SelectedService[], service: Service, catego
       estimatedTime: service.estimatedTime,
       hasEquipment: service.hasEquipment ?? false,
       isProduct: service.isProduct ?? false,
-      ...(service.bySides && { bySides: true, side: 'LEFT' as const }),
+      ...(service.bySides && { bySides: true, ...initialSide(service.defaultSide) }),
       prepaidAmount: 0,
       prepaidByCard: false,
     },

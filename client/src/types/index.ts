@@ -286,6 +286,8 @@ export interface Service {
   isProduct?: boolean;
   /** Делается по сторонам: в записи — Лево / Право / Пара, цена — за сторону */
   bySides?: boolean;
+  /** Сторона при добавлении в запись */
+  defaultSide?: ItemSide;
   customPercent?: number | null;
   /** Тип ремонта — блок на странице записи для клиента */
   repairTypeId?: string | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSplitBySides, nameWithSide, quantityForSide, sideForQuantity, splitBySides, splitEntryName, withoutSides } from './itemSide';
+import { initialSide, isSplitBySides, nameWithSide, quantityForSide, sideForQuantity, splitBySides, splitEntryName, withoutSides } from './itemSide';
 
 describe('itemSide', () => {
   it('название со стороной', () => {
@@ -33,5 +33,17 @@ describe('разделение пары по сторонам', () => {
     expect(splitEntryName(split[1])).toBe('Пётр (П)');
     expect(withoutSides(split)).toEqual([{ name: 'Иван', amount: 50.01 }, { name: 'Пётр', amount: 50 }]);
     expect(isSplitBySides(withoutSides(split))).toBe(false);
+  });
+});
+
+describe('сторона по умолчанию', () => {
+  it('из настроек услуги, пара — количество 2', () => {
+    expect(initialSide('RIGHT')).toEqual({ side: 'RIGHT', quantity: 1 });
+    expect(initialSide('PAIR')).toEqual({ side: 'PAIR', quantity: 2 });
+    expect(initialSide(undefined)).toEqual({ side: 'LEFT', quantity: 1 });
+  });
+  it('количество от бота главнее', () => {
+    expect(initialSide('RIGHT', 2)).toEqual({ side: 'PAIR', quantity: 2 });
+    expect(initialSide('PAIR', 1)).toEqual({ side: 'LEFT', quantity: 1 });
   });
 });
