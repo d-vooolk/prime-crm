@@ -217,3 +217,26 @@ describe('patchItem — услуга по сторонам', () => {
     expect(patchItem({ ...row, bySides: false, side: null }, { quantity: 3 })).toMatchObject({ side: null, quantity: 3 });
   });
 });
+
+describe('patchItem — цена за пару («Пара» по умолчанию)', () => {
+  const biled = {
+    serviceId: 'b', serviceName: 'Bi-Led', categoryName: 'Фары', price: 1100, quantity: 1, estimatedTime: 180,
+    bySides: true, defaultSide: 'PAIR' as const, standardPrice: 1100, side: 'PAIR' as const,
+  };
+
+  it('одна сторона — цена 0, количество 1', () => {
+    expect(patchItem(biled, { side: 'LEFT' })).toMatchObject({ side: 'LEFT', price: 0, quantity: 1 });
+  });
+
+  it('снова пара — стандартная цена', () => {
+    expect(patchItem({ ...biled, side: 'RIGHT', price: 600 }, { side: 'PAIR' })).toMatchObject({ price: 1100, quantity: 1 });
+  });
+
+  it('с одной стороны на другую — цена, введённая вручную, остаётся', () => {
+    expect(patchItem({ ...biled, side: 'LEFT', price: 600 }, { side: 'RIGHT' })).toMatchObject({ price: 600 });
+  });
+
+  it('количество сторону не меняет', () => {
+    expect(patchItem(biled, { quantity: 2 })).toMatchObject({ side: 'PAIR', quantity: 2, price: 1100 });
+  });
+});

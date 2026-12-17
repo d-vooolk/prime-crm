@@ -115,13 +115,18 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         <Form.Item
           name="bySides"
           valuePropName="checked"
-          extra="В записи — переключатель Лево / Право / Пара, сторона пишется в заявке и акте. Цена — за сторону, пара — количество 2"
+          extra="В записи — переключатель Лево / Право / Пара, сторона пишется в заявке и акте"
         >
           <Checkbox>По сторонам</Checkbox>
         </Form.Item>
         <Form.Item noStyle dependencies={['bySides']}>
           {({ getFieldValue }) => getFieldValue('bySides') && (
-            <Form.Item label="Сторона по умолчанию" name="defaultSide" initialValue="LEFT">
+            <Form.Item
+              label="Сторона по умолчанию"
+              name="defaultSide"
+              initialValue="LEFT"
+              extra="«Пара» — цена за пару, количество 1; если выбрать одну сторону, цена обнулится. Лево / Право — цена за сторону, пара — количество 2"
+            >
               <Segmented<ItemSide> options={SIDE_OPTIONS} />
             </Form.Item>
           )}

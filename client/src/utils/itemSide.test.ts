@@ -37,13 +37,13 @@ describe('разделение пары по сторонам', () => {
 });
 
 describe('сторона по умолчанию', () => {
-  it('из настроек услуги, пара — количество 2', () => {
+  it('из настроек услуги; «Пара» по умолчанию — цена за пару, количество 1', () => {
     expect(initialSide('RIGHT')).toEqual({ side: 'RIGHT', quantity: 1 });
-    expect(initialSide('PAIR')).toEqual({ side: 'PAIR', quantity: 2 });
+    expect(initialSide('PAIR')).toEqual({ side: 'PAIR', quantity: 1 });
     expect(initialSide(undefined)).toEqual({ side: 'LEFT', quantity: 1 });
   });
   it('количество от бота главнее', () => {
     expect(initialSide('RIGHT', 2)).toEqual({ side: 'PAIR', quantity: 2 });
-    expect(initialSide('PAIR', 1)).toEqual({ side: 'LEFT', quantity: 1 });
+    expect(initialSide('PAIR', 1)).toEqual({ side: 'PAIR', quantity: 1 });
   });
 });

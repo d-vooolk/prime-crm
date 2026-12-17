@@ -40,7 +40,9 @@ function proposalFormData(p: BookingProposal): Partial<RecordFormData> {
       estimatedTime: s.estimatedTime,
       hasEquipment: s.hasEquipment,
       isProduct: s.isProduct,
-      ...(s.bySides && { bySides: true, ...initialSide(s.defaultSide, s.quantity) }),
+      ...(s.bySides && {
+        bySides: true, defaultSide: s.defaultSide, standardPrice: s.standardPrice, ...initialSide(s.defaultSide, s.quantity),
+      }),
     })),
     // Машина из справочника: если она уже есть у клиента, шаг 1 выберет её из его машин
     ...(p.carInfo && {

@@ -1,4 +1,4 @@
-import { initialSide, quantityForSide, sideForQuantity } from '@/utils/itemSide';
+import { initialSide, isPairPriced, quantityForSide, sideForQuantity } from '@/utils/itemSide';
 import type { Category, Equipment, ForeignCurrency, Currency, Service, ServicemanSplitEntry, CarGeneration } from '@/types';
 import { toByn } from '@/utils/formatters';
 import type { SelectedService } from './types';
@@ -63,14 +63,20 @@ export const formatHoursMinutes = (minutes: number) => `${Math.floor(minutes / 6
 export const groupThousands = (v: string | number | undefined) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /**
- * Изменение позиции. У услуги «по сторонам» сторона и количество связаны:
+ * Изменение позиции. У услуги «по сторонам» с ценой за сторону сторона и количество связаны:
  * «Пара» ставит количество 2, количество 2 — «Пара», с пары на 1 — «Лево».
+ * С ценой за пару («Пара» по умолчанию) количество не трогается: одна сторона — цена 0.
  * Пара перестала быть парой — разделение по сторонам становится обычным
  */
 export function patchItem(row: SelectedService, patch: Partial<SelectedService>): SelectedService {
   const next = { ...row, ...patch };
   if (!next.bySides) return next;
-  if (patch.side) next.quantity = quantityForSide(patch.side, next.quantity);
+  if (isPairPriced(next.defaultSide)) {
+    // Цена за пару: с пары на одну сторону — 0 (вводят вручную), снова пара — стандартная цена.
+    // Лево ↔ право — цена, введённая за одну фару, остаётся
+    if (patch.side === 'PAIR' && row.side !== 'PAIR') next.price = next.standardPrice ?? next.price;
+    else if (patch.side && patch.side !== 'PAIR' && row.side === 'PAIR') next.price = 0;
+  } else if (patch.side) next.quantity = quantityForSide(patch.side, next.quantity);
   else if (patch.quantity !== undefined) next.side = sideForQuantity(next.quantity, row.side);
   if (next.side !== 'PAIR' && next.servicemanSplit?.some(e => e.side)) {
     next.servicemanSplit = next.servicemanSplit.map(({ side: _side, ...e }) => e);
@@ -94,7 +100,9 @@ export function addService(services: SelectedService[], service: Service, catego
       estimatedTime: service.estimatedTime,
       hasEquipment: service.hasEquipment ?? false,
       isProduct: service.isProduct ?? false,
-      ...(service.bySides && { bySides: true, ...initialSide(service.defaultSide) }),
+      ...(service.bySides && {
+        bySides: true, defaultSide: service.defaultSide, standardPrice: service.standardPrice, ...initialSide(service.defaultSide),
+      }),
       prepaidAmount: 0,
       prepaidByCard: false,
     },

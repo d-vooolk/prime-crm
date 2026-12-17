@@ -66,6 +66,8 @@ export function recordToFormData(record: CrmRecord): RecordFormData {
       prepaidRate: item.prepaidRate ?? null,
       isProduct: item.service.isProduct ?? false,
       bySides: item.service.bySides ?? false,
+      defaultSide: item.service.defaultSide,
+      standardPrice: item.service.standardPrice,
       side: item.side ?? null,
       servicemanName: item.servicemanName ?? undefined,
       servicemanSplit: item.servicemanSplit?.length ? item.servicemanSplit : undefined,

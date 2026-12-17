@@ -39,12 +39,19 @@ export function sideForQuantity(quantity: number, side: ItemSide | null | undefi
 }
 
 /**
- * Позиция услуги «по сторонам» при добавлении в запись: сторона по умолчанию из настроек услуги,
- * «Пара» — количество 2. Если количество уже задано (бот согласовал 2 шт.) — оно главнее
+ * Услуга с «Парой» по умолчанию (Bi-Led на обе фары) — цена за пару: количество 1,
+ * одна сторона — цена 0 (вводят вручную). Остальные — цена за сторону, пара — количество 2
+ */
+export const isPairPriced = (defaultSide: ItemSide | null | undefined) => defaultSide === 'PAIR';
+
+/**
+ * Позиция услуги «по сторонам» при добавлении в запись: сторона по умолчанию из настроек услуги.
+ * Цена за сторону: если количество уже задано (бот согласовал 2 шт.) — оно главнее
  */
 export function initialSide(defaultSide: ItemSide | null | undefined, quantity?: number): { side: ItemSide; quantity: number } {
   const side = defaultSide ?? 'LEFT';
-  if (quantity === undefined) return { side, quantity: quantityForSide(side, 1) };
+  if (isPairPriced(side)) return { side, quantity: quantity ?? 1 };
+  if (quantity === undefined) return { side, quantity: 1 };
   return { side: sideForQuantity(quantity, side), quantity };
 }
 
