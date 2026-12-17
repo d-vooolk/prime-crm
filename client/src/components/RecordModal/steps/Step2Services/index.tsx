@@ -18,6 +18,8 @@ interface Props {
   data: RecordFormData;
   onChange: (data: Partial<RecordFormData>) => void;
   prepaymentLocked?: boolean;
+  /** Закрытая сделка: сторона не обязательна, пустой переключатель не подсвечивается */
+  sidesOptional?: boolean;
 }
 
 const EMPTY_CATEGORIES: Category[] = [];
@@ -25,7 +27,7 @@ const EMPTY_EQUIPMENT: Equipment[] = [];
 const EMPTY_SERVICEMEN: Serviceman[] = [];
 
 /** Шаг 2: выбор услуг, цены, исполнители и предоплата */
-export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocked }) => {
+export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocked, sidesOptional }) => {
   const isMobile = !useBreakpoint().md;
   const { data: categories = EMPTY_CATEGORIES } = useServiceCategories();
   const { data: equipment = EMPTY_EQUIPMENT } = useEquipment();
@@ -69,6 +71,7 @@ export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocke
     employeeOptions,
     defaultServiceman: data.serviceman,
     prepaymentLocked,
+    sidesOptional,
   };
 
   const saveSplit = (serviceId: string, entries: ServicemanSplitEntry[]) => {

@@ -17,7 +17,7 @@ export const SideSwitch: React.FC<Props> = ({ row, ctx }) => {
     <Segmented<ItemSide>
       size="small"
       // Сторона обязательна: без неё сделку не закрыть — пустой переключатель подсвечен
-      className={cn(styles.switch, { [styles.missing]: !row.side })}
+      className={cn(styles.switch, { [styles.missing]: !row.side && !ctx.sidesOptional })}
       options={SIDE_OPTIONS}
       // У старых позиций сторона не задана — ничего не выделено
       value={row.side ?? ('' as ItemSide)}

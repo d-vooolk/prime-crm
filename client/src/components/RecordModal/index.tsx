@@ -70,6 +70,8 @@ export const RecordModal: React.FC<Props> = ({
     onClose();
   };
 
+  const isClosed = editRecord?.status === 'CLOSED';
+
   const validateStep = (): boolean => {
     if (step === 0) {
       const missing = missingClientFields(data);
@@ -85,7 +87,8 @@ export const RecordModal: React.FC<Props> = ({
       notify.warning('Выберите услуги', 'Добавьте хотя бы одну услугу перед переходом к итогу');
       return false;
     }
-    const missingSide = step === 1 ? data.services.filter(s => s.bySides && !s.side) : [];
+    // У прошлых закрытых сделок сторона не нужна: её не знают, а угаданная попадёт в акт
+    const missingSide = step === 1 && !isClosed ? data.services.filter(s => s.bySides && !s.side) : [];
     if (missingSide.length > 0) {
       notify.warning('Укажите сторону', `Выберите лево / право / пару для: ${missingSide.map(s => s.serviceName).join(', ')}`);
       return false;
@@ -187,7 +190,7 @@ export const RecordModal: React.FC<Props> = ({
 
         <Form layout="vertical" className={styles.content}>
           {step === 0 && <Step1Client data={data} onChange={handleChange} />}
-          {step === 1 && <Step2Services data={data} onChange={handleChange} prepaymentLocked={editRecord?.status === 'CLOSED'} />}
+          {step === 1 && <Step2Services data={data} onChange={handleChange} prepaymentLocked={isClosed} sidesOptional={isClosed} />}
           {step === 2 && <Step3Summary data={data} />}
         </Form>
 

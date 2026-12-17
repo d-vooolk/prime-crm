@@ -122,4 +122,6 @@ export interface ServiceRowContext {
   /** Основной мастер записи (шаг 1) — подставляется, пока сотрудник по услуге не выбран */
   defaultServiceman: string;
   prepaymentLocked?: boolean;
+  /** Закрытая сделка: сторона не обязательна */
+  sidesOptional?: boolean;
 }
