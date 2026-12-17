@@ -523,6 +523,13 @@ export const recordsService = {
       throw new AppError(`Укажите оборудование для услуг: ${names}`, 400);
     }
 
+    // У услуг «по сторонам» сторона обязательна — она пишется в акте
+    const missingSide = record.items.filter(item => item.service.bySides && !item.side);
+    if (missingSide.length > 0) {
+      const names = missingSide.map(i => i.service.name).join(', ');
+      throw new AppError(`Укажите сторону (лево / право / пара) для услуг: ${names}`, 400);
+    }
+
     const equipmentIds = record.items
       .filter(i => i.equipmentId != null)
       .map(i => i.equipmentId as string);

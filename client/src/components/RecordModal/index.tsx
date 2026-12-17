@@ -85,6 +85,11 @@ export const RecordModal: React.FC<Props> = ({
       notify.warning('Выберите услуги', 'Добавьте хотя бы одну услугу перед переходом к итогу');
       return false;
     }
+    const missingSide = step === 1 ? data.services.filter(s => s.bySides && !s.side) : [];
+    if (missingSide.length > 0) {
+      notify.warning('Укажите сторону', `Выберите лево / право / пару для: ${missingSide.map(s => s.serviceName).join(', ')}`);
+      return false;
+    }
     return true;
   };
 

@@ -155,6 +155,14 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
       );
       return;
     }
+    const missingSide = r.items.filter(i => i.service.bySides && !i.side);
+    if (missingSide.length > 0) {
+      notify.warning(
+        'Необходимо указать сторону',
+        `Выберите лево / право / пару в записи для: ${missingSide.map(i => i.service.name).join(', ')}`,
+      );
+      return;
+    }
     setCloseModalOpen(true);
   };
 

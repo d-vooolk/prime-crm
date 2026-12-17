@@ -1,5 +1,6 @@
 import React from 'react';
 import { Segmented } from 'antd';
+import cn from 'classnames';
 import { SIDE_OPTIONS, ItemSide } from '@/utils/itemSide';
 import { SelectedService, ServiceRowContext } from '../../types';
 import styles from './SideSwitch.module.scss';
@@ -15,7 +16,8 @@ export const SideSwitch: React.FC<Props> = ({ row, ctx }) => {
   return (
     <Segmented<ItemSide>
       size="small"
-      className={styles.switch}
+      // Сторона обязательна: без неё сделку не закрыть — пустой переключатель подсвечен
+      className={cn(styles.switch, { [styles.missing]: !row.side })}
       options={SIDE_OPTIONS}
       // У старых позиций сторона не задана — ничего не выделено
       value={row.side ?? ('' as ItemSide)}
