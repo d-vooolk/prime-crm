@@ -7,6 +7,7 @@ import { PageLoader } from '@/components/PageLoader';
 import { useNotesNotifications } from '@/hooks/useNotesNotifications';
 import { canSeeDirect, canSeeNotes } from '@/utils/roles';
 import { OfflineBanner } from '@/components/OfflineBanner';
+import { ImpersonationBanner } from '@/components/ImpersonationBanner';
 import { useWikiPendingCount } from '@/hooks/useWikiPendingCount';
 import { useAppResumeRefresh } from '@/hooks/useAppResume';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
@@ -44,15 +45,18 @@ export const Layout: React.FC = () => {
   useInstagramLive(canSeeDirect(user));
 
   // Разрешение на уведомления уже есть — подписываем устройство на пуши вошедшего пользователя
+  // (под чужим аккаунтом — нет: подписка устройства остаётся за Создателем)
   const userId = useAuthStore(s => s.user?.id);
+  const impersonating = useAuthStore(s => !!s.originalAuth);
   useEffect(() => {
-    if (userId) void autoEnablePush();
-  }, [userId]);
+    if (userId && !impersonating) void autoEnablePush();
+  }, [userId, impersonating]);
 
   return (
     <div className={styles.root}>
       <SideBar />
       <main className={styles.main}>
+        <ImpersonationBanner />
         <OfflineBanner />
         <PushPrompt />
         <BirthdayBanner />

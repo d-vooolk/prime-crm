@@ -21,6 +21,10 @@ export const authApi = {
   verify: (phone: string, code: string) =>
     http.post<LoginResponse>('/auth/verify', { phone, code }).then(r => r.data.data),
 
+  /** Создатель: войти под сотрудником */
+  impersonate: (servicemanId: string) =>
+    http.post<LoginResponse>('/auth/impersonate', { servicemanId }).then(r => r.data.data),
+
   me: (signal?: AbortSignal) =>
     http.get<{ data: AuthUser }>('/auth/me', { signal }).then(r => r.data.data),
 };

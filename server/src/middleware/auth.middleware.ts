@@ -6,6 +6,7 @@ import { currentContext } from '../utils/requestContext';
 import { isTokenRevoked } from '../utils/sessionRevocation';
 import { isLiteMode } from '../utils/liteMode';
 import { LITE_MODE_ROLES } from '../services/liteMode.logic';
+import { isActiveImpersonator } from '../services/impersonation.service';
 
 export interface AuthPayload {
   id: string;
@@ -15,6 +16,8 @@ export interface AuthPayload {
   isMaster: boolean;
   /** 'phone' — вход по номеру; токены без него (вход по email и паролю) недействительны */
   via?: 'phone';
+  /** Создатель открыл CRM под этим сотрудником (Настройки → Базовые → «Сменить пользователя») */
+  impersonatedBy?: { id: string; name: string };
 }
 
 declare global {
@@ -75,11 +78,21 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
         isMaster: false,
       };
     }
+    if (payload.impersonatedBy) {
+      // Вход под сотрудником действует, пока тот, кто вошёл, остаётся Создателем
+      if (!(await isActiveImpersonator(payload.impersonatedBy.id))) {
+        res.status(401).json({ message: 'Вход под сотрудником больше недоступен' });
+        return;
+      }
+      req.user.impersonatedBy = payload.impersonatedBy;
+    }
     // Журнал изменений и логи узнают, кто выполняет запрос
     const ctx = currentContext();
     if (ctx) {
       ctx.userId = req.user.id;
-      ctx.userName = req.user.name;
+      ctx.userName = req.user.impersonatedBy
+        ? `${req.user.name} (вход: ${req.user.impersonatedBy.name})`
+        : req.user.name;
     }
     next();
   } catch (e) {

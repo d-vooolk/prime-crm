@@ -23,6 +23,9 @@
 }
 
 .footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
   border-top: 1px solid var(--color-border);
   margin-top: var(--spacing-md);
   padding-top: var(--spacing-md);

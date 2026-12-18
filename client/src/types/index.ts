@@ -12,6 +12,8 @@ export interface AuthUser {
    * сотрудников, аналитики, вики, наличной кассы, капитала, ЗП и VDF; все приходы — по РС
    */
   lite?: boolean;
+  /** Создатель открыл CRM под этим сотрудником («Сменить пользователя» в Настройках → Базовые) */
+  impersonatedBy?: { id: string; name: string };
 }
 
 export interface Client {

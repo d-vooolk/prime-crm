@@ -8,6 +8,7 @@ import { env } from '../config/env';
 import type { AuthPayload } from '../middleware/auth.middleware';
 import { isLiteMode } from '../utils/liteMode';
 import { phoneLoginService } from '../services/phoneLogin.service';
+import { impersonationService } from '../services/impersonation.service';
 
 // Срок жизни токена не ограничен намеренно: сотрудники не должны входить заново каждый день.
 // Роль и увольнение всё равно проверяются по базе на каждом запросе (auth.middleware).
@@ -17,6 +18,7 @@ const signToken = (payload: Omit<AuthPayload, 'via'>) => jwt.sign({ ...payload, 
 const phone = z.string().trim().min(1, 'Введите номер телефона').max(40);
 const requestCodeSchema = z.object({ phone });
 const verifySchema = z.object({ phone, code: z.string().trim().min(1, 'Введите код из SMS').max(10) });
+const impersonateSchema = z.object({ servicemanId: z.string().min(1).max(100) });
 
 const MASTER_USER = { id: 'master', name: 'Администратор', email: '', isMaster: true } as const;
 
@@ -43,6 +45,23 @@ export const authController = {
     });
   },
 
+  /** Создатель открывает CRM под сотрудником: токен сотрудника с пометкой, кто вошёл */
+  async impersonate(req: Request, res: Response) {
+    const { servicemanId } = parse(impersonateSchema, req.body);
+    const user = req.user!;
+    const s = await impersonationService.target(user, servicemanId);
+    const impersonatedBy = { id: user.id, name: user.name };
+    const token = signToken({
+      id: s.id, email: s.email ?? '', name: s.name, role: s.role || undefined, isMaster: false, impersonatedBy,
+    });
+    res.json({
+      data: {
+        token,
+        user: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite: await isLiteMode(), impersonatedBy },
+      },
+    });
+  },
+
   /**
    * Актуальные данные пользователя из базы — клиент обновляет по ним роль и имя.
    * lite — облегчённый режим после тревожной кнопки: клиент прячет скрытые разделы
@@ -56,6 +75,8 @@ export const authController = {
     }
     const s = await prisma.serviceman.findUnique({ where: { id: user.id } });
     if (!s) throw new AppError('Пользователь не найден', 401);
-    res.json({ data: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite } });
+    res.json({
+      data: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite, impersonatedBy: user.impersonatedBy },
+    });
   },
 };

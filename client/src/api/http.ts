@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
+import { returnToOwnAccount } from '@/utils/switchUser';
 
 const http = axios.create({
   baseURL: '/api',
@@ -35,8 +36,11 @@ http.interceptors.response.use(
     // Сессия истекла или токен отозван: выходим через стор, PrivateRoute сам уведёт на /login
     // без перезагрузки страницы. 403 и 429 — не повод разлогинивать.
     if (status === 401 && !isLoginRequest(err.config?.url)) {
-      const { token, logout } = useAuthStore.getState();
-      if (token) logout(message);
+      const { token, logout, originalAuth } = useAuthStore.getState();
+      // Под сотрудником (уволили, сменилась роль Создателя) — возвращаемся в свой аккаунт, а не на вход по SMS
+      if (token && originalAuth) {
+        returnToOwnAccount();
+      } else if (token) logout(message);
     }
     return Promise.reject(new Error(message));
   }

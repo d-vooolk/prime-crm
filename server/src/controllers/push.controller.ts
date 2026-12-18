@@ -19,6 +19,11 @@ export const pushController = {
 
   async subscribe(req: Request, res: Response) {
     const { endpoint, keys } = parse(subscriptionSchema, req.body);
+    // Под чужим аккаунтом подписку не переносим: пуши сотрудника не должны уходить на устройство Создателя
+    if (req.user!.impersonatedBy) {
+      res.json({ success: true });
+      return;
+    }
     await pushService.subscribe(req.user!, { endpoint, ...keys }, req.get('user-agent')?.slice(0, 300));
     res.json({ success: true });
   },
@@ -43,6 +48,7 @@ export const pushController = {
 
   async test(req: Request, res: Response) {
     if (!pushService.publicKey()) throw new AppError('Пуш-уведомления на сервере не настроены', 400);
+    if (req.user!.impersonatedBy) throw new AppError('Проверка недоступна под чужим аккаунтом — пуш ушёл бы на телефон сотрудника', 400);
     // Через 5 секунд: успеть свернуть приложение и проверить переход по нажатию из фона
     const userId = req.user!.id;
     setTimeout(() => {
