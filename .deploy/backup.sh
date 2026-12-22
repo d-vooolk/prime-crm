@@ -58,8 +58,10 @@ fi
 log "Файлы: $SNAP"
 
 # ─── Ротация ────────────────────────────────────────
+# Новые — по имени (в нём дата и время), а не по дате изменения: rsync переносит на снимок дату
+# самой папки uploads, она у всех снимков одна, и удалялся только что созданный
 rotate() { # каталог, сколько оставить
-  ls -1t "$1" 2>/dev/null | tail -n +"$(( $2 + 1 ))" | while read -r f; do rm -rf "${1:?}/$f"; done
+  ls -1 "$1" 2>/dev/null | sort -r | tail -n +"$(( $2 + 1 ))" | while read -r f; do rm -rf "${1:?}/$f"; done
 }
 rotate "$BACKUP_DIR/daily" "$KEEP_DAILY"
 rotate "$BACKUP_DIR/weekly" "$KEEP_WEEKLY"
