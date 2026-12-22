@@ -1,9 +1,10 @@
 #!/bin/bash
-# Еженедельный бэкап CRM (ночь с воскресенья на понедельник): дамп базы + снимок загруженных файлов (фото/видео вики и записей).
+# Бэкап CRM: дамп базы — каждую ночь, снимок загруженных файлов (фото/видео вики и записей) — раз в
+# неделю, в ночь на понедельник. Копия с файлами в другой день: WITH_FILES=1 bash .deploy/backup.sh
 # Запускается cron'ом на сервере (/etc/cron.d/prime-crm-backup, его ставит deploy.sh).
 #
 # Хранение (схема «дед-отец-сын»), чтобы не забивать диск и при этом иметь глубокую историю:
-#   daily/   — последние 7 копий, включая сделанные вручную
+#   daily/   — последние 7 копий
 #   weekly/  — по понедельникам, последние 5 недель
 #   monthly/ — первая копия месяца, последние 12 месяцев
 # Дамп базы весит ~1 МБ, так что вся история базы занимает десятки мегабайт.
@@ -30,6 +31,9 @@ if [ -f "$APP_DIR/.env" ]; then
 fi
 
 STAMP="$(date +%Y%m%d_%H%M%S)"
+if [ -z "${WITH_FILES:-}" ]; then
+  if [ "$(date +%u)" = "1" ]; then WITH_FILES=1; else WITH_FILES=0; fi
+fi
 mkdir -p "$BACKUP_DIR"/{daily,weekly,monthly,files}
 
 log() { echo "[$(date '+%F %T')] $*"; }
@@ -57,10 +61,11 @@ mv "$DUMP.tmp" "$DUMP"
 log "База: $DUMP ($(du -h "$DUMP" | cut -f1))"
 
 [ "$(date +%u)" = "1" ] && cp "$DUMP" "$BACKUP_DIR/weekly/"
-# Первая копия месяца: 1-е число редко попадает на понедельник
+# Первая копия месяца: 1-го числа копия могла не сделаться
 compgen -G "$BACKUP_DIR/monthly/prime_crm_$(date +%Y%m)*" >/dev/null || cp "$DUMP" "$BACKUP_DIR/monthly/"
 
 # ─── Файлы ──────────────────────────────────────────
+if [ "$WITH_FILES" = "1" ]; then
 STAGE="снимок файлов"
 SNAP="$BACKUP_DIR/files/$STAMP"
 LAST="$(ls -1d "$BACKUP_DIR"/files/*/ 2>/dev/null | tail -1 || true)"
@@ -70,6 +75,7 @@ else
   rsync -a "$APP_DIR/data/uploads/" "$SNAP/"
 fi
 log "Файлы: $SNAP"
+fi
 
 # ─── Ротация ────────────────────────────────────────
 # Новые — по имени (в нём дата и время), а не по дате изменения: rsync переносит на снимок дату
@@ -93,14 +99,18 @@ if [ -n "${RCLONE_REMOTE:-}" ] && command -v rclone >/dev/null; then
     mv "$BACKUP_DIR/remote.tmp" "$BACKUP_DIR/$(basename "$DUMP").enc"
     rclone moveto "$BACKUP_DIR/$(basename "$DUMP").enc" "$RCLONE_REMOTE/db/$(basename "$DUMP").enc"
     log "База зашифрована и скопирована в $RCLONE_REMOTE"
-    docker compose exec -T server node dist/cli/encryptBackup.js mirror /app/uploads /app/backups/uploads-enc </dev/null
-    rclone sync "$BACKUP_DIR/uploads-enc/" "$RCLONE_REMOTE/uploads-enc/"
-    log "Зашифрованные файлы синхронизированы с $RCLONE_REMOTE"
+    if [ "$WITH_FILES" = "1" ]; then
+      docker compose exec -T server node dist/cli/encryptBackup.js mirror /app/uploads /app/backups/uploads-enc </dev/null
+      rclone sync "$BACKUP_DIR/uploads-enc/" "$RCLONE_REMOTE/uploads-enc/"
+      log "Зашифрованные файлы синхронизированы с $RCLONE_REMOTE"
+    fi
   else
     rclone copy "$DUMP" "$RCLONE_REMOTE/db/"
     log "База скопирована в $RCLONE_REMOTE"
-    rclone sync "$APP_DIR/data/uploads/" "$RCLONE_REMOTE/uploads/"
-    log "Файлы синхронизированы с $RCLONE_REMOTE"
+    if [ "$WITH_FILES" = "1" ]; then
+      rclone sync "$APP_DIR/data/uploads/" "$RCLONE_REMOTE/uploads/"
+      log "Файлы синхронизированы с $RCLONE_REMOTE"
+    fi
   fi
   # На внешнем хранилище держим дампы за 90 дней
   rclone delete "$RCLONE_REMOTE/db/" --min-age 90d || true

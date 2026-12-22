@@ -13,12 +13,12 @@ if [ -z "${DEPLOY_UPDATED:-}" ]; then
   DEPLOY_UPDATED=1 exec bash "$SCRIPT_DIR/deploy.sh" "$@"
 fi
 
-# Бэкап не перед деплоем, а раз в неделю: ночь с воскресенья на понедельник, 03:30 по времени сервера
-# (Минск) — база + data/uploads
-echo "→ Weekly backup cron..."
+# Бэкап не перед деплоем, а в 03:30 по времени сервера (Минск): база — каждую ночь, data/uploads —
+# в ночь на понедельник (день проверяет backup.sh)
+echo "→ Backup cron..."
 cat > /etc/cron.d/prime-crm-backup <<CRON
 SHELL=/bin/bash
-30 3 * * 1 root bash $SCRIPT_DIR/.deploy/backup.sh >> /var/log/prime-crm-backup.log 2>&1
+30 3 * * * root bash $SCRIPT_DIR/.deploy/backup.sh >> /var/log/prime-crm-backup.log 2>&1
 * * * * * root bash $SCRIPT_DIR/.deploy/remote-wipe.sh >> /var/log/prime-crm-backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/prime-crm-backup
