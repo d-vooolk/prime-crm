@@ -41,7 +41,10 @@ export interface RecordFormData {
   clientId?: string;
   clientName: string;
   clientPhone: string;
+  /** Примечание к этой записи (Record.notes) */
   clientNotes?: string;
+  /** Заметка из карточки выбранного клиента — только показывается */
+  clientCardNotes?: string;
   // Авто
   carId?: string;
   carBrandId: string;

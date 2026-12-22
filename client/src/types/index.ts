@@ -51,7 +51,7 @@ export interface Car {
 
 export type RecordStatus = 'ACTIVE' | 'CLOSED' | 'CANCELLED';
 
-export type SmsType = 'ON_CREATE' | 'REMINDER' | 'CAR_READY' | 'REVIEW_REQUEST';
+export type SmsType = 'ON_CREATE' | 'REMINDER' | 'CAR_READY' | 'REVIEW_REQUEST' | 'RESCHEDULED';
 
 export interface SmsLog {
   id: string;
@@ -77,6 +77,7 @@ export interface SmsSettings {
   onCreateTemplate: string;
   reminderTemplate: string;
   carReadyTemplate: string;
+  rescheduleTemplate: string;
   reviewRequestTemplate: string;
 }
 

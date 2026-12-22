@@ -82,10 +82,6 @@ export const bookingApi = {
   reject: (id: string, reason?: string) =>
     http.post<{ data: BookingProposal }>(`/booking/proposals/${id}/reject`, { reason }).then(r => r.data.data),
 
-  /** Привязать запись, созданную из окна с данными предложения */
-  attachRecord: (id: string, recordId: string) =>
-    http.post<{ data: BookingProposal }>(`/booking/proposals/${id}/record`, { recordId }).then(r => r.data.data),
-
   dayLoads: (days: number) =>
     http.get<{ data: DayLoad[] }>('/booking/load', { params: { days } }).then(r => r.data.data),
 

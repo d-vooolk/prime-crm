@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { normalizePlate } from '../utils/plate';
 
 /**
  * Машина из старой программы, которой не нашлось в справочнике (bootstrap/legacyVisitsImport.ts, freeTextCar):
@@ -35,4 +36,22 @@ export function existingCarUpdate(
     data.generationName = car.generationName ?? null;
   }
   return data;
+}
+
+/**
+ * Какую из машин клиента той же марки, модели и года взять для записи; null — завести новую.
+ * Одинаковых машин у клиента (юрлица) может быть несколько, их различает гос. номер:
+ * другой номер — другая машина, иначе он переписал бы номер первой и в её старых записях.
+ */
+export function pickClientCar<T extends { id: string; plateNumber: string | null }>(
+  cars: T[],
+  wanted: { id?: string; plateNumber?: string },
+): T | null {
+  const chosen = cars.find(c => c.id === wanted.id);
+  const withoutPlate = cars.find(c => !normalizePlate(c.plateNumber ?? ''));
+  const plate = normalizePlate(wanted.plateNumber ?? '');
+  if (!plate) return chosen ?? withoutPlate ?? cars[0] ?? null;
+  const same = cars.find(c => normalizePlate(c.plateNumber ?? '') === plate);
+  if (same) return same;
+  return chosen && !normalizePlate(chosen.plateNumber ?? '') ? chosen : withoutPlate ?? null;
 }

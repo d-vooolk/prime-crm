@@ -112,10 +112,18 @@ export function scheduledAtIso(date: string, time: string): string {
   return scheduledAt.toISOString();
 }
 
+/** Запись переносят на другое (ещё не наступившее) время — клиенту можно отправить SMS */
+export function isRescheduled(data: Pick<RecordFormData, 'date' | 'time'>, original: Pick<CrmRecord, 'status' | 'scheduledAt'>, now = new Date()): boolean {
+  if (original.status !== 'ACTIVE' || !data.date || !data.time) return false;
+  const next = dayjs(scheduledAtIso(data.date, data.time));
+  return !next.isSame(original.scheduledAt, 'minute') && next.isAfter(now);
+}
+
 export function buildRecordPayload(data: RecordFormData, clientId: string): CreateRecordDto {
   return {
     clientId,
     car: {
+      id: data.carId,
       brand: data.carBrand,
       brandId: data.carBrandId,
       model: data.carModel,

@@ -13,19 +13,26 @@ interface Props {
   onChange: (data: Partial<RecordFormData>) => void;
   /** Клиента выбрали из подсказок по телефону */
   onSelectClient: (client: Client) => void;
+  /** Номер выбранного клиента изменили — снять выбор; не задано — правят номер клиента записи */
+  onResetClient?: () => void;
 }
 
 /** Телефон с поиском клиента, ФИО, примечание и переключатель «юр. лицо» */
-export const ClientFields: React.FC<Props> = ({ data, onChange, onSelectClient }) => {
+export const ClientFields: React.FC<Props> = ({ data, onChange, onSelectClient, onResetClient }) => {
   const notify = useNotify();
   const [suggestions, setSuggestions] = useState<Client[]>([]);
   // Номер последнего поиска: ответы на устаревшие запросы (печатают быстро) отбрасываем
   const searchSeq = useRef(0);
 
   const handlePhoneSearch = useCallback(async (phone: string) => {
+    const digits = phone.replace(/\D/g, '');
+    if (onResetClient && data.clientId && digits !== data.clientPhone.replace(/\D/g, '')) {
+      onResetClient();
+      notify.toast.info({ content: 'Номер изменён — запись будет на клиента с новым номером', key: 'client-phone-reset' });
+    }
     onChange({ clientPhone: phone });
     const seq = ++searchSeq.current;
-    if (phone.replace(/\D/g, '').length < 7) {
+    if (digits.length < 7) {
       setSuggestions([]);
       return;
     }
@@ -38,7 +45,7 @@ export const ClientFields: React.FC<Props> = ({ data, onChange, onSelectClient }
       // Один key — при наборе номера ошибка не размножится на каждую цифру
       notify.toast.error({ content: `Поиск клиента не удался: ${getErrorMessage(e)}`, key: 'client-phone-search' });
     }
-  }, [onChange, notify]);
+  }, [onChange, onResetClient, data.clientId, data.clientPhone, notify]);
 
   const handleSelect = (clientId: string) => {
     const client = suggestions.find(c => c.id === clientId);
@@ -91,7 +98,10 @@ export const ClientFields: React.FC<Props> = ({ data, onChange, onSelectClient }
 
       <Row gutter={16}>
         <Col xs={24} sm={12}>
-          <Form.Item label="Примечание (только для вас)">
+          <Form.Item
+            label="Примечание к записи (только для вас)"
+            extra={data.clientCardNotes ? `Заметка о клиенте: ${data.clientCardNotes}` : undefined}
+          >
             <Input.TextArea
               value={data.clientNotes}
               onChange={e => onChange({ clientNotes: e.target.value })}

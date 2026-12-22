@@ -6,8 +6,8 @@ import { Step1Client } from './steps/Step1Client';
 import { Step2Services } from './steps/Step2Services';
 import { Step3Summary } from './steps/Step3Summary';
 import { RecordFormData, emptyFormData } from './types';
-import { buildRecordPayload, missingClientFields, recordToFormData } from './recordForm';
-import { recordsApi } from '@/api/records.api';
+import { buildRecordPayload, isRescheduled, missingClientFields, recordToFormData } from './recordForm';
+import { recordsApi, RecordOrigin } from '@/api/records.api';
 import { clientsApi } from '@/api/clients.api';
 import { useNotify } from '@/hooks/useNotify';
 import { Record as CrmRecord } from '@/types';
@@ -25,8 +25,8 @@ interface Props {
   initialClient?: { name: string; phone: string };
   /** Новая запись, заполненная заранее (предложение ИИ-бота): дата, время, услуги */
   initialData?: Partial<RecordFormData>;
-  /** Новая запись сохранена — например, чтобы привязать её к заявке */
-  onCreated?: (record: CrmRecord) => void;
+  /** Заявка или предложение бота, по которым создаётся запись: одну не оформят дважды */
+  origin?: RecordOrigin;
 }
 
 const STEPS = [
@@ -36,7 +36,7 @@ const STEPS = [
 ];
 
 export const RecordModal: React.FC<Props> = ({
-  open, onClose, onSuccess, initialDate, editRecord, onSavedClosed, initialClient, initialData, onCreated,
+  open, onClose, onSuccess, initialDate, editRecord, onSavedClosed, initialClient, initialData, origin,
 }) => {
   const screens = useBreakpoint();
   const isMobile = !screens.md;
@@ -50,6 +50,8 @@ export const RecordModal: React.FC<Props> = ({
     ...initialData,
   });
   const [data, setData] = useState<RecordFormData>(blankData);
+  // SMS клиенту о переносе — по умолчанию отправляется, галочка на последнем шаге
+  const [notifyReschedule, setNotifyReschedule] = useState(true);
 
   useEffect(() => {
     if (open) {
@@ -57,6 +59,7 @@ export const RecordModal: React.FC<Props> = ({
       resetViewportShift();
       setData(editRecord ? recordToFormData(editRecord) : blankData());
       setStep(0);
+      setNotifyReschedule(true);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -71,6 +74,7 @@ export const RecordModal: React.FC<Props> = ({
   };
 
   const isClosed = editRecord?.status === 'CLOSED';
+  const rescheduled = !!editRecord && isRescheduled(data, editRecord);
 
   const validateStep = (): boolean => {
     if (step === 0) {
@@ -110,7 +114,10 @@ export const RecordModal: React.FC<Props> = ({
           name: data.clientName,
           phone: data.clientPhone,
         });
-        await recordsApi.update(editRecord.id, buildPayload(editRecord.clientId));
+        await recordsApi.update(editRecord.id, {
+          ...buildPayload(editRecord.clientId),
+          notifyReschedule: rescheduled && notifyReschedule,
+        });
         if (editRecord.status === 'CLOSED' && onSavedClosed) {
           handleClose();
           onSavedClosed();
@@ -121,20 +128,20 @@ export const RecordModal: React.FC<Props> = ({
         let clientId = data.clientId;
         if (!clientId) {
           const existing = await clientsApi.searchByPhone(data.clientPhone);
-          if (existing.length > 0) {
-            clientId = existing[0].id;
+          const digits = data.clientPhone.replace(/\D/g, '');
+          const same = existing.find(c => c.phone.replace(/\D/g, '') === digits);
+          if (same) {
+            clientId = same.id;
           } else {
             const created = await clientsApi.create({
               name: data.clientName,
               phone: data.clientPhone,
-              notes: data.clientNotes,
             });
             clientId = created.id;
           }
         }
-        const created = await recordsApi.create(buildPayload(clientId));
+        await recordsApi.create({ ...buildPayload(clientId), ...origin });
         notify.success('Запись создана');
-        onCreated?.(created);
       }
       onSuccess();
       handleClose();
@@ -189,9 +196,14 @@ export const RecordModal: React.FC<Props> = ({
         </div>
 
         <Form layout="vertical" className={styles.content}>
-          {step === 0 && <Step1Client data={data} onChange={handleChange} />}
+          {step === 0 && <Step1Client data={data} onChange={handleChange} editing={!!editRecord} />}
           {step === 1 && <Step2Services data={data} onChange={handleChange} prepaymentLocked={isClosed} sidesOptional={isClosed} />}
-          {step === 2 && <Step3Summary data={data} />}
+          {step === 2 && (
+            <Step3Summary
+              data={data}
+              reschedule={rescheduled ? { notify: notifyReschedule, onChange: setNotifyReschedule } : undefined}
+            />
+          )}
         </Form>
 
         <div className={styles.footer}>

@@ -1,4 +1,4 @@
-import type { Deal, Record, ServicemanSplitEntry } from '@/types';
+import type { Deal, ForeignCurrency, Record, ServicemanSplitEntry } from '@/types';
 import { roundMoney } from '@/utils/formatters';
 import type { ItemSide } from '@/utils/itemSide';
 
@@ -21,6 +21,10 @@ export interface ItemRow {
   side?: ItemSide | null;
   prepaidAmount: number;
   prepaidByCard: boolean;
+  /** Предоплата в валюте: без этих полей сервер посчитал бы её наличными рублями */
+  prepaidCurrency: ForeignCurrency | null;
+  prepaidCurrencyAmount: number | null;
+  prepaidRate: number | null;
 }
 
 /**
@@ -52,6 +56,9 @@ export function buildItemRows(record: Pick<Record, 'items' | 'serviceman'>): Ite
       side: i.side ?? null,
       prepaidAmount: i.prepaidAmount ?? 0,
       prepaidByCard: i.prepaidByCard ?? false,
+      prepaidCurrency: i.prepaidCurrency ?? null,
+      prepaidCurrencyAmount: i.prepaidCurrencyAmount ?? null,
+      prepaidRate: i.prepaidRate ?? null,
     };
   });
 }

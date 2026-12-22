@@ -177,6 +177,9 @@ export const CloseRecordModal: React.FC<Props> = ({ record, open, onClose, onSuc
           side: i.side ?? null,
           prepaidAmount: i.prepaidAmount,
           prepaidByCard: i.prepaidByCard,
+          prepaidCurrency: i.prepaidCurrency,
+          prepaidCurrencyAmount: i.prepaidCurrencyAmount,
+          prepaidRate: i.prepaidRate,
         })),
       });
 

@@ -7,12 +7,14 @@ interface Props {
   /** Внесённая предоплата — по умолчанию вся остаётся в кассе */
   prepaidCash: number;
   prepaidCard: number;
+  /** Предоплата в валюте («100 USD») — уже в капитале, здесь не возвращается */
+  prepaidCurrency: string[];
   onCancel: () => void;
   onConfirm: (retainCash: number, retainCard: number) => void;
 }
 
 /** Отмена записи с предоплатой: сколько оставить в кассе наличными и по РС */
-export const CancelPrepaidModal: React.FC<Props> = ({ open, prepaidCash, prepaidCard, onCancel, onConfirm }) => {
+export const CancelPrepaidModal: React.FC<Props> = ({ open, prepaidCash, prepaidCard, prepaidCurrency, onCancel, onConfirm }) => {
   const [retainedCash, setRetainedCash] = useState(0);
   const [retainedCard, setRetainedCard] = useState(0);
 
@@ -34,8 +36,15 @@ export const CancelPrepaidModal: React.FC<Props> = ({ open, prepaidCash, prepaid
       width={400}
     >
       <p className={styles.hint}>
-        По этой записи есть предоплата. Укажите, какую сумму оставить в кассе.
+        {prepaidCash > 0 || prepaidCard > 0
+          ? 'По этой записи есть предоплата. Укажите, какую сумму оставить: остальное считается возвратом клиенту.'
+          : 'По этой записи есть предоплата в валюте.'}
       </p>
+      {prepaidCurrency.length > 0 && (
+        <p className={styles.hint}>
+          Валюта ({prepaidCurrency.join(', ')}) уже в капитале и при отмене остаётся там. Если возвращаете её клиенту — выдайте из капитала.
+        </p>
+      )}
       {prepaidCash > 0 && (
         <Form.Item label="Наличные (оставить в кассе)">
           <InputNumber

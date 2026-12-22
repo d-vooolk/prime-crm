@@ -201,6 +201,10 @@ export const SmsTab: React.FC = () => {
             <Input.TextArea rows={3} placeholder="Напоминаем о записи завтра {{date}} в {{time}}..." />
           </Form.Item>
 
+          <Form.Item label="Шаблон при переносе записи" name="rescheduleTemplate" rules={requiredRule}>
+            <Input.TextArea rows={3} placeholder="Здравствуйте, {{clientName}}! Ваша запись перенесена на {{date}} в {{time}}..." />
+          </Form.Item>
+
           <Form.Item label="Шаблон «Авто готово»" name="carReadyTemplate" rules={requiredRule}>
             <Input.TextArea rows={3} placeholder="Здравствуйте, {{clientName}}! Ваш {{carBrand}} {{carModel}} готов к выдаче..." />
           </Form.Item>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyFormData, RecordFormData, SelectedService } from './types';
-import { buildRecordPayload, missingClientFields, scheduledAtIso, servicemanAssignment } from './recordForm';
+import { buildRecordPayload, isRescheduled, missingClientFields, scheduledAtIso, servicemanAssignment } from './recordForm';
 
 const item = (over: Partial<SelectedService> = {}): SelectedService => ({
   serviceId: 's1', serviceName: 'Услуга', categoryName: 'Кат', price: 100, quantity: 1, estimatedTime: 30, ...over,
@@ -65,5 +65,20 @@ describe('buildRecordPayload', () => {
       serviceId: 's1', price: 100, quantity: 2, equipmentId: undefined, side: null,
       prepaidAmount: 0, prepaidByCard: false, prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null,
     }]);
+  });
+});
+
+describe('isRescheduled', () => {
+  const now = new Date(2025, 4, 1);
+  const original = { status: 'ACTIVE' as const, scheduledAt: scheduledAtIso(filled.date, filled.time) };
+  it('время то же — не перенос', () => {
+    expect(isRescheduled(filled, original, now)).toBe(false);
+  });
+  it('другое время активной записи — перенос', () => {
+    expect(isRescheduled({ ...filled, time: '15:00' }, original, now)).toBe(true);
+  });
+  it('закрытая запись или прошедшее время — без SMS', () => {
+    expect(isRescheduled({ ...filled, time: '15:00' }, { ...original, status: 'CLOSED' }, now)).toBe(false);
+    expect(isRescheduled({ ...filled, time: '15:00' }, original, new Date(2025, 5, 1))).toBe(false);
   });
 });

@@ -12,10 +12,12 @@ import { ScheduleFields } from '../../parts/ScheduleFields';
 interface Props {
   data: RecordFormData;
   onChange: (data: Partial<RecordFormData>) => void;
+  /** Правка записи: телефон — это правка номера её клиента, а не выбор другого */
+  editing?: boolean;
 }
 
 /** Шаг 1: клиент, юр. лицо, автомобиль и время записи */
-export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
+export const Step1Client: React.FC<Props> = ({ data, onChange, editing }) => {
   const [selectedClientCars, setSelectedClientCars] = useState<Car[]>([]);
 
   const handleSelectClient = (client: Client) => {
@@ -23,9 +25,16 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
       clientId: client.id,
       clientName: client.name,
       clientPhone: client.phone,
-      clientNotes: client.notes,
+      // Заметка о клиенте — отдельно: примечание записи (в т.ч. от бота) она не заменяет
+      clientCardNotes: client.notes,
     });
     setSelectedClientCars(client.cars || []);
+  };
+
+  // Номер выбранного клиента исправили — это уже другой человек: без сброса запись и SMS ушли бы прежнему
+  const handleClientReset = () => {
+    onChange({ clientId: undefined, clientCardNotes: undefined, carId: undefined });
+    setSelectedClientCars([]);
   };
 
   /**
@@ -34,9 +43,10 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
    */
   const selectSameCar = (cars: Car[]) => {
     if (data.carId || !data.carBrandId || !data.carModelId) return;
-    const same = cars.find(car => car.brandId === data.carBrandId && car.modelId === data.carModelId
+    const same = cars.filter(car => car.brandId === data.carBrandId && car.modelId === data.carModelId
       && (!data.carGenerationId || car.generationId === data.carGenerationId));
-    if (same) handleSelectExistingCar(same);
+    // Одинаковых машин несколько — выбирает администратор
+    if (same.length === 1) handleSelectExistingCar(same[0]);
   };
 
   // Окно открыли с готовым номером (заявка с сайта): клиент с таким номером уже есть —
@@ -74,6 +84,7 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
   };
 
   const isCarSelected = (car: Car) =>
+    (!data.carId || data.carId === car.id) &&
     data.carBrandId === car.brandId &&
     data.carModelId === car.modelId &&
     data.carYear === car.year;
@@ -81,7 +92,7 @@ export const Step1Client: React.FC<Props> = ({ data, onChange }) => {
   return (
     <div>
       <SectionDivider>Данные клиента</SectionDivider>
-      <ClientFields data={data} onChange={onChange} onSelectClient={handleSelectClient} />
+      <ClientFields data={data} onChange={onChange} onSelectClient={handleSelectClient} onResetClient={editing ? undefined : handleClientReset} />
 
       {data.isLegalEntity && <LegalEntityFields data={data} onChange={onChange} />}
 

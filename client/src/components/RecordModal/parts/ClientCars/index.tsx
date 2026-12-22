@@ -34,7 +34,7 @@ export const ClientCars: React.FC<Props> = ({ cars, isSelected, onSelect }) => (
             <CarOutlined className={styles.icon} />
             <div>
               <div className={styles.name}>{car.brand} {car.model}</div>
-              <div className={styles.year}>{legacy ? 'Нет в справочнике' : car.year}</div>
+              <div className={styles.year}>{legacy ? 'Нет в справочнике' : [car.year, car.plateNumber].filter(Boolean).join(' · ')}</div>
             </div>
           </div>
         </Card>

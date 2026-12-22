@@ -29,10 +29,11 @@ export function pickActTemplate(record: Pick<Record, 'items'>, actTemplates: Doc
     ?? defaultActTemplate(actTemplates);
 }
 
-/** Предоплата по записи отдельно наличными и по РС */
+/** Рублёвая предоплата по записи отдельно наличными и по РС; валютная — в капитале, через кассу не возвращается */
 export function prepaidByMethod(record: Pick<Record, 'items'>) {
+  const items = record.items.filter(i => !i.prepaidCurrency);
   return {
-    cash: record.items.reduce((s, i) => s + (!i.prepaidByCard ? (i.prepaidAmount || 0) : 0), 0),
-    card: record.items.reduce((s, i) => s + (i.prepaidByCard ? (i.prepaidAmount || 0) : 0), 0),
+    cash: items.reduce((s, i) => s + (!i.prepaidByCard ? (i.prepaidAmount || 0) : 0), 0),
+    card: items.reduce((s, i) => s + (i.prepaidByCard ? (i.prepaidAmount || 0) : 0), 0),
   };
 }

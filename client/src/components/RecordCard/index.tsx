@@ -24,6 +24,7 @@ const SMS_LABELS: Record<SmsType, string> = {
   REMINDER: 'SMS напоминание',
   CAR_READY: 'SMS «Авто готово»',
   REVIEW_REQUEST: 'SMS запрос отзыва',
+  RESCHEDULED: 'SMS о переносе',
 };
 
 export const RecordCard: React.FC<Props> = ({ record, onClick }) => {

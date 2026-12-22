@@ -86,6 +86,7 @@ const smsSettingsSchema = z.object({
   onCreateTemplate: z.string().max(2000),
   reminderTemplate: z.string().max(2000),
   carReadyTemplate: z.string().max(2000),
+  rescheduleTemplate: z.string().max(2000),
   reviewRequestTemplate: z.string().max(2000),
 }).partial();
 

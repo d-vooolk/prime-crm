@@ -1,5 +1,5 @@
 import React from 'react';
-import { Descriptions, Tag, Divider } from 'antd';
+import { Checkbox, Descriptions, Tag, Divider } from 'antd';
 import dayjs from 'dayjs';
 import { formatPrice } from '@/utils/formatters';
 import { RecordFormData } from '../../types';
@@ -10,10 +10,12 @@ import styles from './Step3Summary.module.scss';
 
 interface Props {
   data: RecordFormData;
+  /** Запись переносят на другое время: отправить ли клиенту SMS */
+  reschedule?: { notify: boolean; onChange: (notify: boolean) => void };
 }
 
 /** Шаг 3: итог записи перед сохранением */
-export const Step3Summary: React.FC<Props> = ({ data }) => {
+export const Step3Summary: React.FC<Props> = ({ data, reschedule }) => {
   const { total, totalPrepaid, remaining } = servicesTotals(data.services);
 
   return (
@@ -63,6 +65,11 @@ export const Step3Summary: React.FC<Props> = ({ data }) => {
         <Descriptions.Item label="Время">{data.time || '—'}</Descriptions.Item>
         <Descriptions.Item label="Мастер">{data.serviceman || '—'}</Descriptions.Item>
       </Descriptions>
+      {reschedule && (
+        <Checkbox checked={reschedule.notify} onChange={e => reschedule.onChange(e.target.checked)}>
+          Отправить клиенту SMS о переносе
+        </Checkbox>
+      )}
 
       {data.clientNotes && (
         <>

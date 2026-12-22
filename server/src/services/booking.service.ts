@@ -1,4 +1,4 @@
-import { prisma } from '../prisma/client';
+import { prisma, DbClient } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import type { AuthPayload } from '../middleware/auth.middleware';
 import { ROLES } from '../utils/roles';
@@ -193,7 +193,19 @@ export const bookingService = {
     return (await withServices([updated]))[0];
   },
 
-  /** «Записать»: запись уже создана из окна с данными предложения — привязываем её */
+  /**
+   * Закрепить предложение за записью — в транзакции создания записи. Уже обработано другим
+   * менеджером — ошибка, и вторая запись (со второй SMS клиенту) не создаётся
+   */
+  async claim(db: DbClient, id: string, recordId: string, user: AuthPayload) {
+    const { count } = await db.bookingProposal.updateMany({
+      where: { id, status: 'PENDING' },
+      data: { status: 'RECORDED', recordId, handledAt: new Date(), handledByName: user.name },
+    });
+    if (count === 0) throw new AppError('Это предложение уже обработал другой сотрудник — обновите список', 409);
+  },
+
+  /** Привязка отдельным запросом — для открытых вкладок прежней версии: сейчас предложение приходит в создание записи */
   async attachRecord(id: string, recordId: string, user: AuthPayload) {
     const [proposal, record] = await Promise.all([
       prisma.bookingProposal.findUnique({ where: { id } }),
@@ -202,11 +214,8 @@ export const bookingService = {
     if (!proposal) throw new AppError('Предложение не найдено', 404);
     if (!record) throw new AppError('Запись не найдена', 404);
     if (proposal.status === 'RECORDED' && proposal.recordId === recordId) return (await withServices([proposal]))[0];
-    if (proposal.status !== 'PENDING') throw new AppError('Предложение уже обработано', 400);
-    const updated = await prisma.bookingProposal.update({
-      where: { id },
-      data: { status: 'RECORDED', recordId, handledAt: new Date(), handledByName: user.name },
-    });
+    await bookingService.claim(prisma, id, recordId, user);
+    const updated = await prisma.bookingProposal.findUniqueOrThrow({ where: { id } });
     liveEvents.publish({ type: 'booking' });
     return (await withServices([updated]))[0];
   },

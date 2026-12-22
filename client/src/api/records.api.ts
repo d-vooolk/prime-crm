@@ -28,6 +28,8 @@ export interface CompanySuggestion {
 export interface CreateRecordDto {
   clientId: string;
   car: {
+    /** Выбранная машина клиента — различает одинаковые машины без номера */
+    id?: string;
     brand: string;
     brandId: string;
     model: string;
@@ -69,6 +71,12 @@ export interface CreateRecordDto {
   executorSignatoryBasis?: string;
   clientSourceId?: string | null;
   items: Array<{ serviceId: string; price: number; quantity: number; netProfit?: number; servicemanName?: string | null; equipmentId?: string; servicemanSplit?: ServicemanSplitEntry[] | null; side?: ItemSide | null; prepaidAmount?: number; prepaidByCard?: boolean; prepaidCurrency?: ForeignCurrency | null; prepaidCurrencyAmount?: number | null; prepaidRate?: number | null }>;
+}
+
+/** Из чего оформлена запись: заявка с сайта или предложение ИИ-бота — закрепляются за ней при создании */
+export interface RecordOrigin {
+  siteLeadId?: string;
+  bookingProposalId?: string;
 }
 
 export interface CloseDealDto {
@@ -124,10 +132,10 @@ export const recordsApi = {
   deleteMedia: (recordId: string, mediaId: string) =>
     http.delete(`/records/${recordId}/media/${mediaId}`),
 
-  create: (data: CreateRecordDto) =>
+  create: (data: CreateRecordDto & RecordOrigin) =>
     http.post<{ data: Record }>('/records', data).then(r => r.data.data),
 
-  update: (id: string, data: Partial<CreateRecordDto>) =>
+  update: (id: string, data: Partial<CreateRecordDto> & { notifyReschedule?: boolean }) =>
     http.patch<{ data: Record }>(`/records/${id}`, data).then(r => r.data.data),
 
   close: (id: string, data: CloseDealDto) =>

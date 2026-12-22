@@ -18,6 +18,8 @@ export interface SiteLead {
   handledByName: string | null;
   recordId: string | null;
   createdAt: string;
+  /** Источник «Сайт» из справочника */
+  clientSourceId: string | null;
 }
 
 export const siteLeadsApi = {
@@ -29,8 +31,4 @@ export const siteLeadsApi = {
 
   setDone: (id: string, done: boolean) =>
     http.post<{ data: SiteLead }>(`/site-leads/${id}/done`, { done }).then(r => r.data.data),
-
-  /** Привязать созданную запись: фото заявки уходят в «Фото и видео» записи */
-  attachRecord: (id: string, recordId: string) =>
-    http.post<{ data: SiteLead }>(`/site-leads/${id}/record`, { recordId }).then(r => r.data.data),
 };

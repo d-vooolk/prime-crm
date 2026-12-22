@@ -38,6 +38,8 @@ const itemSchema = z.object({
 });
 
 const carSchema = z.object({
+  // Выбранная машина клиента — различает одинаковые машины без номера
+  id: nullToUndefined(z.string().max(100).optional()),
   brand: z.string().trim().min(1, 'Не выбрана марка').max(100),
   brandId: z.coerce.string().min(1),
   model: z.string().trim().min(1, 'Не выбрана модель').max(100),
@@ -72,8 +74,17 @@ const recordFields = {
   ...legalFields,
 };
 
-const createSchema = z.object(recordFields);
-const updateSchema = z.object(recordFields).omit({ clientId: true }).partial();
+const createSchema = z.object({
+  ...recordFields,
+  // Из чего оформлена запись: заявка с сайта или предложение ИИ-бота
+  siteLeadId: z.string().max(100).optional(),
+  bookingProposalId: z.string().max(100).optional(),
+});
+const updateSchema = z.object({
+  ...recordFields,
+  // Отправить клиенту SMS, если изменились дата или время
+  notifyReschedule: z.boolean(),
+}).omit({ clientId: true }).partial();
 
 const closeSchema = z.object({
   finalPrice: money('Некорректная итоговая сумма'),
@@ -185,19 +196,19 @@ export const recordsController = {
 
   async create(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = parse(createSchema, req.body);
+      const { siteLeadId, bookingProposalId, ...data } = parse(createSchema, req.body);
       // Облегчённый режим (после тревожной кнопки): все приходы — по РС
       if (await isLiteMode()) data.items = cashlessItems(data.items);
-      const record = await recordsService.create(data);
+      const record = await recordsService.create(data, { siteLeadId, bookingProposalId, user: req.user! });
       res.status(201).json({ data: record });
     } catch (e) { next(e); }
   },
 
   async update(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = parse(updateSchema, req.body);
+      const { notifyReschedule, ...data } = parse(updateSchema, req.body);
       if (data.items && await isLiteMode()) data.items = cashlessItems(data.items);
-      const record = await recordsService.update(String(req.params.id), data);
+      const record = await recordsService.update(String(req.params.id), data, { notifyReschedule });
       res.json({ data: record });
     } catch (e) { next(e); }
   },

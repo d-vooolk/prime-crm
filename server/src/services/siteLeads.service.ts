@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { prisma } from '../prisma/client';
+import { prisma, DbClient } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import type { AuthPayload } from '../middleware/auth.middleware';
 import { RECORD_MEDIA_DIR, SITE_LEAD_MEDIA_DIR, SITE_LEAD_MEDIA_URL } from '../utils/uploads';
@@ -67,7 +67,13 @@ export const siteLeadsService = {
       orderBy: status === 'new' ? { createdAt: 'desc' } : { handledAt: 'desc' },
       take: status === 'new' ? undefined : 100,
     });
-    return leads.map(withUrls);
+    // Источник клиента для записи по заявке — «Сайт» из справочника
+    const source = await prisma.clientSource.findFirst({
+      where: { isActive: true, name: { contains: 'сайт', mode: 'insensitive' } },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true },
+    });
+    return leads.map(lead => ({ ...withUrls(lead), clientSourceId: source?.id ?? null }));
   },
 
   async newCount() {
@@ -89,25 +95,21 @@ export const siteLeadsService = {
   },
 
   /**
-   * «Записать»: запись уже создана из окна с предзаполненным клиентом — привязываем её
-   * к заявке, а фото заявки копируем в «Фото и видео» записи (сжимаются как обычные)
+   * Закрепить заявку за записью — в транзакции создания записи. Заявку уже оформил другой
+   * менеджер — ошибка, и вторая запись (со второй SMS клиенту) не создаётся
    */
-  async attachRecord(id: string, recordId: string, user: AuthPayload) {
-    const [lead, record] = await Promise.all([
-      prisma.siteLead.findUnique({ where: { id } }),
-      prisma.record.findUnique({ where: { id: recordId }, select: { id: true } }),
-    ]);
-    if (!lead) throw new AppError('Заявка не найдена', 404);
-    if (!record) throw new AppError('Запись не найдена', 404);
-    // Повторный запрос (сеть моргнула) не должен второй раз копировать фото
-    if (lead.status === 'RECORDED' && lead.recordId === recordId) return withUrls(lead);
-
-    const updated = await prisma.siteLead.update({
-      where: { id },
+  async claim(db: DbClient, id: string, recordId: string, user: AuthPayload) {
+    const { count } = await db.siteLead.updateMany({
+      where: { id, status: { not: 'RECORDED' } },
       data: { status: 'RECORDED', recordId, handledAt: new Date(), handledByName: user.name },
     });
+    if (count === 0) throw new AppError('Эту заявку уже записал другой сотрудник — обновите список', 409);
+  },
 
-    for (const [i, photo] of lead.photos.entries()) {
+  /** Фото заявки — копией в «Фото и видео» записи (сжимаются как обычные) */
+  async copyPhotos(id: string, recordId: string, user: AuthPayload) {
+    const lead = await prisma.siteLead.findUnique({ where: { id }, select: { photos: true } });
+    for (const [i, photo] of (lead?.photos ?? []).entries()) {
       // Копия, а не перенос: у заявки и записи свои файлы и свой срок хранения
       const ext = path.extname(photo);
       const filename = randomName('photo', ext);
@@ -119,6 +121,20 @@ export const siteLeadsService = {
         logger.warn('Заявка с сайта: фото не перенеслось в запись', { id, recordId, err });
       }
     }
-    return withUrls(updated);
+  },
+
+  /** Привязка отдельным запросом — для открытых вкладок прежней версии: сейчас заявка приходит в создание записи */
+  async attachRecord(id: string, recordId: string, user: AuthPayload) {
+    const [lead, record] = await Promise.all([
+      prisma.siteLead.findUnique({ where: { id } }),
+      prisma.record.findUnique({ where: { id: recordId }, select: { id: true } }),
+    ]);
+    if (!lead) throw new AppError('Заявка не найдена', 404);
+    if (!record) throw new AppError('Запись не найдена', 404);
+    // Повторный запрос (сеть моргнула) не должен второй раз копировать фото
+    if (lead.status === 'RECORDED' && lead.recordId === recordId) return withUrls(lead);
+    await siteLeadsService.claim(prisma, id, recordId, user);
+    await siteLeadsService.copyPhotos(id, recordId, user);
+    return withUrls(await prisma.siteLead.findUniqueOrThrow({ where: { id } }));
   },
 };

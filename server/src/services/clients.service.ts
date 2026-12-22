@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { parseDay, nextDay } from '../utils/date';
+import { normalizePlate, PLATE_CYR, PLATE_LAT } from '../utils/plate';
 
 /** Фильтры списка клиентов (GET /api/clients). Все поля необязательные и комбинируются через И. */
 export interface ClientsFilter {
@@ -38,20 +39,6 @@ function buildRecordWhere(filter: ClientsFilter): Prisma.RecordWhereInput | null
     ...((filter.from || filter.to) && { scheduledAt }),
     ...(filter.serviceId && { items: { some: { serviceId: filter.serviceId } } }),
   };
-}
-
-// Буквы, которые на номерах пишут то кириллицей, то латиницей
-const PLATE_CYR = 'АВЕКМНОРСТХУІ';
-const PLATE_LAT = 'ABEKMHOPCTXYI';
-
-/** Приводит госномер к виду для сравнения: верхний регистр, латиница, только буквы и цифры. */
-export function normalizePlate(value: string): string {
-  let out = '';
-  for (const ch of value.toUpperCase()) {
-    const i = PLATE_CYR.indexOf(ch);
-    out += i >= 0 ? PLATE_LAT[i] : ch;
-  }
-  return out.replace(/[^0-9A-ZА-ЯЁ]/g, '');
 }
 
 /**

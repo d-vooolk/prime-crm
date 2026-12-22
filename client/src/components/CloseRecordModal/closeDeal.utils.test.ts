@@ -25,7 +25,8 @@ const record = (items: RecordItem[]): Pick<Record, 'items' | 'serviceman'> => ({
 const row = (patch: Partial<ItemRow> = {}): ItemRow => ({
   serviceId: 's1', itemId: 'i1', serviceName: 'Услуга', categoryName: '', price: 100, quantity: 1,
   estimatedTime: 0, netProfit: 100, servicemanName: 'Иван', hasEquipment: false, isProduct: false,
-  split: null, prepaidAmount: 0, prepaidByCard: false, ...patch,
+  split: null, prepaidAmount: 0, prepaidByCard: false,
+  prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null, ...patch,
 });
 
 describe('buildItemRows', () => {
@@ -34,6 +35,11 @@ describe('buildItemRows', () => {
     expect(r.servicemanName).toBe('Иван');
     expect(r.netProfit).toBe(150);
     expect(r.categoryName).toBe('Фары');
+  });
+
+  it('валютная предоплата остаётся валютной', () => {
+    const prepaid = { prepaidAmount: 300, prepaidCurrency: 'USD' as const, prepaidCurrencyAmount: 100, prepaidRate: 3 };
+    expect(buildItemRows(record([item(prepaid)]))[0]).toMatchObject(prepaid);
   });
 
   it('вычитает розничную цену оборудования из прибыли', () => {

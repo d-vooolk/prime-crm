@@ -1,4 +1,4 @@
-import { Prisma, CashTransactionType } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma, DbClient } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { startOfDay, endOfDay } from '../utils/date';
@@ -17,7 +17,13 @@ import { effectiveSalaryMonth, SalaryMonth } from './salaryRates';
 import {
   CurrencyPart, currencyAccountingService, currencyPartsByn, parseCurrencyParts,
 } from './currencyAccounting.service';
-import { existingCarUpdate, isLegacyCar, LEGACY_CAR_ERROR } from './recordCar.logic';
+import { existingCarUpdate, isLegacyCar, LEGACY_CAR_ERROR, pickClientCar } from './recordCar.logic';
+import { alignItemsPrepaid, planPrepayment, prepaidNet, reduceCard } from './prepayment.logic';
+import { siteLeadsService } from './siteLeads.service';
+import { bookingService } from './booking.service';
+import { liveEvents } from '../utils/liveEvents';
+import { normalizePlate } from '../utils/plate';
+import type { AuthPayload } from '../middleware/auth.middleware';
 
 const RECORD_INCLUDE = {
   client: true,
@@ -30,7 +36,7 @@ const RECORD_INCLUDE = {
 } as const;
 
 /** SMS отправляется в фоне: ответ не ждёт sms.by, а ошибка не роняет процесс */
-function sendSmsInBackground(recordId: string, type: 'ON_CREATE') {
+function sendSmsInBackground(recordId: string, type: 'ON_CREATE' | 'RESCHEDULED') {
   smsService.sendForRecord(recordId, type).catch(err => logger.error('Не удалось отправить SMS', { recordId, type, err }));
 }
 
@@ -44,6 +50,8 @@ const carInfoOf = (car: { brand: string; model: string; year: string; plateNumbe
 export interface CreateRecordDto {
   clientId: string;
   car: {
+    /** Выбранная машина клиента */
+    id?: string;
     brand: string;
     brandId: string;
     model: string;
@@ -135,8 +143,62 @@ function prepaidFields(item: PrepaidInput) {
   };
 }
 
-// Приходы по записи — без расходов «Отчисление в капитал», которые создаются вместе с валютными приходами
-const INCOME_TYPES: CashTransactionType[] = ['INCOME', 'INCOME_RS'];
+const PREPAYMENT_SELECT = {
+  id: true, type: true, amount: true, date: true, currency: true, currencyAmount: true, currencyRate: true, linkedIncomeId: true,
+} as const;
+
+/** Операции кассы по предоплате записи: приходы, возвраты и отчисления валюты в капитал */
+const prepaymentRows = (db: DbClient, recordId: string) =>
+  db.cashTransaction.findMany({ where: { recordId, isPrepayment: true }, select: PREPAYMENT_SELECT });
+
+/** Предоплата позиций — не больше той, что осталась в кассе (после возврата при отмене) */
+async function alignPrepaid(
+  db: DbClient,
+  items: Array<{ id: string; prepaidAmount: number; prepaidByCard: boolean; prepaidCurrency: string | null }>,
+  net: { cash: number; card: number },
+) {
+  for (const { id, prepaidAmount } of alignItemsPrepaid(items, net)) {
+    await db.recordItem.update({ where: { id }, data: { prepaidAmount } });
+  }
+}
+
+/** Машина клиента для записи: найти среди таких же (по номеру) или завести */
+async function resolveCar(db: DbClient, clientId: string, car: CreateRecordDto['car']) {
+  if (isLegacyCar(car)) throw new AppError(LEGACY_CAR_ERROR, 400);
+  const same = await db.car.findMany({
+    where: { clientId, brandId: car.brandId, modelId: car.modelId, year: car.year },
+    orderBy: { id: 'desc' },
+  });
+  const found = pickClientCar(same, car);
+  if (!found) {
+    return db.car.create({
+      data: {
+        clientId,
+        brand: car.brand,
+        brandId: car.brandId,
+        model: car.model,
+        modelId: car.modelId,
+        generation: car.generation,
+        generationId: car.generationId != null ? String(car.generationId) : undefined,
+        generationName: car.generationName,
+        year: car.year,
+        plateNumber: car.plateNumber,
+        mileage: car.mileage,
+      },
+    });
+  }
+  const data = existingCarUpdate(car);
+  return Object.keys(data).length > 0 ? db.car.update({ where: { id: found.id }, data }) : found;
+}
+
+/** Из чего оформлена запись: заявка с сайта или предложение ИИ-бота закрепляются за ней */
+export interface RecordOrigin {
+  siteLeadId?: string;
+  bookingProposalId?: string;
+  user: AuthPayload;
+}
+
+const minuteOf = (d: Date) => Math.floor(d.getTime() / 60000);
 
 export interface CloseDealDto {
   finalPrice: number;
@@ -221,7 +283,7 @@ export const recordsService = {
     return record;
   },
 
-  async create(data: CreateRecordDto) {
+  async create(data: CreateRecordDto, origin?: RecordOrigin) {
     const {
       clientId, car, scheduledAt, serviceman, receptionist, notes, items, clientSourceId,
       isLegalEntity, legalCompanyName, legalAddress, legalActualAddress, legalPostalAddress,
@@ -234,7 +296,6 @@ export const recordsService = {
     } = data;
 
     if (clientSourceId) await clientSourcesService.assertExists(clientSourceId);
-    if (isLegacyCar(car)) throw new AppError(LEGACY_CAR_ERROR, 400);
 
     const newRecord = await prisma.$transaction(async (tx) => {
       // Номер заявки/акта — случайный и неповторяющийся
@@ -247,33 +308,7 @@ export const recordsService = {
         async n => (await tx.record.count({ where: { documentNumber: n } })) > 0,
       );
 
-      // Найти или создать авто для клиента
-      let carRecord = await tx.car.findFirst({
-        where: { clientId, brandId: car.brandId, modelId: car.modelId, year: car.year },
-      });
-
-      if (!carRecord) {
-        carRecord = await tx.car.create({
-          data: {
-            clientId,
-            brand: car.brand,
-            brandId: car.brandId,
-            model: car.model,
-            modelId: car.modelId,
-            generation: car.generation,
-            generationId: car.generationId != null ? String(car.generationId) : undefined,
-            generationName: car.generationName,
-            year: car.year,
-            plateNumber: car.plateNumber,
-            mileage: car.mileage,
-          },
-        });
-      } else {
-        const updateData = existingCarUpdate(car);
-        if (Object.keys(updateData).length > 0) {
-          carRecord = await tx.car.update({ where: { id: carRecord.id }, data: updateData });
-        }
-      }
+      const carRecord = await resolveCar(tx, clientId, car);
 
       const created = await tx.record.create({
         data: {
@@ -316,10 +351,17 @@ export const recordsService = {
       await recordsService.syncPrepaymentTransactions(
         tx, created.id, created.client.name, created.client.phone, carInfoOf(created.car), items,
       );
+      if (origin?.siteLeadId) await siteLeadsService.claim(tx, origin.siteLeadId, created.id, origin.user);
+      if (origin?.bookingProposalId) await bookingService.claim(tx, origin.bookingProposalId, created.id, origin.user);
       return created;
     });
 
     sendSmsInBackground(newRecord.id, 'ON_CREATE');
+    if (origin?.bookingProposalId) liveEvents.publish({ type: 'booking' });
+    if (origin?.siteLeadId) {
+      siteLeadsService.copyPhotos(origin.siteLeadId, newRecord.id, origin.user)
+        .catch(err => logger.error('Не удалось перенести фото заявки', { recordId: newRecord.id, err }));
+    }
     // Пуш менеджерам, директорам, создателю и мастеру записи (кроме автора): когда, какая машина и кто мастер
     const authorId = currentContext()?.userId;
     pushInBackground(() => pushService.sendNewRecord(newRecord.serviceman, authorId, {
@@ -331,12 +373,15 @@ export const recordsService = {
     return newRecord;
   },
 
-  async update(id: string, data: Partial<CreateRecordDto>) {
+  async update(id: string, data: Partial<CreateRecordDto>, opts: { notifyReschedule?: boolean } = {}) {
     const record = await recordsService.findById(id);
     assertNotImported(record);
 
     const updateData: Record<string, unknown> = {};
-    if (data.scheduledAt) updateData.scheduledAt = new Date(data.scheduledAt);
+    const newTime = data.scheduledAt ? new Date(data.scheduledAt) : null;
+    const rescheduled = newTime != null && record.status === 'ACTIVE' && minuteOf(newTime) !== minuteOf(record.scheduledAt);
+    if (newTime) updateData.scheduledAt = newTime;
+    if (rescheduled) updateData.scheduledChangedAt = new Date();
     if (data.serviceman !== undefined) updateData.serviceman = data.serviceman || null;
     if (data.receptionist !== undefined) updateData.receptionist = data.receptionist || null;
     if (data.notes !== undefined) updateData.notes = data.notes;
@@ -364,34 +409,15 @@ export const recordsService = {
       if (data.car) {
         const car = data.car;
         const existingCar = record.car;
-        if (car.brandId !== existingCar.brandId || car.modelId !== existingCar.modelId || car.year !== existingCar.year) {
-          if (isLegacyCar(car)) throw new AppError(LEGACY_CAR_ERROR, 400);
-          let carRecord = await tx.car.findFirst({
-            where: { clientId: record.clientId, brandId: car.brandId, modelId: car.modelId, year: car.year },
-          });
-          if (!carRecord) {
-            carRecord = await tx.car.create({
-              data: {
-                clientId: record.clientId,
-                brand: car.brand,
-                brandId: car.brandId,
-                model: car.model,
-                modelId: car.modelId,
-                generation: car.generation,
-                generationId: car.generationId != null ? String(car.generationId) : undefined,
-                generationName: car.generationName,
-                year: car.year,
-                plateNumber: car.plateNumber,
-                mileage: car.mileage,
-              },
-            });
-          } else {
-            const carUp = existingCarUpdate(car);
-            if (Object.keys(carUp).length > 0) {
-              await tx.car.update({ where: { id: carRecord.id }, data: carUp });
-            }
-          }
-          updateData.carId = carRecord.id;
+        const sameModel = car.brandId === existingCar.brandId && car.modelId === existingCar.modelId && car.year === existingCar.year;
+        const plate = normalizePlate(car.plateNumber ?? '');
+        const oldPlate = normalizePlate(existingCar.plateNumber ?? '');
+        // Другой номер у машины с другими визитами — это другая такая же машина, а не исправление
+        // номера: иначе он сменился бы и в старых записях. Визит один — номер просто исправляется
+        const anotherCar = !sameModel || (!!plate && !!oldPlate && plate !== oldPlate
+          && (await tx.record.count({ where: { carId: existingCar.id, id: { not: id } } })) > 0);
+        if (anotherCar) {
+          updateData.carId = (await resolveCar(tx, record.clientId, car)).id;
         } else {
           const carUp = existingCarUpdate(car, { clearEmpty: true });
           if (Object.keys(carUp).length > 0) {
@@ -478,12 +504,14 @@ export const recordsService = {
       }
     });
 
+    if (rescheduled && opts.notifyReschedule && newTime.getTime() > Date.now()) sendSmsInBackground(id, 'RESCHEDULED');
     return recordsService.findById(id);
   },
 
   async close(id: string, data: CloseDealDto) {
     const record = await recordsService.findById(id);
     assertNotImported(record);
+    if (record.status === 'CANCELLED') throw new AppError('Запись отменена — сначала восстановите её', 400);
 
     const { finalPrice, defects, recommendations, warranty, isPaidByBankTransfer = false, splitCashAmount, splitCardAmount } = data;
     const isSplit = splitCashAmount != null && splitCardAmount != null;
@@ -498,14 +526,14 @@ export const recordsService = {
           // Форма закрытия присылает всё состояние: пустые поля очищаем, а не оставляем прежними
           data: { finalPrice, recommendations: recommendations || null, warranty, isPaidByBankTransfer, splitCashAmount: isSplit ? splitCashAmount : null, splitCardAmount: isSplit ? splitCardAmount : null, currencyPayments },
         });
-        // Пересоздаём только закрывающие транзакции, предоплату не трогаем
+        // Пересоздаём только закрывающие транзакции, предоплату не трогаем. Дата — день закрытия, а не правки
         await recordsService.syncClosingTransactions(tx, record, {
           finalPrice,
           isPaidByBankTransfer,
           splitCashAmount: isSplit ? splitCashAmount : undefined,
           splitCardAmount: isSplit ? splitCardAmount : undefined,
           currencyParts,
-          date: new Date(),
+          date: record.deal?.closedAt ?? new Date(),
         });
       });
       return recordsService.findById(id);
@@ -624,46 +652,56 @@ export const recordsService = {
     const record = await recordsService.findById(id);
     assertNotImported(record);
 
-    // Получаем текущие рублёвые prepayment-транзакции. Валютная предоплата уже в капитале —
-    // при отмене она остаётся как есть (вернуть её можно выдачей из капитала)
-    const rublePrepayment = { recordId: id, isPrepayment: true, type: { in: INCOME_TYPES }, currency: null };
-    const prepayTxs = await prisma.cashTransaction.findMany({ where: rublePrepayment });
-    const totalPrepaidCash = prepayTxs.filter(t => t.type === 'INCOME').reduce((s, t) => s + t.amount, 0);
-    const totalPrepaidCard = prepayTxs.filter(t => t.type === 'INCOME_RS').reduce((s, t) => s + t.amount, 0);
+    if (record.status !== 'ACTIVE') throw new AppError('Отменить можно только активную запись', 400);
 
-    const retainedCash = data?.retainedCashAmount ?? totalPrepaidCash;
-    const retainedCard = data?.retainedCardAmount ?? totalPrepaidCard;
-
-    const cashChanged = retainedCash !== totalPrepaidCash || retainedCard !== totalPrepaidCard;
-
-    // Пересоздание предоплаты и смена статуса — одной транзакцией
+    // Возврат, предоплата позиций и смена статуса — одной транзакцией
     return prisma.$transaction(async (tx) => {
-      if (cashChanged) {
-        await tx.cashTransaction.deleteMany({ where: rublePrepayment });
-        const baseData = {
-          clientName: record.client.name,
-          clientPhone: record.client.phone,
-          carInfo: `${record.car.brand} ${record.car.model} ${record.car.year}`,
-          recordId: id,
-          date: new Date(),
-          isPrepayment: true,
-          description: 'Предоплата сохранена при отмене',
-        };
-        if (retainedCash > 0) {
-          await tx.cashTransaction.create({ data: { ...baseData, type: 'INCOME', amount: retainedCash } });
-        }
-        if (retainedCard > 0) {
-          await tx.cashTransaction.create({ data: { ...baseData, type: 'INCOME_RS', amount: retainedCard } });
-        }
+      // Статус — первым: одновременная вторая отмена дождётся этой и второй возврат не создаст
+      const { count } = await tx.record.updateMany({ where: { id, status: 'ACTIVE' }, data: { status: 'CANCELLED' } });
+      if (count === 0) throw new AppError('Запись уже отменена или закрыта — обновите страницу', 409);
+
+      // Только рубли: валютная предоплата уже в капитале и при отмене остаётся как есть
+      // (вернуть её можно выдачей из капитала)
+      const rows = await prepaymentRows(tx, id);
+      const net = prepaidNet(rows);
+      const cash = Math.min(data?.retainedCashAmount ?? net.cash, net.cash);
+      const card = Math.min(data?.retainedCardAmount ?? net.card, net.card);
+
+      // Наличные отдали из кассы сегодня — расход; приход остаётся в том дне, когда предоплату взяли
+      const refund = roundMoney(net.cash - cash);
+      if (refund > 0) {
+        await tx.cashTransaction.create({
+          data: {
+            type: 'EXPENSE',
+            amount: refund,
+            date: new Date(),
+            recordId: id,
+            isPrepayment: true,
+            clientName: record.client.name,
+            clientPhone: record.client.phone,
+            carInfo: carInfoOf(record.car),
+            description: 'Возврат предоплаты при отмене записи',
+          },
+        });
       }
-      return tx.record.update({ where: { id }, data: { status: 'CANCELLED' }, include: RECORD_INCLUDE });
+      // Расход в кассе — всегда наличные, поэтому возврат безнала уменьшает сам приход по РС
+      const { deleteIds, reduce } = reduceCard(rows, roundMoney(net.card - card));
+      if (deleteIds.length) await tx.cashTransaction.deleteMany({ where: { id: { in: deleteIds } } });
+      for (const { id: txId, amount } of reduce) await tx.cashTransaction.update({ where: { id: txId }, data: { amount } });
+
+      await alignPrepaid(tx, record.items, { cash, card });
+      return tx.record.findUniqueOrThrow({ where: { id }, include: RECORD_INCLUDE });
     });
   },
 
   async restore(id: string) {
     const record = await recordsService.findById(id);
     if (record.status !== 'CANCELLED') throw new AppError('Запись не была отменена', 400);
-    return prisma.record.update({ where: { id }, data: { status: 'ACTIVE' }, include: RECORD_INCLUDE });
+    return prisma.$transaction(async (tx) => {
+      // У записей, отменённых раньше, в позициях могла остаться уже возвращённая предоплата
+      await alignPrepaid(tx, record.items, prepaidNet(await prepaymentRows(tx, id)));
+      return tx.record.update({ where: { id }, data: { status: 'ACTIVE' }, include: RECORD_INCLUDE });
+    });
   },
 
   async delete(id: string) {
@@ -742,11 +780,8 @@ export const recordsService = {
     const { id } = record;
     await db.cashTransaction.deleteMany({ where: { recordId: id, isPrepayment: false } });
 
-    const prepaidAgg = await db.cashTransaction.aggregate({
-      where: { recordId: id, isPrepayment: true, type: { in: INCOME_TYPES } },
-      _sum: { amount: true },
-    });
-    const remaining = Math.max(0, roundMoney(data.finalPrice - Number(prepaidAgg._sum.amount ?? 0)));
+    const prepaid = prepaidNet(await prepaymentRows(db, id)).total;
+    const remaining = Math.max(0, roundMoney(data.finalPrice - prepaid));
     const base = {
       recordId: id,
       clientName: record.client.name,
@@ -783,6 +818,10 @@ export const recordsService = {
     }
   },
 
+  /**
+   * Предоплата позиций → приходы в кассе. Меняется только разница (planPrepayment): уже проведённый
+   * приход остаётся в своём дне, сколько бы раз запись ни правили и когда бы ни закрыли.
+   */
   async syncPrepaymentTransactions(
     db: DbClient,
     recordId: string,
@@ -791,37 +830,36 @@ export const recordsService = {
     carInfo: string,
     items: Array<{ serviceId: string } & PrepaidInput>,
   ) {
-    // Отчисления в капитал за валютную предоплату удаляются каскадом вместе с приходами
-    await db.cashTransaction.deleteMany({ where: { recordId, isPrepayment: true } });
-
     const prepaidItems = items
       .map(i => ({ serviceId: i.serviceId, ...prepaidFields(i) }))
       .filter(i => i.prepaidAmount > 0);
-    if (prepaidItems.length === 0) return;
+    const rubleItems = prepaidItems.filter(i => !i.prepaidCurrency);
 
-    const serviceIds = prepaidItems.map(i => i.serviceId);
-    const services = await db.service.findMany({ where: { id: { in: serviceIds } }, select: { id: true, name: true } });
+    const plan = planPrepayment(await prepaymentRows(db, recordId), {
+      cash: rubleItems.filter(i => !i.prepaidByCard).reduce((s, i) => s + i.prepaidAmount, 0),
+      card: rubleItems.filter(i => i.prepaidByCard).reduce((s, i) => s + i.prepaidAmount, 0),
+      currency: prepaidItems.flatMap(i => (i.prepaidCurrency && i.prepaidCurrencyAmount && i.prepaidRate
+        ? [{ currency: i.prepaidCurrency, amount: i.prepaidCurrencyAmount, rate: i.prepaidRate }]
+        : [])),
+    }, new Date());
+
+    // Отчисления в капитал за валютную предоплату удаляются каскадом вместе с приходами
+    if (plan.deleteIds.length) await db.cashTransaction.deleteMany({ where: { id: { in: plan.deleteIds } } });
+    for (const { id, amount } of plan.reduce) await db.cashTransaction.update({ where: { id }, data: { amount } });
+    if (plan.createRuble.length === 0 && plan.createCurrency.length === 0) return;
+
+    const services = await db.service.findMany({
+      where: { id: { in: prepaidItems.map(i => i.serviceId) } },
+      select: { id: true, name: true },
+    });
     const serviceNames = prepaidItems
       .map(i => services.find(s => s.id === i.serviceId)?.name || '')
       .filter(Boolean)
       .join(', ');
-    const description = `Предоплата: ${serviceNames}`;
+    const base = { recordId, clientName, clientPhone, carInfo, isPrepayment: true, description: `Предоплата: ${serviceNames}` };
 
-    const rubleItems = prepaidItems.filter(i => !i.prepaidCurrency);
-    const cashTotal = rubleItems.filter(i => !i.prepaidByCard).reduce((s, i) => s + i.prepaidAmount, 0);
-    const cardTotal = rubleItems.filter(i => i.prepaidByCard).reduce((s, i) => s + i.prepaidAmount, 0);
-
-    const base = { recordId, clientName, clientPhone, carInfo, date: new Date(), isPrepayment: true, description };
-    if (cashTotal > 0) await db.cashTransaction.create({ data: { ...base, type: 'INCOME', amount: cashTotal } });
-    if (cardTotal > 0) await db.cashTransaction.create({ data: { ...base, type: 'INCOME_RS', amount: cardTotal } });
-
+    for (const row of plan.createRuble) await db.cashTransaction.create({ data: { ...base, ...row } });
     // Каждая валютная предоплата — свой приход по своему курсу
-    for (const i of prepaidItems) {
-      if (!i.prepaidCurrency || !i.prepaidCurrencyAmount || !i.prepaidRate) continue;
-      await currencyAccountingService.createCurrencyIncome(db, {
-        ...base,
-        part: { currency: i.prepaidCurrency, amount: i.prepaidCurrencyAmount, rate: i.prepaidRate },
-      });
-    }
+    for (const row of plan.createCurrency) await currencyAccountingService.createCurrencyIncome(db, { ...base, ...row });
   },
 };

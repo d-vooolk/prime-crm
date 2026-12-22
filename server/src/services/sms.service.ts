@@ -2,6 +2,7 @@ import { SmsType } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { smsBy } from './smsby.provider';
 import { publicRecordService } from './publicRecord.service';
+import { isReminderDue, REMINDER_FROM_MS, REMINDER_UNTIL_MS } from './smsReminder.logic';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -49,6 +50,7 @@ const REVIEW_REQUEST_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 // Проверка ещё идёт (sms.by отвечает долго) — следующая не стартует, чтобы не отправить дважды
 let reviewCheckRunning = false;
+let reminderCheckRunning = false;
 
 export type SendResult = 'sent' | 'failed' | 'skipped' | 'disabled';
 
@@ -77,6 +79,7 @@ export const smsService = {
         ON_CREATE: settings.onCreateTemplate,
         REMINDER: settings.reminderTemplate,
         CAR_READY: settings.carReadyTemplate,
+        RESCHEDULED: settings.rescheduleTemplate,
         REVIEW_REQUEST: settings.reviewRequestTemplate,
       };
       const template = templateMap[type];
@@ -136,30 +139,33 @@ export const smsService = {
     return { smsId };
   },
 
+  /** Напоминание за сутки (проверка раз в 5 минут); не ушло — повторы, см. smsReminder.logic.ts */
   async runReminderCheck() {
+    if (reminderCheckRunning) return;
+    reminderCheckRunning = true;
     try {
       const settings = await prisma.smsSettings.findFirst();
       if (!settings?.enabled) return;
 
-      const now = Date.now();
-      // Window: от 23ч 50мин до 24ч 10мин — чтобы не пропустить при шаге 5 минут
-      const from = new Date(now + 23 * 60 * 60 * 1000 + 50 * 60 * 1000);
-      const to   = new Date(now + 24 * 60 * 60 * 1000 + 10 * 60 * 1000);
-
+      const now = new Date();
       const records = await prisma.record.findMany({
         where: {
           status: 'ACTIVE',
-          scheduledAt: { gte: from, lte: to },
-          smsLogs: { none: { type: 'REMINDER' } },
+          scheduledAt: { gte: new Date(now.getTime() + REMINDER_UNTIL_MS), lte: new Date(now.getTime() + REMINDER_FROM_MS) },
         },
-        select: { id: true },
+        select: {
+          id: true, scheduledAt: true, createdAt: true, scheduledChangedAt: true,
+          smsLogs: { where: { type: 'REMINDER' }, select: { status: true, sentAt: true } },
+        },
       });
 
       for (const r of records) {
-        await smsService.sendForRecord(r.id, 'REMINDER');
+        if (isReminderDue(r, now)) await smsService.sendForRecord(r.id, 'REMINDER');
       }
     } catch (e) {
       console.error('[SMS] runReminderCheck error:', e); // eslint-disable-line no-console
+    } finally {
+      reminderCheckRunning = false;
     }
   },
 

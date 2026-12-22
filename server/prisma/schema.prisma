@@ -33,7 +33,8 @@ model Car {
   client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   records        Record[]
 
-  @@unique([clientId, brandId, modelId, year])
+  // Одинаковых машин у клиента может быть несколько (автопарк юрлица) — их различает номер (pickClientCar)
+  @@index([clientId, brandId, modelId, year])
 }
 
 model Record {
@@ -41,6 +42,8 @@ model Record {
   clientId                            String
   carId                               String
   scheduledAt                         DateTime
+  // Когда запись последний раз перенесли: напоминание на новую дату отправляется заново
+  scheduledChangedAt                  DateTime?
   // Мастер и приёмщик хранятся по ФИО (так считается зарплата), но это внешний ключ на
   // Serviceman.name с ON UPDATE CASCADE: переименование сотрудника переносится во всю историю
   serviceman                          String?
@@ -617,6 +620,7 @@ enum SmsType {
   REMINDER
   CAR_READY
   REVIEW_REQUEST
+  RESCHEDULED
 }
 
 model SmsSettings {
@@ -628,6 +632,7 @@ model SmsSettings {
   onCreateTemplate      String  @default("Здравствуйте, {{clientName}}! Вы записаны на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
   reminderTemplate      String  @default("Напоминаем о записи завтра {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. До встречи! {{companyName}}")
   carReadyTemplate      String  @default("Здравствуйте, {{clientName}}! Ваш {{carBrand}} {{carModel}}{{plateNumber}} готов к выдаче. Ждём вас! {{companyName}}")
+  rescheduleTemplate    String  @default("Здравствуйте, {{clientName}}! Ваша запись перенесена на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
   reviewRequestTemplate String  @default("Здравствуйте, {{clientName}}! Будем благодарны за ваш отзыв о нашей работе. {{companyName}}")
 }
 

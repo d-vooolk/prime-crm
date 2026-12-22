@@ -8,6 +8,7 @@ import { ClientHistoryDrawer } from '../ClientHistoryDrawer';
 import { recordsApi } from '@/api/records.api';
 import { useAuthStore } from '@/store/authStore';
 import { useNotify } from '@/hooks/useNotify';
+import { formatMoney } from '@/utils/formatters';
 import { canDeleteRecord, canSeeOpportunities, isEmployee as isEmployeeRole } from '@/utils/roles';
 import { prepaidByMethod } from './documentTemplates';
 import { useRecordPrint } from './useRecordPrint';
@@ -27,6 +28,7 @@ const SMS_SENT_LABELS: { [K in SmsKind]: string } = {
   REMINDER: 'Напоминание о записи',
   CAR_READY: 'SMS «Авто готово»',
   REVIEW_REQUEST: 'SMS запроса отзыва',
+  RESCHEDULED: 'SMS о переносе',
 };
 
 const { useBreakpoint } = Grid;
@@ -79,6 +81,8 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
   // показываем пришедшую. Иначе первый кадр рисовался со старой записью и её фото/видео
   const r = localRecord && localRecord.id === record.id ? localRecord : record;
   const prepaid = prepaidByMethod(r);
+  const prepaidCurrency = r.items.flatMap(i => (i.prepaidCurrency && i.prepaidCurrencyAmount
+    ? [formatMoney(i.prepaidCurrencyAmount, i.prepaidCurrency)] : []));
 
   // ─── Отмена / восстановление / удаление ───────────
 
@@ -99,7 +103,7 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
 
   // С предоплатой сначала спрашиваем, сколько оставить в кассе
   const openCancelFlow = () => {
-    if (prepaid.cash > 0 || prepaid.card > 0) setCancelModalOpen(true);
+    if (prepaid.cash > 0 || prepaid.card > 0 || prepaidCurrency.length > 0) setCancelModalOpen(true);
     else handleCancel();
   };
 
@@ -278,6 +282,7 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
         open={cancelModalOpen}
         prepaidCash={prepaid.cash}
         prepaidCard={prepaid.card}
+        prepaidCurrency={prepaidCurrency}
         onCancel={() => setCancelModalOpen(false)}
         onConfirm={handleCancel}
       />

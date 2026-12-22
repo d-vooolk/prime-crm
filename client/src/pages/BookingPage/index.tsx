@@ -76,16 +76,6 @@ export const BookingPage: React.FC = () => {
   const [rejectBusy, setRejectBusy] = useState(false);
   const [openedRecord, setOpenedRecord] = useState<CrmRecord | null>(null);
 
-  const handleRecordCreated = async (proposal: BookingProposal, record: CrmRecord) => {
-    try {
-      await bookingApi.attachRecord(proposal.id, record.id);
-    } catch (e) {
-      notify.error(e, 'Запись создана, но предложение не отмечено');
-    } finally {
-      await invalidate();
-    }
-  };
-
   const confirmReject = async () => {
     if (!rejecting) return;
     setRejectBusy(true);
@@ -200,10 +190,11 @@ export const BookingPage: React.FC = () => {
 
       <RecordModal
         open={!!recording}
-        onClose={() => setRecording(null)}
+        // Обновляем и при закрытии без записи: предложение мог уже оформить другой менеджер
+        onClose={() => { setRecording(null); void invalidate(); }}
         onSuccess={() => undefined}
         initialData={recording ? proposalFormData(recording) : undefined}
-        onCreated={record => { if (recording) void handleRecordCreated(recording, record); }}
+        origin={recording ? { bookingProposalId: recording.id } : undefined}
       />
 
       <Modal

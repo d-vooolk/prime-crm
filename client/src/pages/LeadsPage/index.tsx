@@ -14,7 +14,7 @@ import { RecordModal } from '@/components/RecordModal';
 import { RecordDetailModal } from '@/components/RecordDetailModal';
 import { Record as CrmRecord } from '@/types';
 import { formatDateTime } from '@/utils/formatters';
-import { telHref, toCrmPhone } from './leads.utils';
+import { leadFormData, telHref, toCrmPhone } from './leads.utils';
 import styles from './LeadsPage.module.scss';
 
 type Tab = 'new' | 'handled';
@@ -43,18 +43,6 @@ export const LeadsPage: React.FC = () => {
       notify.error(e, 'Не удалось отметить заявку');
     } finally {
       setBusyId(null);
-    }
-  };
-
-  // Запись уже сохранена — привязываем её к заявке (и переносим фото)
-  const handleRecordCreated = async (lead: SiteLead, record: CrmRecord) => {
-    try {
-      await siteLeadsApi.attachRecord(lead.id, record.id);
-      if (lead.photoUrls.length) notify.toast.success('Фото из заявки добавлены в запись');
-    } catch (e) {
-      notify.error(e, 'Запись создана, но заявка не отмечена');
-    } finally {
-      await invalidate();
     }
   };
 
@@ -165,11 +153,13 @@ export const LeadsPage: React.FC = () => {
 
       <RecordModal
         open={!!recordingLead}
-        onClose={() => setRecordingLead(null)}
-        onSuccess={() => undefined}
+        // Обновляем и при закрытии без записи: заявку мог уже оформить другой менеджер
+        onClose={() => { setRecordingLead(null); void invalidate(); }}
+        onSuccess={() => { if (recordingLead?.photoUrls.length) notify.toast.success('Фото из заявки добавляются в запись'); }}
         initialDate={dayjs().format('YYYY-MM-DD')}
         initialClient={recordingLead ? { name: recordingLead.name, phone: toCrmPhone(recordingLead.phone) } : undefined}
-        onCreated={record => { if (recordingLead) void handleRecordCreated(recordingLead, record); }}
+        initialData={recordingLead ? leadFormData(recordingLead) : undefined}
+        origin={recordingLead ? { siteLeadId: recordingLead.id } : undefined}
       />
 
       <RecordDetailModal

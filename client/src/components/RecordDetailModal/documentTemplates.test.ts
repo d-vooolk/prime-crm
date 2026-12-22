@@ -65,11 +65,12 @@ describe('акты', () => {
 });
 
 describe('prepaidByMethod', () => {
-  it('раздельно наличные и РС', () => {
+  it('раздельно наличные и РС, без валюты', () => {
     expect(prepaidByMethod(rec(
       { prepaidAmount: 30 },
       { prepaidAmount: 20, prepaidByCard: true },
       { prepaidAmount: 5, prepaidByCard: false },
+      { prepaidAmount: 300, prepaidCurrency: 'USD' },
       {},
     ))).toEqual({ cash: 35, card: 20 });
   });
