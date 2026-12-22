@@ -10,3 +10,12 @@ export function recordUnpaid(r: Pick<Record, 'deal' | 'items'>): number {
   const prepaid = r.items.reduce((s, i) => s + (i.prepaidAmount || 0), 0);
   return Math.max(0, total - prepaid);
 }
+
+const DAY_ORDER: globalThis.Record<Record['status'], number> = { ACTIVE: 0, CLOSED: 1, CANCELLED: 2 };
+
+/** Столбец дня в расписании: активные, под ними закрытые, в самом низу отменённые; внутри — по времени записи */
+export function sortDayRecords<T extends Pick<Record, 'status' | 'scheduledAt'>>(records: T[]): T[] {
+  return [...records].sort((a, b) =>
+    DAY_ORDER[a.status] - DAY_ORDER[b.status]
+    || new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+}

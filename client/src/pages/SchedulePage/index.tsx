@@ -7,7 +7,7 @@ import 'dayjs/locale/ru';
 import { recordsApi } from '@/api/records.api';
 import { Record } from '@/types';
 import { formatPrice } from '@/utils/formatters';
-import { recordUnpaid } from '@/utils/records';
+import { recordUnpaid, sortDayRecords } from '@/utils/records';
 import { getErrorMessage, isAbortError } from '@/utils/errors';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
 import { LowStockBanner } from '@/components/LowStockBanner';
@@ -56,7 +56,7 @@ export const SchedulePage: React.FC = () => {
         recordsApi.getIncomplete(controller.signal),
       ]);
       setLoadError(null);
-      setTodayRecords(today);
+      setTodayRecords(sortDayRecords(today));
       setIncompleteRecords(incomplete);
       // Обновляем открытую карточку, если она есть
       setSelectedRecord(prev => {
