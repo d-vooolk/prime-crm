@@ -118,7 +118,7 @@ export async function wipeForLiteMode(tx: DbClient, now: Date): Promise<FilesToR
     SET "isPaidByBankTransfer" = true, "splitCashAmount" = NULL, "splitCardAmount" = NULL, "currencyPayments" = NULL`;
   await tx.$executeRaw`DELETE FROM "Record" WHERE NOT ("id" = ANY(${keep}::text[]))`;
   await tx.$executeRaw`UPDATE "RecordItem"
-    SET "prepaidByCard" = true, "prepaidCurrency" = NULL, "prepaidCurrencyAmount" = NULL, "prepaidRate" = NULL, "servicemanSplit" = NULL`;
+    SET "prepaidByCard" = true, "prepaidCurrency" = NULL, "prepaidCurrencyAmount" = NULL, "prepaidRate" = NULL, "servicemanSplit" = NULL, "salaryPercents" = NULL`;
 
   // Сотрудники: остаются только те, кто входит в облегчённом режиме, и не как исполнители
   await tx.$executeRaw`UPDATE "Record" SET "serviceman" = NULL WHERE "serviceman" = ANY(${removedNames}::text[])`;
@@ -144,6 +144,13 @@ export async function wipeForLiteMode(tx: DbClient, now: Date): Promise<FilesToR
     siteLeadPhotos: leads.flatMap(l => l.photos),
   };
 }
+
+const UPLOADS_ARCHIVE = 'uploads.tar.gz.enc';
+/** Список файлов, которые ещё предстоит зашифровать и удалить: переживает перезапуск сервера */
+const PENDING_FILE = 'uploads-pending.json';
+const UPLOADS_RETRY_MS = 5 * 60 * 1000;
+/** Флаг для .deploy/remote-wipe.sh (cron хоста, раз в минуту) */
+const REMOTE_WIPE_FLAG = '.wipe-remote';
 
 const guard = new PanicPinGuard();
 let running = false;
@@ -207,17 +214,40 @@ async function removeFiles(dir: string, names: string[]) {
 /** Файлы шифруются уже после ответа пользователю: фото и видео может быть много */
 async function encryptUploadsAndCleanup(dir: string, files: FilesToRemove) {
   try {
-    await encryptCommandOutput('tar', ['-czf', '-', '-C', UPLOADS_DIR, '.'], path.join(dir, 'uploads.tar.gz.enc'), false);
+    const archive = path.join(dir, UPLOADS_ARCHIVE);
+    // Архив появляется под своим именем только целым: есть — значит, осталось лишь удалить файлы
+    if (!fs.existsSync(archive)) {
+      await encryptCommandOutput('tar', ['-czf', '-', '-C', UPLOADS_DIR, '.'], archive, false);
+    }
     await removeFiles(RECORD_MEDIA_DIR, files.recordMedia);
     await removeFiles(SITE_LEAD_MEDIA_DIR, files.siteLeadPhotos);
     await emptyDir(WIKI_MEDIA_DIR);
+    await fs.promises.rm(path.join(dir, PENDING_FILE), { force: true });
     logger.warn('panic: файлы зашифрованы, фото удалённых записей, заявок и файлы вики удалены');
   } catch (err) {
-    // Файлы остаются на месте — повторное нажатие кнопки попробует снова
-    logger.error('panic: не удалось зашифровать файлы, они не удалены', { err });
+    // Файлы остаются на месте. Кнопка в облегчённом режиме закрыта, поэтому повторяем сами
+    logger.error('panic: не удалось зашифровать файлы, они не удалены — повтор через 5 минут', { err });
+    setTimeout(() => void encryptUploadsAndCleanup(dir, files), UPLOADS_RETRY_MS).unref();
   } finally {
     running = false;
   }
+}
+
+/** Продолжить шифрование файлов, прерванное перезапуском сервера (вызывается при старте) */
+export async function resumePanicUploads() {
+  const dirs = await fs.promises.readdir(panicRoot()).catch(() => [] as string[]);
+  for (const name of dirs) {
+    const dir = path.join(panicRoot(), name);
+    const text = await fs.promises.readFile(path.join(dir, PENDING_FILE), 'utf8').catch(() => null);
+    if (!text) continue;
+    logger.warn('panic: продолжаю шифрование файлов после перезапуска', { dir });
+    await encryptUploadsAndCleanup(dir, JSON.parse(text) as FilesToRemove);
+  }
+}
+
+/** Просьба хосту удалить с внешнего хранилища незашифрованные копии: rclone есть только там */
+async function requestRemoteWipe() {
+  if (env.backupsDir) await fs.promises.writeFile(path.join(env.backupsDir, REMOTE_WIPE_FLAG), new Date().toISOString());
 }
 
 /**
@@ -316,6 +346,9 @@ export const panicService = {
       return false;
     }
 
+    await fs.promises.writeFile(path.join(dir, PENDING_FILE), JSON.stringify(files))
+      .catch(err => logger.error('panic: список файлов не сохранён', { err }));
+
     // Дальше — по возможности: сбой одного шага не отменяет остальные
     const step = async (name: string, fn: () => Promise<unknown>) => {
       try { await fn(); } catch (err) { logger.error(`panic: ${name}`, { err }); }
@@ -330,6 +363,7 @@ export const panicService = {
     await step('отзыв сессий', () => revokeAllSessions());
     // 4. Бэкапы хоста
     if (env.backupsDir) await step('удаление бэкапов', () => emptyDir(env.backupsDir));
+    await step('удаление внешних копий', requestRemoteWipe);
     // 5. Тот же протокол в магазине vdf.by
     if (opts.propagate) await step('передача протокола в VDF', () => propagateToVdf(pin));
     tick('Завершение');

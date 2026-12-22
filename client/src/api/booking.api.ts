@@ -66,10 +66,14 @@ export interface DayLoad {
   load: number;
   limit: number;
   free: number;
+  /** Праздник или другой нерабочий день (настройка «Нерабочие дни») */
+  closed: boolean;
 }
 
 export interface BookingSettings {
   dailyLimit: number;
+  /** «ММ-ДД» — каждый год, «ГГГГ-ММ-ДД» — один раз */
+  closedDays: string[];
 }
 
 export const bookingApi = {
@@ -88,6 +92,6 @@ export const bookingApi = {
   getSettings: () =>
     http.get<{ data: BookingSettings }>('/booking/settings').then(r => r.data.data),
 
-  updateSettings: (data: BookingSettings) =>
+  updateSettings: (data: Partial<BookingSettings>) =>
     http.put<{ data: BookingSettings }>('/booking/settings', data).then(r => r.data.data),
 };

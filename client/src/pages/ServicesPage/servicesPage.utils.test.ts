@@ -34,7 +34,7 @@ describe('buildServicemanPayload', () => {
   it('значения по умолчанию', () => {
     const p = buildServicemanPayload({ name: 'Иван', role: '' });
     expect(p).toMatchObject({
-      role: undefined, isReceptionist: false, isPerformer: false, birthday: null, profitPercent: 0, baseSalary: 0,
+      role: null, isReceptionist: false, isPerformer: false, birthday: null, profitPercent: 0, baseSalary: 0,
     });
   });
 });

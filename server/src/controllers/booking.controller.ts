@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { bookingService } from '../services/booking.service';
+import { CLOSED_DAY_RE } from '../services/booking.logic';
 import { parse, optionalText, id, positiveMoney } from '../middleware/validate';
 
 const listSchema = z.object({ status: z.enum(['pending', 'handled']).default('pending') });
@@ -8,7 +9,10 @@ const loadSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Некорректная дата').optional(),
   days: z.coerce.number().int().min(1).max(62).default(14),
 });
-const settingsSchema = z.object({ dailyLimit: positiveMoney('Лимит дня должен быть больше нуля') });
+const settingsSchema = z.object({
+  dailyLimit: positiveMoney('Лимит дня должен быть больше нуля').optional(),
+  closedDays: z.array(z.string().regex(CLOSED_DAY_RE, 'Некорректная дата')).max(200).transform(list => [...new Set(list)].sort()).optional(),
+});
 const rejectSchema = z.object({ reason: optionalText(1000) });
 const recordSchema = z.object({ recordId: id });
 

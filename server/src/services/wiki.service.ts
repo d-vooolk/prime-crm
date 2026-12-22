@@ -9,6 +9,7 @@ import { ImageVariants, removeVariants, variantUrl } from '../utils/wikiImages';
 import { vdfCatalogService } from './vdfCatalog.service';
 import { pushService, pushInBackground } from './push.service';
 import { appendProposalText } from './wikiProposals.logic';
+import { REVISION_CHANGED, SECTION_CHANGED, contentConflict, isStaleVersion } from './wikiVersions.logic';
 
 /** Кто проверяет правки вики и назначает за них премию. Их собственные правки на проверку не попадают. */
 const REVIEWER_ROLES = ['Создатель', 'Директор', 'Менеджер'];
@@ -299,15 +300,17 @@ export const wikiService = {
       .filter(e => e.hasText || e.mediaCount > 0);
   },
 
-  saveContent(key: WikiKey, sectionId: SectionId, content: string, user: AuthPayload) {
-    return serialized(() => this.saveContentUnsafe(key, sectionId, content, user));
+  /** baseContent — текст, с которого автор начал править: раздел с тех пор изменили — 409, чужое не затираем */
+  saveContent(key: WikiKey, sectionId: SectionId, content: string, user: AuthPayload, baseContent?: string) {
+    return serialized(() => this.saveContentUnsafe(key, sectionId, content, user, baseContent));
   },
 
-  async saveContentUnsafe(key: WikiKey, sectionId: SectionId, content: string, user: AuthPayload) {
+  async saveContentUnsafe(key: WikiKey, sectionId: SectionId, content: string, user: AuthPayload, baseContent?: string) {
     await assertSection(sectionId);
     const entry = await getOrCreateEntry(key);
     const normalized = content.replace(/\r\n/g, '\n');
     const prev = await readContent(entry.id, sectionId);
+    if (contentConflict(prev, normalized, baseContent)) throw new AppError(SECTION_CHANGED, 409);
     if (normalized !== prev) {
       await prisma.$transaction(tx => writeContent(tx, entry.id, sectionId, normalized, user.name));
       await trackRevision(entry.id, sectionId, user, { prevContent: prev, newContent: normalized });
@@ -479,11 +482,17 @@ export const wikiService = {
     });
   },
 
-  async markReviewed(id: string, reviewer: AuthPayload) {
+  /** seenAt — updatedAt правки, которую видел проверяющий: автор с тех пор её изменил — 409 */
+  markReviewed(id: string, reviewer: AuthPayload, seenAt?: string) {
+    return serialized(() => this.markReviewedUnsafe(id, reviewer, seenAt));
+  },
+
+  async markReviewedUnsafe(id: string, reviewer: AuthPayload, seenAt?: string) {
     const revision = await prisma.wikiRevision.findUnique({ where: { id } });
     if (!revision) throw new AppError('Правка не найдена', 404);
     if (revision.isExternal) throw new AppError('Предложение оптовика — примите или отклоните его', 400);
     if (!(OPEN_STATUSES as readonly string[]).includes(revision.status)) throw new AppError('Правка уже проверена', 400);
+    if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
     await prisma.wikiRevision.update({
       where: { id },
       data: { status: 'REVIEWED', reviewedByName: reviewer.name, reviewedAt: new Date() },
@@ -496,11 +505,12 @@ export const wikiService = {
    * правки (разница у проверяющего показывает уже исправленное). У оптовика — его дописываемый блок,
    * в карточку он попадёт после «Принять».
    */
-  editText(id: string, text: string, reviewer: AuthPayload) {
+  editText(id: string, text: string, reviewer: AuthPayload, seenAt?: string) {
     return serialized(async () => {
       const revision = await prisma.wikiRevision.findUnique({ where: { id } });
       if (!revision) throw new AppError('Правка не найдена', 404);
       if (!(OPEN_STATUSES as readonly string[]).includes(revision.status)) throw new AppError('Правка уже проверена — поправьте текст в карточке', 400);
+      if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
       const normalized = text.replace(/\r\n/g, '\n');
 
       if (revision.isExternal) {
@@ -521,13 +531,18 @@ export const wikiService = {
   },
 
   /** Вернуть правку автору с замечанием: он дорабатывает раздел и сам отправляет снова */
-  async requestChanges(id: string, comment: string, reviewer: AuthPayload) {
+  requestChanges(id: string, comment: string, reviewer: AuthPayload, seenAt?: string) {
+    return serialized(() => this.requestChangesUnsafe(id, comment, reviewer, seenAt));
+  },
+
+  async requestChangesUnsafe(id: string, comment: string, reviewer: AuthPayload, seenAt?: string) {
     const revision = await prisma.wikiRevision.findUnique({
       where: { id },
       include: { entry: { select: revisionEntrySelect }, section: { select: { name: true } } },
     });
     if (!revision) throw new AppError('Правка не найдена', 404);
     if (revision.status !== 'PENDING') throw new AppError('Вернуть на доработку можно только правку на проверке', 400);
+    if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
     const notes = [...asReviewNotes(revision.reviewNotes), { text: comment, byName: reviewer.name, at: new Date().toISOString() }];
     const updated = await prisma.wikiRevision.updateMany({
       where: { id, status: 'PENDING' },
@@ -569,11 +584,16 @@ export const wikiService = {
    * Назначает премию за правку. amount не передан — полная премия из настроек;
    * передан — проверяющий решил оплатить иначе (обычно частично, если правка неполная).
    */
-  async reward(id: string, reviewer: AuthPayload, amount?: number) {
+  reward(id: string, reviewer: AuthPayload, amount?: number, seenAt?: string) {
+    return serialized(() => this.rewardUnsafe(id, reviewer, amount, seenAt));
+  },
+
+  async rewardUnsafe(id: string, reviewer: AuthPayload, amount?: number, seenAt?: string) {
     const revision = await prisma.wikiRevision.findUnique({ where: { id }, include: { entry: true, section: true } });
     if (!revision) throw new AppError('Правка не найдена', 404);
     if (revision.status === 'REWARDED') throw new AppError('Премия за эту правку уже назначена', 400);
     if (revision.isExternal) throw new AppError('Премия за вики — только сотрудникам', 400);
+    if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
 
     const settings = await this.getSettings();
     const bonus = amount ?? settings.bonusAmount;

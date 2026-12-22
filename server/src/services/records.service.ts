@@ -19,6 +19,7 @@ import {
 } from './currencyAccounting.service';
 import { existingCarUpdate, isLegacyCar, LEGACY_CAR_ERROR, pickClientCar } from './recordCar.logic';
 import { alignItemsPrepaid, planPrepayment, prepaidNet, reduceCard } from './prepayment.logic';
+import { settleDealItems } from './dealItems.service';
 import { siteLeadsService } from './siteLeads.service';
 import { bookingService } from './booking.service';
 import { liveEvents } from '../utils/liveEvents';
@@ -473,15 +474,7 @@ export const recordsService = {
       }
 
       if (record.status === 'CLOSED' && data.items) {
-        const items = await tx.recordItem.findMany({ where: { recordId: id }, include: { service: true, equipment: true } });
-        for (const item of items) {
-          if (item.service.isProduct) {
-            await tx.recordItem.update({ where: { id: item.id }, data: { netProfit: 0, servicemanName: null } });
-          } else {
-            const retailPrice = item.service.hasEquipment && item.equipment ? (item.equipment.retailPrice ?? 0) : 0;
-            await tx.recordItem.update({ where: { id: item.id }, data: { netProfit: item.price * item.quantity - retailPrice } });
-          }
-        }
+        await settleDealItems(tx, id, record.items);
 
         const newFinalPrice = data.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
         // Разбивка нал/карта остаётся, пока сумма сделки та же (правили, например, только сотрудников
@@ -558,22 +551,9 @@ export const recordsService = {
       throw new AppError(`Укажите сторону (лево / право / пара) для услуг: ${names}`, 400);
     }
 
-    const equipmentIds = record.items
-      .filter(i => i.equipmentId != null)
-      .map(i => i.equipmentId as string);
-
     // Прибыль позиций, сделка, статус и приходы в кассе — одной транзакцией:
     // сбой посередине не оставит закрытую запись без денег в кассе
     await prisma.$transaction(async (tx) => {
-      // Прибыль позиции считается автоматически; товары в зарплату не идут
-      for (const item of record.items) {
-        if (item.service.isProduct) {
-          await tx.recordItem.update({ where: { id: item.id }, data: { netProfit: 0, servicemanName: null } });
-        } else {
-          const retailPrice = item.service.hasEquipment && item.equipment ? (item.equipment.retailPrice ?? 0) : 0;
-          await tx.recordItem.update({ where: { id: item.id }, data: { netProfit: item.price * item.quantity - retailPrice } });
-        }
-      }
       await tx.deal.create({
         data: {
           recordId: id,
@@ -584,11 +564,9 @@ export const recordsService = {
           splitCashAmount: isSplit ? splitCashAmount : null,
           splitCardAmount: isSplit ? splitCardAmount : null,
           currencyPayments,
-          equipment: equipmentIds.length
-            ? { create: equipmentIds.map((equipmentId) => ({ equipmentId })) }
-            : undefined,
         },
       });
+      await settleDealItems(tx, id);
       // Недостатки хранятся в записи: их могли дописать в карточке ещё до закрытия
       await tx.record.update({
         where: { id },

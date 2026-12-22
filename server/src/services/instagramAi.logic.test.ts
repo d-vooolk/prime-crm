@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_DEBOUNCE_MS, AI_DRAFT_DEBOUNCE_MS, AI_HUMAN_TAKEOVER_MS, AI_MAX_IMAGES, aiReplyDelay, AiHistoryMessage, aiNowText, aiSkipReason, buildSystemPrompt,
   AI_MESSAGE_BREAK, aiTimeMark, AI_PAUSE, AI_PAUSE_MS, joinAiParts, splitAiParts, aiContactText, imagesToLoad, isCarYear, parseBookingTime, splitAiMessages, splitForInstagram, toClaudeMessages,
+  AI_RECOVER_MS, aiErrorText, asDraftBookings, closedDaysText, isSameCar, matchOwnBooking, needsRecovery, OwnBooking, ownBookingsText,
 } from './instagramAi.logic';
 
 const msg = (mid: string, fromUs: boolean, text: string | null, attachments: AiHistoryMessage['attachments'] = null): AiHistoryMessage => ({
@@ -59,6 +60,10 @@ describe('aiSkipReason', () => {
     expect(aiSkipReason({ ...base, windowOpen: false })).toBe('window-closed');
   });
 
+  it('пауза диалога касается только автоответа — черновик пишется', () => {
+    expect(aiSkipReason({ ...base, mode: 'DRAFT', paused: true })).toBeNull();
+  });
+
   it('недавно отвечал человек — автоответ молчит, черновик пишется', () => {
     const lastHumanReplyAt = new Date(now.getTime() - AI_HUMAN_TAKEOVER_MS + 60_000);
     expect(aiSkipReason({ ...base, lastHumanReplyAt })).toBe('human-active');
@@ -82,6 +87,72 @@ describe('parseBookingTime', () => {
     expect(parseBookingTime('2026-12-10', '08:59', now)).toHaveProperty('error');
     expect(parseBookingTime('2026-02-30', '10:00', now)).toHaveProperty('error');
     expect(parseBookingTime('10.12.2026', '10:00', now)).toHaveProperty('error');
+  });
+});
+
+describe('parseBookingTime: праздники', () => {
+  it('на нерабочий день записать нельзя', () => {
+    const now = new Date(2026, 11, 22, 12, 0);
+    expect(parseBookingTime('2026-12-25', '10:00', now, ['12-25'])).toHaveProperty('error');
+    expect(parseBookingTime('2026-12-24', '10:00', now, ['12-25'])).toHaveProperty('at');
+  });
+});
+
+describe('записи этого клиента', () => {
+  const ref = { brandId: 'bmw', modelId: 'x5', generationId: 'e70', year: '2010' };
+  const own: OwnBooking[] = [
+    { id: 'p1', confirmed: false, at: new Date(2026, 11, 24, 9, 0), car: 'BMW X5 2010', carRef: ref, services: ['Bi-Led'], amount: 1300 },
+    { id: 'p2', confirmed: true, at: new Date(2026, 11, 28, 10, 0), car: 'Audi A4, 2005', carRef: null, services: ['Полировка'], amount: 150 },
+  ];
+
+  it('машины сравниваются по справочнику, иначе по тексту', () => {
+    expect(isSameCar(own[0], { car: 'икс пятый', carRef: ref })).toBe(true);
+    expect(isSameCar(own[0], { car: 'BMW X5 2010', carRef: { ...ref, year: '2012' } })).toBe(false);
+    expect(isSameCar(own[1], { car: 'audi a4 2005', carRef: null })).toBe(true);
+    expect(isSameCar({ car: null }, { car: null })).toBe(false);
+  });
+
+  it('та же машина — изменение прежней записи, другая — новая', () => {
+    expect(matchOwnBooking(own, 'p1', { car: 'что угодно', carRef: null })).toEqual({ replaceId: 'p1' });
+    expect(matchOwnBooking(own, undefined, { car: 'BMW', carRef: ref })).toEqual({ replaceId: 'p1' });
+    expect(matchOwnBooking(own, undefined, { car: 'VW T4 2000', carRef: null })).toEqual({ replaceId: null });
+  });
+
+  it('подтверждённую и чужую бот не меняет', () => {
+    expect(matchOwnBooking(own, 'p2', { car: 'Audi A4 2005', carRef: null })).toHaveProperty('error');
+    expect(matchOwnBooking(own, 'чужая', { car: 'BMW', carRef: ref })).toHaveProperty('error');
+  });
+
+  it('блок для инструкции', () => {
+    expect(ownBookingsText([])).toBe('');
+    expect(ownBookingsText(own)).toContain('p1 | 24.12 09:00 | BMW X5 2010 | Bi-Led | 1300 р. | ждёт проверки');
+    expect(closedDaysText([])).toBe('');
+    expect(closedDaysText(['2026-12-25', '2027-01-01'])).toContain('25.12, 01.01');
+  });
+
+  it('черновик: список, прежний формат и пусто', () => {
+    expect(asDraftBookings([{ a: 1 }, { a: 2 }])).toHaveLength(2);
+    expect(asDraftBookings({ a: 1 })).toEqual([{ a: 1 }]);
+    expect(asDraftBookings(null)).toEqual([]);
+  });
+});
+
+describe('перезапуск и сбои', () => {
+  const now = new Date(2026, 11, 22, 12, 0);
+  const at = (msAgo: number) => new Date(now.getTime() - msAgo);
+
+  it('догоняем только недавние сообщения клиента, до которых бот не дошёл', () => {
+    expect(needsRecovery({ fromUs: false, sentAt: at(10_000) }, null, now)).toBe(true);
+    expect(needsRecovery({ fromUs: false, sentAt: at(10_000) }, at(60_000), now)).toBe(true);
+    expect(needsRecovery({ fromUs: false, sentAt: at(10_000) }, at(5_000), now)).toBe(false);
+    expect(needsRecovery({ fromUs: true, sentAt: at(10_000) }, null, now)).toBe(false);
+    expect(needsRecovery({ fromUs: false, sentAt: at(AI_RECOVER_MS + 1) }, null, now)).toBe(false);
+  });
+
+  it('ошибка OpenRouter — понятными словами', () => {
+    expect(aiErrorText('402 {"error":"Insufficient credits"}')).toContain('деньги');
+    expect(aiErrorText('401 No auth')).toContain('ключ');
+    expect(aiErrorText('Request timed out.')).toContain('не отвечает');
   });
 });
 

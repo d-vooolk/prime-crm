@@ -61,6 +61,7 @@ router.post('/servicemen', hidden, manager, servicemenController.create);
 router.patch('/servicemen/:id', hidden, manager, servicemenController.update);
 router.post('/servicemen/:id/dismiss', hidden, manager, servicemenController.dismiss);
 router.post('/servicemen/:id/restore', hidden, manager, servicemenController.restore);
+router.post('/servicemen/:id/unlock-login', hidden, manager, servicemenController.unlockLogin);
 router.post('/servicemen/:id/set-default', hidden, manager, servicemenController.setDefault);
 router.delete('/servicemen/:id', hidden, manager, servicemenController.delete);
 

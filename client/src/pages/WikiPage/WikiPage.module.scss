@@ -904,3 +904,15 @@
     :global(.ant-btn) { flex: 1; }
   }
 }
+
+/* Восстановленный черновик и чужие изменения раздела — над полем текста */
+.draftNotice {
+  margin-bottom: 12px;
+}
+
+.conflictText {
+  max-height: 240px;
+  margin-top: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+}

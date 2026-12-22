@@ -91,6 +91,7 @@ export const SalaryPayModal: React.FC<Props> = ({ open, onClose, employee, month
         cardAmount: card,
         date: values.date.toISOString(),
         person: cash > 0 ? values.person : undefined,
+        seenPaidTotal: salaryData?.paidTotal,
       });
       notify.toast.success(cash > 0 ? 'Выплата записана, наличные — в кассу' : 'Выплата на карту записана');
       form.resetFields();
@@ -98,6 +99,8 @@ export const SalaryPayModal: React.FC<Props> = ({ open, onClose, employee, month
       invalidate('salary', 'cash');
     } catch (e) {
       notify.error(e, 'Не удалось записать выплату');
+      // Расчёт мог измениться у другого пользователя — показываем свежий
+      invalidate('salary');
     } finally {
       setSaving(false);
     }

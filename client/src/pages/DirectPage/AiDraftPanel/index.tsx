@@ -30,8 +30,10 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
   const invalidateBooking = useInvalidateBooking();
   const [busy, setBusy] = useState<'send' | 'booking' | 'dismiss' | null>(null);
   const parts = ai.draftParts;
+  const bookings = ai.draftBookings;
+  const savedText = bookings.length > 1 ? 'Записи отправлены в «Согласование»' : 'Запись отправлена в «Согласование»';
   const hasDraft = parts.length > 0;
-  if (!hasDraft && !ai.draftNote && !ai.draftBooking) return null;
+  if (!hasDraft && !ai.draftNote && !bookings.length) return null;
 
   const act = async (kind: 'send' | 'booking' | 'dismiss', action: () => Promise<unknown>, error: string) => {
     setBusy(kind);
@@ -69,15 +71,15 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
           ))}
         </div>
       )}
-      {ai.draftBooking && (
-        <div className={styles.booking}>
+      {bookings.map((b, i) => (
+        <div key={i} className={styles.booking}>
           <CalendarOutlined />
           <span>
-            {bookingLine(ai.draftBooking)}
-            {ai.draftBooking.amount > 0 && ` · ~${formatPrice(ai.draftBooking.amount)}`}
+            {bookingLine(b)}
+            {b.amount > 0 && ` · ~${formatPrice(b.amount)}`}
           </span>
         </div>
-      )}
+      ))}
       <div className={styles.actions}>
         {hasDraft && (
           <>
@@ -90,19 +92,19 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
               loading={busy === 'send'}
               onClick={() => act('send', async () => {
                 // Сначала запись: не легла (день заняли) — «Записал вас» клиенту не уходит
-                if (ai.draftBooking) {
+                if (bookings.length) {
                   await instagramApi.aiBooking(igUserId);
                   invalidateBooking();
-                  notify.toast.success('Запись отправлена в «Согласование»');
+                  notify.toast.success(savedText);
                 }
                 await onSend(parts);
-              }, ai.draftBooking ? 'Запись не создана, сообщение не отправлено' : 'Сообщение не отправлено')}
+              }, bookings.length ? 'Запись не создана, сообщение не отправлено' : 'Сообщение не отправлено')}
             >
-              {ai.draftBooking ? 'Отправить и записать' : 'Отправить'}
+              {bookings.length ? 'Отправить и записать' : 'Отправить'}
             </Button>
           </>
         )}
-        {ai.draftBooking && (
+        {bookings.length > 0 && (
           <Button
             size="small"
             icon={<CalendarOutlined />}
@@ -110,7 +112,7 @@ export const AiDraftPanel: React.FC<Props> = ({ igUserId, ai, sendDisabled, onIn
             onClick={() => act('booking', async () => {
               await instagramApi.aiBooking(igUserId);
               invalidateBooking();
-              notify.toast.success('Запись отправлена в «Согласование»');
+              notify.toast.success(savedText);
             }, 'Не удалось создать запись')}
           >
             В согласование

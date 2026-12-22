@@ -59,7 +59,7 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
       || (msg.html ? new DOMParser().parseFromString(msg.html, 'text/html').body.textContent?.trim() ?? '' : '');
     onReply({
       account: msg.account,
-      to: msg.fromAddress ?? '',
+      to: msg.replyTo ?? msg.fromAddress ?? '',
       subject: replySubject(msg.subject),
       text: buildReplyQuote(msg, text),
       replyToId: msg.id,
@@ -141,8 +141,8 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
       classNames={{ body: styles.body }}
       extra={msg && (
         <Space size="small">
-          {msg.fromAddress && (
-            <Tooltip title="Ответить">
+          {(msg.replyTo || msg.fromAddress) && (
+            <Tooltip title={msg.replyTo ? `Ответить на ${msg.replyTo}` : 'Ответить'}>
               <Button type="primary" icon={<RollbackOutlined />} onClick={reply}>{!isMobile && 'Ответить'}</Button>
             </Tooltip>
           )}

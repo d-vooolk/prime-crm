@@ -2,12 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import sharp from 'sharp';
-import heicConvert from 'heic-convert';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { REPAIR_TYPE_MEDIA_DIR, REPAIR_TYPE_MEDIA_URL } from '../utils/uploads';
 import { isHeic } from '../utils/wikiImages';
+import { heicToJpeg } from '../utils/heic';
 import type { UploadedMedia } from '../utils/mediaUpload';
 import { logger } from '../utils/logger';
 
@@ -59,7 +59,7 @@ function toDto(row: RepairTypeRow) {
  */
 async function compressPhoto(srcPath: string): Promise<string> {
   const input = isHeic(srcPath)
-    ? Buffer.from(await heicConvert({ buffer: await fs.promises.readFile(srcPath), format: 'JPEG', quality: 0.9 }))
+    ? await heicToJpeg(await fs.promises.readFile(srcPath), 0.9)
     : srcPath;
   const filename = `rt-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.webp`;
   await sharp(input)

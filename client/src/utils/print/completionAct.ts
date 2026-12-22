@@ -1,21 +1,23 @@
 import { Record, CompanySettings } from '@/types';
-import { formatDate, formatPrice } from '../formatters';
+import { formatDate } from '../formatters';
 import { actMemoForRecord } from '../actMemo';
-import { multiline, openPrintWindow, printStyles } from './shared';
+import { docAmount, docPrice, escapeFields, escapeHtml, multiline, openPrintWindow, printStyles } from './shared';
 import { buildMemoHtml, memoStyles, placeActMemo } from './actMemoLayout';
 import { COMPLETION_ACT_ACCEPTANCE, COMPLETION_ACT_WARRANTY, fillWarrantyTerm } from './warranty';
 import { nameWithSide } from '@/utils/itemSide';
 
 // ─── Completion act (физлица) ─────────────────────────────────────────────────
 
-function buildCompletionActHtml(
-  record: Record,
-  settings: CompanySettings | undefined,
+export function buildCompletionActHtml(
+  source: Record,
+  sourceSettings: CompanySettings | undefined,
   date: string,
   defects: string | null,
   recommendations: string | null,
   templateContent?: string,
 ): string {
+  const record = escapeFields(source);
+  const settings = escapeFields(sourceSettings);
   const docNum = record.documentNumber || record.id.slice(-8).toUpperCase();
 
   const companyName = settings?.name || '—';
@@ -61,10 +63,10 @@ function buildCompletionActHtml(
     : '';
 
   // Только блоки памятки, относящиеся к услугам этой записи
-  const memo = actMemoForRecord(record, settings);
+  const memo = actMemoForRecord(source, sourceSettings);
 
   const defaultLegal = COMPLETION_ACT_WARRANTY + '\n\n' + COMPLETION_ACT_ACCEPTANCE;
-  const legalHtml = fillWarrantyTerm(templateContent ?? defaultLegal, record.deal?.warranty)
+  const legalHtml = escapeHtml(fillWarrantyTerm(templateContent ?? defaultLegal, source.deal?.warranty))
     .split('\n')
     .map(line => line.trim() ? `<p style="margin-bottom:3px">${line}</p>` : '<br>')
     .join('');
@@ -125,13 +127,13 @@ function buildCompletionActHtml(
             <td style="text-align:center">${i + 1}</td>
             <td>${nameWithSide(item.service.name, item.side)}</td>
             <td style="text-align:center">${item.quantity}</td>
-            <td style="text-align:right">${formatPrice(item.price)}</td>
-            <td style="text-align:right">${formatPrice(item.price * item.quantity)}</td>
+            <td style="text-align:right">${docPrice(item.price)}</td>
+            <td style="text-align:right">${docPrice(item.price * item.quantity)}</td>
           </tr>
         `).join('')}
       </tbody>
     </table>
-    <div class="total">Итоговая стоимость: ${formatPrice(total).replace(' р.', '')} бел. руб.</div>
+    <div class="total">Итоговая стоимость: ${docAmount(total)} бел. руб.</div>
 
     ${defects ? field('Обнаруженные недостатки:', multiline(defects)) : ''}
     ${recommendations ? field('Рекомендации:', multiline(recommendations)) : ''}

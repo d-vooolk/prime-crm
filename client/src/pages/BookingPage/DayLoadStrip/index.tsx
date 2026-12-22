@@ -6,6 +6,7 @@ import { bookingApi } from '@/api/booking.api';
 import { useBookingSettings, useDayLoads, useInvalidateBooking } from '@/hooks/useBooking';
 import { useNotify } from '@/hooks/useNotify';
 import { formatPrice } from '@/utils/formatters';
+import { ClosedDays } from '../ClosedDays';
 import styles from './DayLoadStrip.module.scss';
 
 const DAYS = 14;
@@ -70,7 +71,7 @@ export const DayLoadStrip: React.FC = () => {
             return (
               <div
                 key={day.date}
-                className={cn(styles.day, { [styles.weekend]: d.day() === 0 || d.day() === 6 })}
+                className={cn(styles.day, { [styles.weekend]: day.closed || d.day() === 0 || d.day() === 6 })}
                 title={`Занято ${formatPrice(day.load)} из ${formatPrice(day.limit)}`}
               >
                 <span className={styles.weekday}>{d.format('dd')}</span>
@@ -81,12 +82,13 @@ export const DayLoadStrip: React.FC = () => {
                     style={{ '--share': share } as React.CSSProperties}
                   />
                 </span>
-                <span className={styles.free}>{day.free > 0 ? formatPrice(day.free) : 'занят'}</span>
+                <span className={styles.free}>{day.closed ? 'выходной' : day.free > 0 ? formatPrice(day.free) : 'занят'}</span>
               </div>
             );
           })}
         </div>
       )}
+      <ClosedDays />
     </section>
   );
 };

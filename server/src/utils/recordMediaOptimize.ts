@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { spawn } from 'child_process';
 import sharp from 'sharp';
-import heicConvert from 'heic-convert';
+import { heicToJpeg } from './heic';
 import { RECORD_MEDIA_DIR } from './uploads';
 import { logger } from './logger';
 
@@ -45,7 +45,7 @@ export async function optimizePhoto(filename: string): Promise<OptimizedMedia> {
   const source = fullPath(filename);
   const originalSize = (await fs.promises.stat(source)).size;
   const input = isHeic(filename)
-    ? Buffer.from(await heicConvert({ buffer: await fs.promises.readFile(source), format: 'JPEG', quality: 0.92 }))
+    ? await heicToJpeg(await fs.promises.readFile(source), 0.92)
     : source;
   const meta = await sharp(input, { failOn: 'none' }).metadata();
   const animated = meta.format === 'gif' && (meta.pages ?? 1) > 1;

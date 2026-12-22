@@ -91,6 +91,8 @@ const RevisionCard: React.FC<{
   // Проверяющий правит текст сам: у сотрудника — итог раздела, у оптовика — дописываемый блок
   const editableText = r.isExternal ? (r.proposalText ?? '') : r.newContent;
   const [draft, setDraft] = useState<string | null>(null);
+  // Текст правки, когда открыли поле: отличается от пришедшего — автор её тем временем изменил
+  const [draftBase, setDraftBase] = useState('');
   const isOpen = r.status === 'PENDING' || r.status === 'CHANGES_REQUESTED';
 
   const stats = useMemo(() => {
@@ -109,6 +111,8 @@ const RevisionCard: React.FC<{
       onDone();
     } catch (e) {
       notify.error(e);
+      // Правку изменили или уже проверили — показываем её нынешний вид
+      onDone();
     } finally {
       setBusy(false);
     }
@@ -134,8 +138,7 @@ const RevisionCard: React.FC<{
       okText="Вернуть"
       cancelText="Отмена"
       okButtonProps={{ disabled: !comment.trim() }}
-      onOpenChange={open => { if (open) setComment(''); }}
-      onConfirm={() => act(() => wikiApi.requestChanges(r.id, comment.trim()), `Возвращено на доработку: ${r.authorName}`)}
+      onConfirm={() => act(() => wikiApi.requestChanges(r.id, comment.trim(), r.updatedAt), `Возвращено на доработку: ${r.authorName}`)}
     >
       <Button icon={<RollbackOutlined />} loading={busy}>На доработку</Button>
     </Popconfirm>
@@ -145,19 +148,21 @@ const RevisionCard: React.FC<{
     if (draft === null) return;
     setBusy(true);
     try {
-      await wikiApi.editRevisionText(r.id, draft);
+      await wikiApi.editRevisionText(r.id, draft, r.updatedAt);
       notify.toast.success('Текст исправлен');
       setDraft(null);
       onDone();
     } catch (e) {
       notify.error(e, 'Не удалось сохранить текст');
+      // Набранное остаётся в поле, а список перечитываем: правку мог изменить автор
+      onDone();
     } finally {
       setBusy(false);
     }
   };
 
   const editButton = (
-    <Button icon={<EditOutlined />} disabled={busy} onClick={() => setDraft(editableText)}>
+    <Button icon={<EditOutlined />} disabled={busy} onClick={() => { setDraft(editableText); setDraftBase(editableText); }}>
       Редактировать
     </Button>
   );
@@ -215,6 +220,14 @@ const RevisionCard: React.FC<{
           <div className={styles.revisionMediaLabel}>
             {r.isExternal ? 'Текст, который допишется в конец раздела' : 'Текст раздела после правки'}
           </div>
+          {editableText !== draftBase && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Автор изменил текст, пока вы его правили"
+              description={<div className={styles.conflictText}>{editableText || 'Текст удалён'}</div>}
+            />
+          )}
           <Input.TextArea
             value={draft}
             onChange={e => setDraft(e.target.value)}
@@ -282,7 +295,7 @@ const RevisionCard: React.FC<{
             okText="Отклонить"
             cancelText="Отмена"
             okButtonProps={{ danger: true }}
-            onConfirm={() => act(() => wikiApi.rejectProposal(r.id), 'Предложение отклонено')}
+            onConfirm={() => act(() => wikiApi.rejectProposal(r.id, r.updatedAt), 'Предложение отклонено')}
           >
             <Button danger icon={<CloseOutlined />} loading={busy}>Отклонить</Button>
           </Popconfirm>
@@ -291,7 +304,7 @@ const RevisionCard: React.FC<{
             description="Текст допишется в конец раздела, фото, видео и товары появятся в карточке"
             okText="Принять"
             cancelText="Отмена"
-            onConfirm={() => act(() => wikiApi.acceptProposal(r.id), `Принято в вики: ${r.authorName}`)}
+            onConfirm={() => act(() => wikiApi.acceptProposal(r.id, r.updatedAt), `Принято в вики: ${r.authorName}`)}
           >
             <Button type="primary" icon={<CheckOutlined />} loading={busy}>Принять</Button>
           </Popconfirm>
@@ -303,7 +316,7 @@ const RevisionCard: React.FC<{
           {isOpen && draft === null && editButton}
           {r.status === 'PENDING' && reworkButton}
           {isOpen && (
-            <Button icon={<CheckOutlined />} loading={busy} onClick={() => act(() => wikiApi.markReviewed(r.id), 'Отмечено как просмотренное')}>
+            <Button icon={<CheckOutlined />} loading={busy} onClick={() => act(() => wikiApi.markReviewed(r.id, r.updatedAt), 'Отмечено как просмотренное')}>
               Просмотрено
             </Button>
           )}
@@ -348,7 +361,7 @@ const RevisionCard: React.FC<{
                 // Сумма совпадает с настройками — не передаём её, сервер возьмёт стандартную
                 const custom = isChanged || !(bonusAmount > 0) ? amount : undefined;
                 return act(
-                  () => wikiApi.reward(r.id, custom),
+                  () => wikiApi.reward(r.id, r.updatedAt, custom),
                   isChanged && amount < bonusAmount
                     ? `Частичная премия ${formatPrice(amount)} назначена: ${r.authorName}`
                     : `Премия назначена: ${r.authorName}`,

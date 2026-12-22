@@ -13,6 +13,12 @@ export interface SmsByAlphaname {
 
 export class SmsByError extends Error {}
 
+/** Ответа нет (таймаут, обрыв): SMS могло и уйти — отличать от явного отказа sms.by */
+export class SmsByNoResponseError extends SmsByError {}
+
+/** Меньше 60 с nginx: иначе экран входа увидел бы ошибку сервера, а не шаг ввода кода */
+const TIMEOUT_MS = 12_000;
+
 async function request<T>(
   command: string,
   token: string,
@@ -22,8 +28,15 @@ async function request<T>(
   const query = new URLSearchParams({ token });
   for (const [key, value] of Object.entries(params)) query.set(key, String(value));
 
-  const res = await fetch(`${API_URL}/${command}?${query.toString()}`, { method });
-  const text = await res.text();
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(`${API_URL}/${command}?${query.toString()}`, { method, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    text = await res.text();
+  } catch {
+    // Причину не добавляем: в тексте ошибки мог бы оказаться адрес запроса с токеном
+    throw new SmsByNoResponseError('sms.by не ответил');
+  }
 
   let body: unknown;
   try {
@@ -62,7 +75,10 @@ export const smsBy = {
   /** Баланс аккаунта. */
   async getBalance(token: string): Promise<{ balance: number; currency: string }> {
     const data = await request<{ currency?: string; result?: { balance?: number }[] }>('getBalance', token);
-    return { balance: Number(data.result?.[0]?.balance ?? 0), currency: data.currency || 'BYN' };
+    const balance = Number(data.result?.[0]?.balance ?? NaN);
+    // Не 0: иначе непонятный ответ выглядел бы как пустой счёт
+    if (!Number.isFinite(balance)) throw new SmsByError('sms.by не сообщил баланс');
+    return { balance, currency: data.currency || 'BYN' };
   },
 
   /** Список одобренных альфа-имён. API отдаёт объект вида { "123": "PRIME" }. */

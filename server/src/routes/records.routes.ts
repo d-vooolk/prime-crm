@@ -6,12 +6,24 @@ import { ROLES } from '../utils/roles';
 import { RECORD_MEDIA_DIR } from '../utils/uploads';
 import { mediaUpload } from '../utils/mediaUpload';
 import { hiddenInLiteMode } from '../utils/liteMode';
+import { RECORDS_EVENTS, liveEvents } from '../utils/liveEvents';
 
 const router = Router();
 // Расписание видят все; создают, правят и закрывают записи — от менеджера, удаляет — создатель
 const manager = requireRole(ROLES.MANAGER);
 
 const uploadMedia = mediaUpload({ dir: RECORD_MEDIA_DIR, maxPhotoMb: 40, maxVideoMb: 300 });
+
+// Любое удавшееся изменение записи — открытые расписания перечитываются сами
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => { if (res.statusCode < 400) liveEvents.publish({ type: 'records' }); });
+  }
+  next();
+});
+
+// Поток событий расписания: без данных, только «записи изменились» — всем ролям
+router.get('/events', (req, res) => liveEvents.stream(req, res, RECORDS_EVENTS));
 
 router.get('/', recordsController.getByDate);
 router.get('/incomplete', recordsController.getIncomplete);

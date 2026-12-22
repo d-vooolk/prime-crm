@@ -1,12 +1,18 @@
 import { Record, CompanySettings } from '@/types';
-import { formatDate, formatPrice } from '../formatters';
-import { openPrintWindow } from './shared';
-import { numberToRussianWords } from './numberToWords';
+import { formatDate } from '../formatters';
+import { docAmount, escapeFields, openPrintWindow } from './shared';
+import { kopecksInWords, numberToRussianWords } from './numberToWords';
 import { buildCustomerBlock, buildExecutorBlock, legalDocStyles, servicesTableRows } from './legalShared';
 
 // ─── Счёт ─────────────────────────────────────────────────────────────────────
 
 export function printInvoice(record: Record, settings?: CompanySettings): void {
+  openPrintWindow(buildInvoiceHtml(record, settings));
+}
+
+export function buildInvoiceHtml(source: Record, sourceSettings?: CompanySettings): string {
+  const record = escapeFields(source);
+  const settings = escapeFields(sourceSettings);
   const date = formatDate(record.scheduledAt);
   const docNum = record.documentNumber || record.id.slice(-8).toUpperCase();
   const execName = record.executorSignatoryName || settings?.directorName || '';
@@ -16,6 +22,7 @@ export function printInvoice(record: Record, settings?: CompanySettings): void {
     ? record.deal.finalPrice
     : record.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const totalWords = numberToRussianWords(total);
+  const kopecks = kopecksInWords(total);
   const vinPart = record.legalVin ? `, VIN: ${record.legalVin}` : '';
   const platePart = record.car.plateNumber ? `, г/н ${record.car.plateNumber}` : '';
   const car = `${record.car.brand} ${record.car.model} ${record.car.year}${vinPart}${platePart}`;
@@ -24,7 +31,7 @@ export function printInvoice(record: Record, settings?: CompanySettings): void {
   const customerBlock = buildCustomerBlock(record);
   const customerSigLine = [repPosition, repName].filter(Boolean).join(' ');
 
-  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${legalDocStyles}</head><body>
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${legalDocStyles}</head><body>
 
     <div class="doc-title">Счёт ${docNum} от ${date}</div>
 
@@ -54,17 +61,17 @@ export function printInvoice(record: Record, settings?: CompanySettings): void {
         ${servicesTableRows(record)}
         <tr class="total-row">
           <td colspan="2" style="text-align:right">Итого по счёту</td>
-          <td style="text-align:right">${formatPrice(total).replace(' р.', '')} бел. руб. (Без НДС)</td>
+          <td style="text-align:right">${docAmount(total)} бел. руб. (Без НДС)</td>
         </tr>
       </tbody>
     </table>
 
     <p style="margin:14px 0;text-align:justify;font-size:11px">
       Настоящий счёт подтверждает факт оказания услуг по договору №${docNum} от ${date}г. и служит основанием
-      для зачисления суммы в размере ${formatPrice(total).replace(' р.', '')} бел. руб. (${totalWords}) белорусских рублей. (Без НДС)
+      для зачисления суммы в размере ${docAmount(total)} бел. руб. (${totalWords}) белорусских рублей${kopecks}. (Без НДС)
     </p>
     <p style="font-size:11px;margin-bottom:16px">
-      <strong>Итого, сумма:</strong> ${formatPrice(total).replace(' р.', '')} бел. руб. (${totalWords}) белорусских рублей (Без НДС)
+      <strong>Итого, сумма:</strong> ${docAmount(total)} бел. руб. (${totalWords}) белорусских рублей${kopecks} (Без НДС)
     </p>
 
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:40px;margin-top:28px">
@@ -81,7 +88,5 @@ export function printInvoice(record: Record, settings?: CompanySettings): void {
     </div>
 
   </body></html>`;
-
-  openPrintWindow(html);
 }
 

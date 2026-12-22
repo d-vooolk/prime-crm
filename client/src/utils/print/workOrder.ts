@@ -1,6 +1,6 @@
 import { Record, CompanySettings } from '@/types';
-import { formatDate, formatPrice } from '../formatters';
-import { openPrintWindow, printStyles } from './shared';
+import { formatDate } from '../formatters';
+import { docAmount, docPrice, escapeFields, escapeHtml, openPrintWindow, printStyles } from './shared';
 import { nameWithSide } from '@/utils/itemSide';
 
 const DEFAULT_WORK_ORDER_TEMPLATE = `Дополнительные работы, необходимость в которых может возникнуть в процессе исполнения Заказа, их стоимость и сроки выполнения Исполнитель согласовывает с Заказчиком/Представителем устно и/или письменно с последующим отражением в документе, подтверждающий факт выполненных работ.
@@ -18,10 +18,16 @@ const DEFAULT_WORK_ORDER_TEMPLATE = `Дополнительные работы, 
 ____________________________________________________________________`;
 
 export function printWorkOrder(record: Record, settings?: CompanySettings, templateContent?: string): void {
+  openPrintWindow(buildWorkOrderHtml(record, settings, templateContent));
+}
+
+export function buildWorkOrderHtml(source: Record, sourceSettings?: CompanySettings, templateContent?: string): string {
+  const record = escapeFields(source);
+  const settings = escapeFields(sourceSettings);
   const total = record.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const docNum = record.documentNumber || record.id.slice(-8).toUpperCase();
   const orderDate = formatDate(record.scheduledAt);
-  const legalText = (templateContent ?? DEFAULT_WORK_ORDER_TEMPLATE)
+  const legalText = escapeHtml(templateContent ?? DEFAULT_WORK_ORDER_TEMPLATE)
     .split('\n')
     .map(line => line.trim() ? `<p style="margin-bottom:4px">${line}</p>` : '<br>')
     .join('');
@@ -42,7 +48,7 @@ export function printWorkOrder(record: Record, settings?: CompanySettings, templ
     ? (record.legalCompanyName || record.client.name)
     : record.client.name;
 
-  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${printStyles}</head><body>
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${printStyles}</head><body>
 
     <h1>Заявка на проведение работ</h1>
     <p class="subtitle">№ ${docNum} от ${orderDate}</p>
@@ -105,17 +111,17 @@ export function printWorkOrder(record: Record, settings?: CompanySettings, templ
             <td style="text-align:center">${i + 1}</td>
             <td>${nameWithSide(item.service.name, item.side)}</td>
             <td style="text-align:center">${item.quantity}</td>
-            <td style="text-align:right">${formatPrice(item.price)}</td>
-            <td style="text-align:right">${formatPrice(item.price * item.quantity)}</td>
+            <td style="text-align:right">${docPrice(item.price)}</td>
+            <td style="text-align:right">${docPrice(item.price * item.quantity)}</td>
           </tr>
         `).join('')}
       </tbody>
     </table>
-    <div class="total">Предварительная стоимость заказа: ${formatPrice(total).replace(' р.', '')} бел. руб.</div>
+    <div class="total">Предварительная стоимость заказа: ${docAmount(total)} бел. руб.</div>
     ${totalPrepaid > 0 ? `
     <div style="margin-top:6px;font-size:12px;display:flex;justify-content:flex-end;gap:32px">
-      <span>Предоплата: <strong>${formatPrice(totalPrepaid).replace(' р.', '')} бел. руб.</strong></span>
-      <span>Остаток к оплате: <strong>${formatPrice(remaining).replace(' р.', '')} бел. руб.</strong></span>
+      <span>Предоплата: <strong>${docAmount(totalPrepaid)} бел. руб.</strong></span>
+      <span>Остаток к оплате: <strong>${docAmount(remaining)} бел. руб.</strong></span>
     </div>` : ''}
 
     <div class="legal-text" style="margin-top:12px">${legalText}</div>
@@ -139,6 +145,4 @@ export function printWorkOrder(record: Record, settings?: CompanySettings, templ
     </div>
 
   </body></html>`;
-
-  openPrintWindow(html);
 }

@@ -1,14 +1,20 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../prisma/client';
-import { MONTH_NAMES, MONTH_NAMES_SHORT, REVENUE_INCOME_WHERE } from './shared';
+import { CLIENT_REFUND_WHERE, MONTH_NAMES, MONTH_NAMES_SHORT, REVENUE_INCOME_WHERE } from './shared';
+
+/** Операции выручки: приходы — с плюсом, возвраты клиентам — с минусом. Без погашений долгов (транзит) */
+export async function revenueOperations(date?: Prisma.DateTimeFilter): Promise<{ date: Date; amount: number }[]> {
+  const rows = await prisma.cashTransaction.findMany({
+    where: { ...(date && { date }), OR: [REVENUE_INCOME_WHERE, CLIENT_REFUND_WHERE] },
+    select: { type: true, date: true, amount: true },
+  });
+  return rows.map(r => ({ date: r.date, amount: r.type === 'EXPENSE' ? -r.amount : r.amount }));
+}
 
 /** Помесячная выручка и число закрытых записей (с ручными поправками за месяц) */
 export const statsService = {
   async getMonthlyRevenue() {
-    // Без погашений долгов — они проходят через кассу транзитом
-    const allTransactions = await prisma.cashTransaction.findMany({
-      where: REVENUE_INCOME_WHERE,
-      select: { date: true, amount: true },
-    });
+    const allTransactions = await revenueOperations();
     const calcMap = new Map<string, number>();
     for (const tx of allTransactions) {
       const d = new Date(tx.date);

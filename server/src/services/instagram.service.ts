@@ -6,7 +6,8 @@ import { isLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { ROLES } from '../utils/roles';
 import { IG_ECHO_MATCH_MS, IgAttachment, IgEvent, fetchErrorCause, graphErrorMessage, isRetryableFetchError, matchSentEcho, replyWindow, sendMessageBody } from './instagram.logic';
-import { splitAiParts } from './instagramAi.logic';
+import { draftDelayedView } from './draftDelayed.logic';
+import { asDraftBookings, splitAiParts } from './instagramAi.logic';
 import { pushInBackground, pushService } from './push.service';
 import { liveEvents } from '../utils/liveEvents';
 
@@ -45,6 +46,8 @@ export interface IgDialog {
   lastAt: Date;
   lastIncomingAt: Date | null;
   unread: number;
+  /** Бот передал диалог человеку, и ему ещё не ответили: причина */
+  waitingReason: string | null;
 }
 
 /** Пауза перед повтором запроса, оборвавшегося на уровне сети */
@@ -204,6 +207,14 @@ async function markSeenByClient(igUserId: string, mid: string | null, at: Date) 
   liveEvents.publish({ type: 'instagram', igUserId });
 }
 
+/**
+ * Бот передал диалог человеку, и человек ещё не ответил. Ответ бота «Сейчас уточню» — не ответ,
+ * поэтому сверяем по сообщениям, а не снимаем отметку при любой отправке. c — InstagramContact
+ */
+const WAITING_HUMAN = Prisma.sql`(c."waitingHumanSince" IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM "InstagramMessage" h
+  WHERE h."igUserId" = c."igUserId" AND h."fromUs" AND NOT h."byAi" AND h."sentAt" > c."waitingHumanSince"))`;
+
 export const instagramService = {
   async saveEvents(events: IgEvent[]) {
     // После тревожной кнопки клиентские данные не копим: Meta получает 200, сообщение не сохраняется
@@ -268,7 +279,8 @@ export const instagramService = {
           WHERE i."igUserId" = m."igUserId" AND NOT i."fromUs") AS "lastIncomingAt",
         (SELECT count(*)::int FROM "InstagramMessage" u
           WHERE u."igUserId" = m."igUserId" AND NOT u."fromUs"
-            AND (c."readAt" IS NULL OR u."sentAt" > c."readAt")) AS "unread"
+            AND (c."readAt" IS NULL OR u."sentAt" > c."readAt")) AS "unread",
+        CASE WHEN ${WAITING_HUMAN} THEN coalesce(c."aiPauseReason", '') END AS "waitingReason"
       FROM (
         SELECT DISTINCT ON ("igUserId") * FROM "InstagramMessage" ORDER BY "igUserId", "sentAt" DESC
       ) m
@@ -280,18 +292,18 @@ export const instagramService = {
     return rows;
   },
 
-  /** Диалогов с непрочитанными — бейдж в меню */
+  /** Диалогов, где клиент ждёт: непрочитанные и переданные ботом человеку — бейдж в меню */
   async unreadCount(): Promise<number> {
     const [row] = await prisma.$queryRaw<{ n: number }[]>`
       SELECT count(DISTINCT m."igUserId")::int AS n
       FROM "InstagramMessage" m
       LEFT JOIN "InstagramContact" c ON c."igUserId" = m."igUserId"
-      WHERE NOT m."fromUs" AND (c."readAt" IS NULL OR m."sentAt" > c."readAt")`;
+      WHERE NOT m."fromUs" AND (c."readAt" IS NULL OR m."sentAt" > c."readAt" OR ${WAITING_HUMAN})`;
     return row?.n ?? 0;
   },
 
   async dialog(igUserId: string) {
-    const [contact, latest, incomingAt] = await Promise.all([
+    const [contact, latest, incomingAt, [waiting]] = await Promise.all([
       prisma.instagramContact.findUnique({ where: { igUserId } }),
       prisma.instagramMessage.findMany({
         where: { igUserId },
@@ -300,6 +312,8 @@ export const instagramService = {
         select: MESSAGE_SELECT,
       }),
       lastIncomingAt(igUserId),
+      prisma.$queryRaw<{ waiting: boolean }[]>`
+        SELECT ${WAITING_HUMAN} AS "waiting" FROM "InstagramContact" c WHERE c."igUserId" = ${igUserId}`,
     ]);
     if (!latest.length) throw new AppError('Диалог не найден', 404);
     return {
@@ -316,11 +330,14 @@ export const instagramService = {
       ai: {
         // Части — отдельные сообщения клиенту, delayMs — пауза перед частью (в старых черновиках часть одна)
         draftParts: contact?.aiDraft ? splitAiParts(contact.aiDraft) : [],
-        draftBooking: contact?.aiDraftBooking ?? null,
+        draftBookings: asDraftBookings(contact?.aiDraftBooking),
         draftNote: contact?.aiDraftNote ?? null,
         draftAt: contact?.aiDraftAt ?? null,
+        // Отправленный черновик: часть, которая ждёт паузу
+        delayed: draftDelayedView(contact?.draftDelayed),
         paused: contact?.aiPaused ?? false,
         pauseReason: contact?.aiPauseReason ?? null,
+        waitingHuman: waiting?.waiting ?? false,
       },
       messages: latest.reverse(),
     };
@@ -343,6 +360,12 @@ export const instagramService = {
       await prisma.pushMute.deleteMany({ where: { userId, topic: INSTAGRAM_PUSH_TOPIC } });
     }
     return { muted };
+  },
+
+  /** Диалог больше не ждёт человека: «Разобрано» или бота включили снова */
+  async clearWaiting(igUserId: string) {
+    await prisma.instagramContact.updateMany({ where: { igUserId }, data: { waitingHumanSince: null } });
+    liveEvents.publish({ type: 'instagram', igUserId });
   },
 
   async markRead(igUserId: string) {

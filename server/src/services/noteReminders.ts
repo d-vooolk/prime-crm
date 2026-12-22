@@ -6,7 +6,8 @@ import { ROLES } from '../utils/roles';
  * Напоминания заметок пушем — приходят, даже когда CRM закрыта. Проверка раз в минуту.
  * Правила те же, что у уведомлений в браузере (client/src/hooks/useNotesNotifications.ts):
  * заметка на весь день — в 9:00, со временем — в указанное время; повтор каждый день,
- * неделю (тот же день недели) или месяц (то же число).
+ * неделю (тот же день недели) или месяц (то же число, а в коротком месяце — последний день).
+ * Повторы начинаются с даты заметки, не раньше.
  */
 export interface ReminderNote {
   id: string;
@@ -20,10 +21,11 @@ const ALL_DAY_HOUR = 9;
 
 function matchesDay(note: ReminderNote, now: Date): boolean {
   const d = note.date!;
+  if (now < new Date(d.getFullYear(), d.getMonth(), d.getDate())) return false;
   switch (note.repeat) {
     case 'DAILY': return true;
     case 'WEEKLY': return now.getDay() === d.getDay();
-    case 'MONTHLY': return now.getDate() === d.getDate();
+    case 'MONTHLY': return now.getDate() === Math.min(d.getDate(), new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
     default:
       return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
   }

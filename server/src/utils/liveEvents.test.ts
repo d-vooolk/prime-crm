@@ -1,9 +1,9 @@
 import { EventEmitter } from 'events';
 import { Request, Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIVE_MAX_AGE_MS, LIVE_PING_MS, liveEvents } from './liveEvents';
+import { LIVE_MAX_AGE_MS, LIVE_PING_MS, LiveEvent, RECORDS_EVENTS, liveEvents } from './liveEvents';
 
-function fakeStream() {
+function fakeStream(types?: readonly LiveEvent['type'][]) {
   const req = new EventEmitter();
   const written: string[] = [];
   const res = {
@@ -15,7 +15,7 @@ function fakeStream() {
     write(chunk: string) { written.push(chunk); return true; },
     end() { this.ended = true; },
   };
-  liveEvents.stream(req as unknown as Request, res as unknown as Response);
+  liveEvents.stream(req as unknown as Request, res as unknown as Response, types);
   return { req, res, written };
 }
 
@@ -37,6 +37,17 @@ describe('liveEvents', () => {
     const before = written.length;
     liveEvents.publish({ type: 'instagram', igUserId: '1' });
     expect(written.length).toBe(before);
+  });
+
+  it('поток записей не отдаёт события переписки, а «Директ» — события записей', () => {
+    const records = fakeStream(RECORDS_EVENTS);
+    const direct = fakeStream();
+    liveEvents.publish({ type: 'instagram', igUserId: '1' });
+    liveEvents.publish({ type: 'records' });
+    expect(records.written.filter(w => w.startsWith('data:'))).toEqual(['data: {"type":"records"}\n\n']);
+    expect(direct.written.filter(w => w.startsWith('data:'))).toEqual(['data: {"type":"instagram","igUserId":"1"}\n\n']);
+    records.req.emit('close');
+    direct.req.emit('close');
   });
 
   it('пингует, чтобы nginx не закрыл соединение, и закрывает поток по сроку', () => {

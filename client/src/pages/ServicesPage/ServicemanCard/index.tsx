@@ -1,7 +1,8 @@
 import React from 'react';
 import { App, Button, Dropdown, Modal, Tag } from 'antd';
 import type { MenuProps } from 'antd';
-import { DeleteOutlined, EditOutlined, MoreOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
+import { DeleteOutlined, EditOutlined, MoreOutlined, StopOutlined, UndoOutlined, UnlockOutlined } from '@ant-design/icons';
 import { Serviceman } from '@/types';
 import { ServicemanBadge } from '@/components/ServicemanBadge';
 import { MessengerLinks } from '@/components/MessengerLinks';
@@ -18,6 +19,7 @@ interface Props {
   onEdit: (row: Serviceman) => void;
   onDismiss: (id: string) => Promise<void>;
   onRestore: (id: string) => Promise<void>;
+  onUnlockLogin: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -42,16 +44,18 @@ const yesNo = (v: boolean | null | undefined) => (v ? 'да' : <span className={
  * восстановить, удалить) — только через меню «⋯» и с подтверждением, чтобы не нажать случайно
  */
 export const ServicemanCard: React.FC<Props> = ({
-  serviceman: s, canEdit, onClose, onEdit, onDismiss, onRestore, onDelete,
+  serviceman: s, canEdit, onClose, onEdit, onDismiss, onRestore, onUnlockLogin, onDelete,
 }) => {
   const { modal } = App.useApp();
   if (!s) return null;
 
   const protectedRole = s.role === UNDISMISSABLE_ROLE;
   const bd = birthdayInfo(s.birthday);
+  const lockedUntil = s.loginLockedUntil && dayjs(s.loginLockedUntil).isAfter(dayjs()) ? dayjs(s.loginLockedUntil) : null;
 
   const items: MenuProps['items'] = [
     { key: 'edit', icon: <EditOutlined />, label: 'Редактировать', onClick: () => onEdit(s) },
+    !!lockedUntil && { key: 'unlock', icon: <UnlockOutlined />, label: 'Разблокировать вход', onClick: () => void onUnlockLogin(s.id) },
     s.isDismissed
       ? {
         key: 'restore',
@@ -122,6 +126,11 @@ export const ServicemanCard: React.FC<Props> = ({
               <span className={styles.danger}>не указан — войти не может</span>
             )}
           </Row>
+          {lockedUntil && (
+            <Row label="Блокировка">
+              <span className={styles.danger}>до {lockedUntil.format('DD.MM HH:mm')} — трижды введён неверный код</span>
+            </Row>
+          )}
         </Section>
 
         <Section title="Работа">

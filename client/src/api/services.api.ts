@@ -5,7 +5,8 @@ import { Category, ClientSource, RepairType, RepairTypeFaqItem, RepairTypeLink, 
 export interface ServicemanPayload {
   name?: string;
   position?: string;
-  role?: string;
+  /** null — убрать роль */
+  role?: string | null;
   /** Телефон для входа по SMS (375XXXXXXXXX); null — убрать */
   phone?: string | null;
   isReceptionist?: boolean;
@@ -82,10 +83,10 @@ export const servicesApi = {
   getEquipment: () =>
     http.get<{ data: Equipment[] }>('/services/equipment').then(r => r.data.data),
 
-  createEquipment: (data: { name: string; warranty?: string; wholesalePrice?: number; retailPrice?: number }) =>
+  createEquipment: (data: { name: string; warranty?: string | null; wholesalePrice?: number | null; retailPrice?: number | null }) =>
     http.post<{ data: Equipment }>('/services/equipment', data).then(r => r.data.data),
 
-  updateEquipment: (id: string, data: { name?: string; warranty?: string; wholesalePrice?: number; retailPrice?: number }) =>
+  updateEquipment: (id: string, data: { name?: string; warranty?: string | null; wholesalePrice?: number | null; retailPrice?: number | null }) =>
     http.patch<{ data: Equipment }>(`/services/equipment/${id}`, data).then(r => r.data.data),
 
   deleteEquipment: (id: string) =>
@@ -128,6 +129,10 @@ export const servicesApi = {
 
   restoreServiceman: (id: string) =>
     http.post<{ data: Serviceman }>(`/services/servicemen/${id}/restore`).then(r => r.data.data),
+
+  /** Снять суточную блокировку входа (3 неверных кода) */
+  unlockServicemanLogin: (id: string) =>
+    http.post(`/services/servicemen/${id}/unlock-login`),
 
   setDefaultReceptionist: (id: string) =>
     http.post<{ data: Serviceman }>(`/services/servicemen/${id}/set-default`).then(r => r.data.data),

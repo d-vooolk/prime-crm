@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, Col, Form, Input, Row, Select, Space, Spin, Switch, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Input, InputNumber, Row, Select, Space, Spin, Switch, Typography } from 'antd';
 import { servicesApi } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
 import { SmsConnectionInfo, SmsSettings } from '@/types';
@@ -172,6 +172,16 @@ export const SmsTab: React.FC = () => {
               }
             />
           )}
+
+          <Form.Item
+            label="Предупредить о низком балансе, если на счёте меньше, р."
+            name="lowBalanceLimit"
+            initialValue={10}
+            rules={requiredRule}
+            extra="SMS придёт на номер сотрудника с ролью «Создатель», один раз до пополнения. 0 — не предупреждать"
+          >
+            <InputNumber min={0} max={100000} precision={0} />
+          </Form.Item>
 
           <Alert
             type="info"

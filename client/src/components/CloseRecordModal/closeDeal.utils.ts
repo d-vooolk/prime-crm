@@ -29,14 +29,14 @@ export interface ItemRow {
 
 /**
  * Позиции записи → строки таблицы. Чистая прибыль: у товара 0, у услуги с оборудованием —
- * за вычетом розничной цены модуля. Сотрудник по умолчанию — исполнитель записи,
+ * за вычетом розничной цены модуля (у закрытой сделки — той, что была при закрытии). Сотрудник по умолчанию — исполнитель записи,
  * у товара и разделённой услуги поле пустое.
  */
 export function buildItemRows(record: Pick<Record, 'items' | 'serviceman'>): ItemRow[] {
   return record.items.map(i => {
     const hasEquipment = i.service.hasEquipment ?? false;
     const isProduct = i.service.isProduct ?? false;
-    const retailPrice = hasEquipment ? (i.equipment?.retailPrice ?? 0) : 0;
+    const retailPrice = hasEquipment ? (i.equipmentCost ?? i.equipment?.retailPrice ?? 0) : 0;
     return {
       serviceId: i.serviceId,
       itemId: i.id,

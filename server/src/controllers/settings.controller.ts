@@ -88,6 +88,7 @@ const smsSettingsSchema = z.object({
   carReadyTemplate: z.string().max(2000),
   rescheduleTemplate: z.string().max(2000),
   reviewRequestTemplate: z.string().max(2000),
+  lowBalanceLimit: z.number().int().min(0).max(100_000),
 }).partial();
 
 /** Токен sms.by наружу не отдаём целиком — только последние символы, чтобы было видно, что он задан */

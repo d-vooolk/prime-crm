@@ -186,7 +186,11 @@ model BookingProposal {
   record          Record?               @relation(fields: [recordId], references: [id], onDelete: SetNull)
   createdAt       DateTime              @default(now())
 
+  /// Собеседник в Instagram: бот видит и меняет свои предложения этому клиенту
+  igUserId String?
+
   @@index([status, scheduledAt])
+  @@index([igUserId])
 }
 
 enum BookingProposalStatus {
@@ -233,25 +237,31 @@ model InstagramQuickReply {
 
 // Собеседник в Instagram Direct: имя и @username из профиля (Graph API), когда диалог прочитан в CRM
 model InstagramContact {
-  igUserId       String    @id
-  username       String?
-  name           String?
+  igUserId          String    @id
+  username          String?
+  name              String?
   // Ссылка Meta на аватар — временная, обновляется вместе с профилем
-  profilePic     String?
-  fetchedAt      DateTime?
+  profilePic        String?
+  fetchedAt         DateTime?
   // Входящие позже — непрочитанные
-  readAt         DateTime?
+  readAt            DateTime?
   // Клиент прочитал наши сообщения до этого времени (вебхук messaging_seen) — «Просмотрено» в «Директе»
-  clientSeenAt   DateTime?
+  clientSeenAt      DateTime?
   // Нейросеть (services/instagramAi.service.ts). Черновик ответа — режим «Черновики»: показывается
   // над полем ввода, отправляет менеджер. aiDraftBooking — запись, которую бот предлагает создать
-  aiDraft        String?
-  aiDraftBooking Json?
-  aiDraftNote    String?
-  aiDraftAt      DateTime?
+  aiDraft           String?
+  aiDraftBooking    Json?
+  aiDraftNote       String?
+  aiDraftAt         DateTime?
   // Бот в этом диалоге молчит: передал человеку или выключили вручную
-  aiPaused       Boolean   @default(false)
-  aiPauseReason  String?
+  aiPaused          Boolean   @default(false)
+  aiPauseReason     String?
+  /// Бот передал диалог человеку: пока человек не ответил, диалог помечен «Нужен ответ»
+  waitingHumanSince DateTime?
+  /// Отложенная часть ответа бота («Вас записать?»): переживает перезапуск сервера
+  aiDelayed         Json?
+  /// Отложенная часть черновика, который отправил менеджер (services/draftDelayed.service.ts)
+  draftDelayed      Json?
 }
 
 // Ответы нейросети в Instagram (OpenRouter). Одна строка; по умолчанию выключено
@@ -340,8 +350,10 @@ model InstagramAiLog {
 
 // Лимит записи на день: сумма работ всех записей дня (без товаров). Одна строка
 model BookingSettings {
-  id         String  @id @default(cuid())
-  dailyLimit Decimal @default(3500) @db.Decimal(14, 2)
+  id         String   @id @default(cuid())
+  dailyLimit Decimal  @default(3500) @db.Decimal(14, 2)
+  /// Нерабочие дни: «ММ-ДД» — каждый год, «ГГГГ-ММ-ДД» — один раз (суббота и воскресенье — и так выходные)
+  closedDays String[] @default(["01-01", "01-02", "01-07", "03-08", "05-01", "05-09", "07-03", "11-07", "12-25"])
 }
 
 model RecordMedia {
@@ -387,6 +399,11 @@ model RecordItem {
   servicemanName        String?
   // Разделение заработка: [{ name, amount, side? }], side (LEFT/RIGHT) — при разделении пары по сторонам
   servicemanSplit       Json?
+  // Проценты сотрудников позиции на момент закрытия сделки: [{ name, percent }]. ЗП считается по ним —
+  // новый процент сотрудника, услуги или категории на закрытые сделки не влияет
+  salaryPercents        Json?
+  // Розничная цена модуля, вычтенная из прибыли при закрытии: новая цена в справочнике её не меняет
+  equipmentCost         Decimal?    @db.Decimal(14, 2)
   // Сторона у услуги «по сторонам» (Service.bySides): LEFT / RIGHT / PAIR (пара — количество 2)
   side                  ItemSide?
   equipmentId           String?
@@ -403,6 +420,7 @@ model RecordItem {
 
   @@index([recordId])
   @@index([serviceId])
+  @@index([servicemanName])
 }
 
 model Service {
@@ -470,6 +488,8 @@ model Category {
   name              String             @unique
   color             String?
   customPercent     Float?
+  // false — удалена, но в ней остались скрытые услуги из прошлых записей
+  isActive          Boolean            @default(true)
   services          Service[]
   documentTemplates DocumentTemplate[]
 }
@@ -624,16 +644,20 @@ enum SmsType {
 }
 
 model SmsSettings {
-  id                    String  @id @default(cuid())
-  enabled               Boolean @default(false)
-  token                 String  @default("")
-  alphanameId           String  @default("")
-  alphaname             String  @default("")
-  onCreateTemplate      String  @default("Здравствуйте, {{clientName}}! Вы записаны на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
-  reminderTemplate      String  @default("Напоминаем о записи завтра {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. До встречи! {{companyName}}")
-  carReadyTemplate      String  @default("Здравствуйте, {{clientName}}! Ваш {{carBrand}} {{carModel}}{{plateNumber}} готов к выдаче. Ждём вас! {{companyName}}")
-  rescheduleTemplate    String  @default("Здравствуйте, {{clientName}}! Ваша запись перенесена на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
-  reviewRequestTemplate String  @default("Здравствуйте, {{clientName}}! Будем благодарны за ваш отзыв о нашей работе. {{companyName}}")
+  id                    String    @id @default(cuid())
+  enabled               Boolean   @default(false)
+  token                 String    @default("")
+  alphanameId           String    @default("")
+  alphaname             String    @default("")
+  onCreateTemplate      String    @default("Здравствуйте, {{clientName}}! Вы записаны на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
+  reminderTemplate      String    @default("Напоминаем о записи завтра {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. До встречи! {{companyName}}")
+  carReadyTemplate      String    @default("Здравствуйте, {{clientName}}! Ваш {{carBrand}} {{carModel}}{{plateNumber}} готов к выдаче. Ждём вас! {{companyName}}")
+  rescheduleTemplate    String    @default("Здравствуйте, {{clientName}}! Ваша запись перенесена на {{date}} в {{time}}. {{carBrand}} {{carModel}}{{plateNumber}}. Ждём вас! {{companyName}}")
+  reviewRequestTemplate String    @default("Здравствуйте, {{clientName}}! Будем благодарны за ваш отзыв о нашей работе. {{companyName}}")
+  /// На счёте sms.by меньше, р. — SMS создателям; 0 — не предупреждать
+  lowBalanceLimit       Int       @default(10)
+  /// Предупредили; пополнили счёт — снова пусто
+  lowBalanceNotifiedAt  DateTime?
 }
 
 model SmsLog {
@@ -1230,6 +1254,8 @@ model StockCategory {
   name      String
   parentId  String?
   sortOrder Int?
+  // false — удалена, но в ней остались скрытые товары с историей движений
+  isActive  Boolean         @default(true)
   createdAt DateTime        @default(now())
   parent    StockCategory?  @relation("StockCategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children  StockCategory[] @relation("StockCategoryTree")
@@ -1354,6 +1380,8 @@ model MailMessage {
   messageId      String? // заголовок Message-ID
   fromName       String?
   fromAddress    String?
+  /// Reply-To, если отличается от отправителя
+  replyTo        String?
   to             String?
   subject        String?
   date           DateTime

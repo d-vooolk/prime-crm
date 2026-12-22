@@ -1,3 +1,4 @@
+import { printBlocked } from './blocked';
 import { escapeHtml } from './shared';
 
 /**
@@ -6,7 +7,10 @@ import { escapeHtml } from './shared';
  */
 export function printPhoto(url: string, title = 'Фото'): void {
   const win = window.open('', '_blank');
-  if (!win) return;
+  if (!win) {
+    printBlocked(() => printPhoto(url, title));
+    return;
+  }
   const src = new URL(url, window.location.href).href;
   win.document.write(`<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>

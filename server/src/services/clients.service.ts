@@ -107,11 +107,25 @@ async function buildWhere(filter: ClientsFilter): Promise<Prisma.ClientWhereInpu
   return and.length > 0 ? { AND: and } : {};
 }
 
+export interface ClientsPageQuery { page: number; pageSize: number }
+
 export const clientsService = {
-  async findAll(filter: ClientsFilter = {}) {
+  /** Страница списка и сколько всего нашлось */
+  async findPage(filter: ClientsFilter, { page, pageSize }: ClientsPageQuery) {
+    const where = await buildWhere(filter);
+    const [clients, total] = await Promise.all([
+      clientsService.findAll(filter, { where, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.client.count({ where }),
+    ]);
+    return { clients, total };
+  },
+
+  async findAll(filter: ClientsFilter = {}, opts: { where?: Prisma.ClientWhereInput; skip?: number; take?: number } = {}) {
     const recordWhere = buildRecordWhere(filter);
     const clients = await prisma.client.findMany({
-      where: await buildWhere(filter),
+      where: opts.where ?? await buildWhere(filter),
+      skip: opts.skip,
+      take: opts.take,
       include: {
         cars: true,
         _count: { select: { records: true } },
@@ -124,7 +138,8 @@ export const clientsService = {
           },
         }),
       },
-      orderBy: { name: 'asc' },
+      // id — чтобы тёзки не прыгали между страницами
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
     // Отдаём отдельным полем: records у клиента — это вся история (GET /clients/:id)
     return clients.map(({ records, ...client }) => (records ? { ...client, matchedRecords: records } : client));

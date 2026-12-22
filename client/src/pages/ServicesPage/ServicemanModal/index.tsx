@@ -109,7 +109,7 @@ export const ServicemanModal: React.FC<Props> = ({ open, item, allowedRoles, onC
         <Form.Item
           label="Процент от чистой прибыли (%)"
           name="profitPercent"
-          tooltip="Процент, который сотрудник получает от чистой прибыли по каждой услуге"
+          tooltip="Процент, который сотрудник получает от чистой прибыли по каждой услуге. Новый процент действует на сделки, закрытые после изменения; уже закрытые не пересчитываются"
         >
           <InputNumber min={0} max={100} step={0.5} className={styles.fullWidth} placeholder="0" />
         </Form.Item>

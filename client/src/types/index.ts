@@ -79,6 +79,8 @@ export interface SmsSettings {
   carReadyTemplate: string;
   rescheduleTemplate: string;
   reviewRequestTemplate: string;
+  /** На счёте sms.by меньше, р. — SMS создателю; 0 — не предупреждать */
+  lowBalanceLimit: number;
 }
 
 export interface SmsAlphaname {
@@ -111,6 +113,8 @@ export interface RecordItem {
   side?: ItemSide | null;
   equipmentId?: string | null;
   equipment?: Equipment | null;
+  /** Цена модуля, вычтенная из прибыли при закрытии сделки */
+  equipmentCost?: number | null;
   prepaidAmount?: number;
   prepaidByCard?: boolean;
   prepaidCurrency?: ForeignCurrency | null;
@@ -336,6 +340,8 @@ export interface Serviceman {
   profitPercent: number;
   /** Оклад текущего расчётного периода */
   baseSalary?: number;
+  /** Вход по номеру закрыт до этого времени: трижды введён неверный код */
+  loginLockedUntil?: string | null;
   birthday?: string | null;
 }
 
@@ -781,6 +787,8 @@ export interface MailMessage {
   account: string;
   fromName: string | null;
   fromAddress: string | null;
+  /** Куда отвечать, если это не отправитель (Reply-To) */
+  replyTo: string | null;
   to: string | null;
   subject: string | null;
   date: string;

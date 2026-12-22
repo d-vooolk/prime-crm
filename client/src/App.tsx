@@ -15,6 +15,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useAuthStore } from '@/store/authStore';
 import { useAuthSync } from '@/hooks/useAuthSync';
 import { PwaUpdateNotice } from '@/components/PwaUpdateNotice';
+import { PrintBlockedNotice } from '@/components/PrintBlockedNotice';
 import { queryClient } from '@/lib/queryClient';
 import { canSeeAi, canSeeBookings, canSeeContacts, canSeeDirect, canSeeMail, canSeeNotes, canSeePath, canSeeSiteLeads, canSeeTasks } from '@/utils/roles';
 import { lightTheme, darkTheme } from '@/config/antdTheme';
@@ -61,6 +62,7 @@ const App: React.FC = () => {
         <AntApp>
           <QueryErrorReporter />
           <PwaUpdateNotice />
+          <PrintBlockedNotice />
           <ErrorBoundary>
             <BrowserRouter>
               <Suspense fallback={<PageLoader />}>

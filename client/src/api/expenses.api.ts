@@ -20,7 +20,7 @@ export interface ExpenseAnalyticsItem {
 }
 
 export interface ExpenseAnalyticsGroup {
-  // system:founderSalary | system:salaryPayment | system:capitalTransfer | system:debtPayment | category:<id> | none
+  // system:founderSalary | system:salaryPayment | system:capitalTransfer | system:debtPayment | system:clientRefund | category:<id> | none
   key: string;
   name: string;
   kind: ExpenseGroupKind;

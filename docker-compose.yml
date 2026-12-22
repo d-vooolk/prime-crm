@@ -1,7 +1,15 @@
+# Логи контейнеров: не больше 5 файлов по 20 МБ на каждый
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     # Секреты — в .env рядом с этим файлом (не в git, образец — .env.example)
     environment:
       POSTGRES_DB: prime_crm
@@ -20,6 +28,7 @@ services:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/prime_crm
       PORT: 3001
@@ -93,6 +102,7 @@ services:
       context: ./client
       dockerfile: Dockerfile
     restart: unless-stopped
+    logging: *logging
     depends_on:
       - server
 

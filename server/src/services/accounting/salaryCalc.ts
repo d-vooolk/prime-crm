@@ -41,6 +41,63 @@ export function effectivePercent(
   return service.customPercent ?? service.category?.customPercent ?? profitPercent;
 }
 
+export interface SalaryPercent { name: string; percent: number }
+
+const percentsOf = (value: unknown): SalaryPercent[] => (Array.isArray(value) ? value as SalaryPercent[] : []);
+
+/** Процент сотрудника за позицию: запомненный при закрытии сделки, иначе действующий сейчас */
+export function itemPercent(
+  item: { salaryPercents?: unknown; service: Parameters<typeof effectivePercent>[0] },
+  name: string,
+  profitPercent: number,
+): number {
+  return percentsOf(item.salaryPercents).find(p => p.name === name)?.percent
+    ?? effectivePercent(item.service, profitPercent);
+}
+
+/**
+ * Проценты, которые запоминаются в позиции закрытой сделки. saved — уже запомненные (сделку правят):
+ * у прежних сотрудников процент остаётся, у добавленных — действующий сейчас
+ */
+export function freezePercents(item: DealItem, profitPercents: Map<string, number>, saved?: unknown): SalaryPercent[] {
+  return dealServicemen([item]).map(name => ({
+    name,
+    percent: itemPercent({ salaryPercents: saved, service: item.service }, name, profitPercents.get(name) ?? 0),
+  }));
+}
+
+const cents = (v: number) => Math.round(v * 100);
+const splitTotal = (split: SplitEntry[]) => split.reduce((s, e) => s + cents(Number(e.amount) || 0), 0);
+const sameSplit = (a: SplitEntry[], b: SplitEntry[]) => a.length === b.length
+  && a.every((e, i) => e.name === b[i].name && cents(Number(e.amount)) === cents(Number(b[i].amount)));
+
+/**
+ * Доли сотрудников под новую прибыль позиции. Прибыль изменилась, а доли не трогали — меняются
+ * пропорционально; больше прибыли сумма долей не бывает. null — менять нечего
+ */
+export function fitSplit(
+  value: unknown,
+  netProfit: number,
+  prev?: { servicemanSplit: unknown; netProfit: number | null },
+): SplitEntry[] | null {
+  if (!Array.isArray(value) || !value.length) return null;
+  const split = value as SplitEntry[];
+  const total = splitTotal(split);
+  if (total <= 0) return null;
+  const net = Math.max(0, cents(netProfit));
+  const prevNet = cents(prev?.netProfit ?? 0);
+  const untouched = prevNet > 0 && prevNet !== net
+    && Array.isArray(prev?.servicemanSplit) && sameSplit(prev.servicemanSplit as SplitEntry[], split);
+  const target = Math.min(net, untouched ? Math.round((total * net) / prevNet) : total);
+  if (target === total) return null;
+  let left = target;
+  return split.map((e, i) => {
+    const part = i === split.length - 1 ? left : Math.min(left, Math.round((cents(Number(e.amount) || 0) * target) / total));
+    left -= part;
+    return { ...e, amount: part / 100 };
+  });
+}
+
 /** Расчётный месяц, в который работы сотрудника в сделке попадают в ЗП: его перенос или месяц закрытия */
 export function salaryMonthFor(
   deal: { closedAt: Date; salaryTransfers: (SalaryMonth & { servicemanName: string })[] },
@@ -54,6 +111,7 @@ export function salaryMonthFor(
 export const paymentFor = (share: number, percent: number) => Math.round(share * percent) / 100;
 
 type DealItem = Parameters<typeof servicemanShare>[0] & {
+  salaryPercents?: unknown;
   service: Parameters<typeof effectivePercent>[0];
 };
 
@@ -80,7 +138,7 @@ export function dealPayments(items: DealItem[], profitPercents: Map<string, numb
     let total = 0;
     for (const item of items) {
       const share = servicemanShare(item, name);
-      if (share !== null) total += paymentFor(share, effectivePercent(item.service, profitPercents.get(name) ?? 0));
+      if (share !== null) total += paymentFor(share, itemPercent(item, name, profitPercents.get(name) ?? 0));
     }
     result.set(name, Math.round(total * 100) / 100);
   }

@@ -30,6 +30,9 @@ const listQuerySchema = z.object({
   serviceId: optionalText(100),
   from: optionalDay,
   to: optionalDay,
+  // Без page — весь список, как раньше
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 const clientCreateSchema = z.object({
@@ -53,7 +56,12 @@ function parseQuery<T extends z.ZodTypeAny>(schema: T, query: unknown): z.infer<
 export const clientsController = {
   async getAll(req: Request, res: Response, next: NextFunction) {
     try {
-      const filter = parseQuery(listQuerySchema, req.query);
+      const { page, pageSize, ...filter } = parseQuery(listQuerySchema, req.query);
+      if (page) {
+        const { clients, total } = await clientsService.findPage(filter, { page, pageSize });
+        res.json({ data: clients, total });
+        return;
+      }
       const clients = await clientsService.findAll(filter);
       res.json({ data: clients });
     } catch (e) { next(e); }

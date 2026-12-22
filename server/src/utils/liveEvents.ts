@@ -4,10 +4,14 @@ import { Request, Response } from 'express';
 /**
  * События для открытых страниц CRM (Server-Sent Events): «в диалоге Instagram что-то изменилось» —
  * страница сразу перечитывает список и диалог, не дожидаясь опроса; «изменилось „Согласование“» — список
- * и бейдж в меню. Поток один — у «Директа» (те же менеджеры и выше). Шина в памяти: сервер один.
+ * и бейдж в меню; «изменились записи» — расписание. Потоков два: у «Директа» (менеджер и выше) и у записей
+ * (все роли, работает и в облегчённом режиме) — каждый отдаёт только свои типы событий. Шина в памяти: сервер один.
  * Само событие без данных — права проверяет обычный запрос, который страница сделает в ответ
  */
-export type LiveEvent = { type: 'instagram'; igUserId: string } | { type: 'booking' };
+export type LiveEvent = { type: 'instagram'; igUserId: string } | { type: 'booking' } | { type: 'records' };
+
+const DIRECT_EVENTS: readonly LiveEvent['type'][] = ['instagram', 'booking'];
+export const RECORDS_EVENTS: readonly LiveEvent['type'][] = ['records'];
 
 const bus = new EventEmitter();
 // Подписчик — каждая открытая вкладка
@@ -24,7 +28,7 @@ export const liveEvents = {
   },
 
   /** Поток событий в ответ на запрос; закрывается сам через LIVE_MAX_AGE_MS */
-  stream(req: Request, res: Response) {
+  stream(req: Request, res: Response, types: readonly LiveEvent['type'][] = DIRECT_EVENTS) {
     res.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -36,6 +40,7 @@ export const liveEvents = {
     res.write('retry: 3000\n\n');
 
     const onEvent = (event: LiveEvent) => {
+      if (!types.includes(event.type)) return;
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     };
     const ping = setInterval(() => res.write(': ping\n\n'), LIVE_PING_MS);

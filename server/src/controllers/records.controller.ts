@@ -116,11 +116,39 @@ const LEGAL_KEYS = [
   'legalRepresentative', 'legalRepresentativeGenitive', 'legalBasis',
 ] as const;
 
-function forViewer<T extends { client: { id: string; name: string; phone: string; notes: string | null } }>(req: Request, record: T): T {
+type FullRecord = Awaited<ReturnType<typeof recordsService.findById>>;
+
+/**
+ * Запись для роли «Сотрудник»: без клиента, денег и ссылки на страницу клиента — в интерфейсе их нет,
+ * и в ответе сервера тоже. Суммы — нули, а не пропуски: типы на клиенте остаются прежними
+ */
+function forViewer(req: Request, record: FullRecord): FullRecord {
   if (hasRole(req.user, ROLES.MANAGER)) return record;
-  const stripped: Record<string, unknown> = { ...record, client: { ...record.client, name: '', phone: '', notes: null }, smsLogs: [] };
+  const noPrices = <E extends { wholesalePrice: number | null; retailPrice: number | null }>(e: E): E =>
+    ({ ...e, wholesalePrice: null, retailPrice: null });
+  const stripped: Record<string, unknown> = {
+    ...record,
+    client: { ...record.client, name: '', phone: '', notes: null },
+    smsLogs: [],
+    publicToken: null,
+    clientSourceId: null,
+    clientSource: null,
+    items: record.items.map(i => ({
+      ...i,
+      price: 0, netProfit: null, equipmentCost: null, servicemanSplit: null, salaryPercents: null,
+      prepaidAmount: 0, prepaidByCard: false, prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null,
+      service: { ...i.service, standardPrice: 0, customPercent: null },
+      equipment: i.equipment && noPrices(i.equipment),
+    })),
+    deal: record.deal && {
+      ...record.deal,
+      finalPrice: 0, priceIncreaseReason: null, isPaidByBankTransfer: false,
+      splitCashAmount: null, splitCardAmount: null, currencyPayments: null,
+      equipment: record.deal.equipment.map(e => ({ ...e, equipment: noPrices(e.equipment) })),
+    },
+  };
   for (const key of LEGAL_KEYS) stripped[key] = null;
-  return stripped as T;
+  return stripped as FullRecord;
 }
 
 const smsSchema = z.object({ type: z.enum(['ON_CREATE', 'REMINDER', 'CAR_READY', 'REVIEW_REQUEST'], { errorMap: () => ({ message: 'Неизвестный тип SMS' }) }) });

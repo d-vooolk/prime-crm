@@ -17,6 +17,7 @@ import { RecordDetailModal } from '@/components/RecordDetailModal';
 import { useUiStore } from '@/store/uiStore';
 import { useAuthStore } from '@/store/authStore';
 import { useOnAppResume } from '@/hooks/useAppResume';
+import { useRecordsLive } from '@/hooks/useRecordsLive';
 import { useNotify } from '@/hooks/useNotify';
 import styles from './SchedulePage.module.scss';
 
@@ -125,6 +126,12 @@ export const SchedulePage: React.FC = () => {
 
   // Вернулись в приложение — тихо перечитываем расписание
   useOnAppResume(() => {
+    fetchRecords({ silent: true });
+    if (pickerOpened) fetchDatesWithRecords();
+  });
+
+  // Запись создал или изменил другой администратор — расписание обновляется само
+  useRecordsLive(() => {
     fetchRecords({ silent: true });
     if (pickerOpened) fetchDatesWithRecords();
   });

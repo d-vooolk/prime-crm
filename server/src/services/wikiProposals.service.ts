@@ -8,6 +8,7 @@ import {
 } from './wiki.service';
 import { vdfCatalogService } from './vdfCatalog.service';
 import { appendProposalText } from './wikiProposals.logic';
+import { REVISION_CHANGED, SECTION_CHANGED, contentConflict, isStaleVersion } from './wikiVersions.logic';
 import { pushService, pushInBackground } from './push.service';
 import { ROLES } from '../utils/roles';
 
@@ -186,9 +187,11 @@ export const wikiProposalsService = {
     return rows.map(toProposal);
   },
 
-  saveText(key: WikiKey, sectionId: SectionId, text: string, author: VdfAuthor) {
+  /** baseText необязателен: магазин пока его не присылает */
+  saveText(key: WikiKey, sectionId: SectionId, text: string, author: VdfAuthor, baseText?: string) {
     return serialized(async () => {
       const proposal = await editableProposal(key, sectionId, author);
+      if (contentConflict(proposal.proposalText ?? '', text, baseText)) throw new AppError(SECTION_CHANGED, 409);
       await prisma.wikiRevision.update({
         where: { id: proposal.id },
         data: { proposalText: text.replace(/\r\n/g, '\n'), authorName: author.name, authorPhone: author.phone ?? null },
@@ -225,6 +228,8 @@ export const wikiProposalsService = {
         throw new AppError('Информацию уже проверили — допишите новую', 400);
       }
       await prisma.wikiMedia.delete({ where: { id: mediaId } });
+      // Новая версия предложения: открытое у проверяющего уже не то, что он видел
+      await prisma.wikiRevision.update({ where: { id: proposal.id }, data: { updatedAt: new Date() } });
       removeFile(media.filename);
     });
   },
@@ -249,6 +254,7 @@ export const wikiProposalsService = {
             revisionId: proposal.id,
           },
         });
+        await prisma.wikiRevision.update({ where: { id: proposal.id }, data: { updatedAt: new Date() } });
       }
       return loadProposal(proposal.id);
     });
@@ -263,6 +269,7 @@ export const wikiProposalsService = {
         throw new AppError('Информацию уже проверили — допишите новую', 400);
       }
       await prisma.wikiProduct.delete({ where: { id: productRowId } });
+      await prisma.wikiRevision.update({ where: { id: proposal.id }, data: { updatedAt: new Date() } });
     });
   },
 
@@ -310,13 +317,14 @@ export const wikiProposalsService = {
    * Принять: блок текста дописывается в конец раздела, файлы и товары становятся видны.
    * Для истории правка запоминает текст раздела до и после — как у правок сотрудников.
    */
-  accept(id: string, reviewer: AuthPayload) {
+  accept(id: string, reviewer: AuthPayload, seenAt?: string) {
     return serialized(async () => {
       const revision = await prisma.wikiRevision.findUnique({ where: { id } });
       if (!revision?.isExternal) throw new AppError('Предложение не найдено', 404);
       if (revision.status !== 'PENDING' && revision.status !== 'CHANGES_REQUESTED') {
         throw new AppError('Предложение уже рассмотрено', 400);
       }
+      if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
       const { entryId, sectionId } = revision;
       const prev = await readContent(entryId, sectionId);
       const next = appendProposalText(prev, revision.proposalText ?? '');
@@ -365,13 +373,14 @@ export const wikiProposalsService = {
   },
 
   /** Отклонить: файлы и товары удаляются, в истории остаётся текст предложения */
-  reject(id: string, reviewer: AuthPayload) {
+  reject(id: string, reviewer: AuthPayload, seenAt?: string) {
     return serialized(async () => {
       const revision = await prisma.wikiRevision.findUnique({ where: { id } });
       if (!revision?.isExternal) throw new AppError('Предложение не найдено', 404);
       if (revision.status !== 'PENDING' && revision.status !== 'CHANGES_REQUESTED') {
         throw new AppError('Предложение уже рассмотрено', 400);
       }
+      if (isStaleVersion(revision.updatedAt, seenAt)) throw new AppError(REVISION_CHANGED, 409);
       await dropProposalFiles(id);
       await prisma.wikiRevision.update({
         where: { id },

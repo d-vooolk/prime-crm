@@ -12,7 +12,7 @@ import { logger } from '../utils/logger';
 import { AppError } from '../middleware/errorHandler';
 import { MAIL_ATTACHMENTS_DIR } from '../utils/uploads';
 import {
-  applyMailRules, matchMailRule, clip, isViewableType, makePreview, pickNewUids, replyReferences, safeContentType, textToHtml,
+  applyMailRules, matchMailRule, clip, isViewableType, makePreview, pickNewUids, replyReferences, replyToAddress, safeContentType, stripNul, textToHtml,
   type MailRuleMatch,
 } from '../utils/mail';
 import { pushService, pushInBackground } from './push.service';
@@ -157,10 +157,11 @@ class MailAccount {
     const msg = await imap.fetchOne(String(uid), { source: true }, { uid: true });
     if (!msg || !msg.source) return null;
     const parsed = await simpleParser(msg.source);
-    const html = typeof parsed.html === 'string' && parsed.html.length <= MAX_HTML_CHARS ? parsed.html : null;
+    const html = typeof parsed.html === 'string' && parsed.html.length <= MAX_HTML_CHARS ? stripNul(parsed.html) : null;
     const from = firstAddress(parsed.from);
     const head: NewMail = { fromName: from.name, fromAddress: from.address, subject: clip(parsed.subject, 1000) };
-    const flags = this.ruleFlags(rules, head, parsed.text ?? null);
+    const text = parsed.text ? stripNul(parsed.text) : null;
+    const flags = this.ruleFlags(rules, head, text);
     const attachments = await saveAttachments(parsed);
 
     try {
@@ -170,11 +171,12 @@ class MailAccount {
           messageId: clip(parsed.messageId, 500),
           ...head,
           ...flags,
+          replyTo: replyToAddress((parsed.replyTo?.value ?? []).map(v => v.address), from.address),
           to: addressText(parsed.to),
           date: parsed.date && !Number.isNaN(parsed.date.getTime()) ? parsed.date : fallbackDate,
-          text: parsed.text ?? null,
+          text,
           html,
-          preview: makePreview(parsed.text),
+          preview: makePreview(text),
           attachments: { create: attachments },
         },
       });
@@ -184,6 +186,31 @@ class MailAccount {
       throw err;
     }
     return { head, silent: !!flags };
+  }
+
+  /**
+   * Письмо не разобралось и со второй попытки — вместо него пометка, и приём идёт дальше: иначе одно
+   * битое письмо остановило бы весь ящик. Нет связи с ящиком или базой — ошибка, письмо заберём потом
+   */
+  private async storeOrStub(...args: Parameters<MailAccount['storeMessage']>) {
+    const [imap, uidValidity, uid, , fallbackDate] = args;
+    try {
+      return await this.storeMessage(...args);
+    } catch (first) {
+      if (!imap.usable) throw first;
+      try {
+        return await this.storeMessage(...args);
+      } catch (err) {
+        if (!imap.usable) throw err;
+        logger.error('Почта: письмо не разобрано, сохранена пометка', { user: this.user, uid, err });
+        const text = `Письмо не удалось открыть в CRM — посмотрите его в почте ${this.user}.`;
+        const head: NewMail = { fromName: null, fromAddress: null, subject: 'Письмо не разобрано' };
+        await prisma.mailMessage.create({
+          data: { account: this.user, mailbox: MAILBOX, uidValidity, uid, ...head, date: fallbackDate, text, preview: text },
+        });
+        return { head, silent: false };
+      }
+    }
   }
 
   private async syncInbox() {
@@ -212,7 +239,7 @@ class MailAccount {
       const uids = pickNewUids(candidates, lastUid, BATCH_LIMIT);
       if (!uids.length) {
         if (fresh) await this.saveState(uidValidity, Math.max(0, (box.uidNext ?? 1) - 1));
-        this.lastSyncAt = new Date();
+        this.synced();
         return;
       }
 
@@ -225,18 +252,24 @@ class MailAccount {
       for (const uid of uids) {
         const m = metaByUid.get(uid);
         const fallbackDate = m?.internalDate ? new Date(m.internalDate) : new Date();
-        const stored = await this.storeMessage(imap, uidValidity, uid, m?.size, fallbackDate, rules);
+        const stored = await this.storeOrStub(imap, uidValidity, uid, m?.size, fallbackDate, rules);
         // Письма под правилом приходят молча
         if (stored && !stored.silent && !fresh) added.push(stored.head);
         maxUid = Math.max(maxUid, uid);
         // Прогресс сохраняется после каждого письма: обрыв посередине не приведёт к повторам
         await this.saveState(uidValidity, maxUid);
       }
-      this.lastSyncAt = new Date();
+      this.synced();
       if (added.length) notifyNewMail(this.user, added);
     } finally {
       lock.release();
     }
+  }
+
+  /** Приём прошёл до конца — прежняя ошибка больше не показывается */
+  private synced() {
+    this.lastSyncAt = new Date();
+    this.lastError = null;
   }
 
   private saveState(uidValidity: bigint, lastUid: number) {
@@ -484,7 +517,7 @@ export const mailService = {
     const msg = await prisma.mailMessage.findUnique({
       where: { id },
       select: {
-        id: true, account: true, fromName: true, fromAddress: true, to: true, subject: true, date: true,
+        id: true, account: true, fromName: true, fromAddress: true, replyTo: true, to: true, subject: true, date: true,
         text: true, html: true, isRead: true, isNotification: true,
         attachments: { select: { id: true, originalName: true, contentType: true, size: true }, orderBy: { originalName: 'asc' } },
       },
@@ -595,8 +628,8 @@ export const mailService = {
   },
 
   /**
-   * Отправка письма из CRM по SMTP от имени ящика. Копия кладётся в «Отправленные» ящика;
-   * не получилось — письмо всё равно отправлено (savedToSent: false)
+   * Отправка письма из CRM по SMTP от имени ящика. Копия кладётся в «Отправленные» ящика в фоне:
+   * с большими вложениями вместе с отправкой это дольше 60 с nginx, и ушедшее письмо выглядело неотправленным
    */
   async send(input: OutgoingMail) {
     const account = findAccount(input.account);
@@ -643,7 +676,15 @@ export const mailService = {
     }
     logger.info('Почта: письмо отправлено', { user: config.user, recipients: input.to.length + input.cc.length });
 
-    return { savedToSent: await saveToSent(account, raw) };
+    void saveToSent(account, raw).then(saved => {
+      if (saved) return;
+      pushInBackground(() => pushService.sendToCreators({
+        title: 'Копия письма не сохранилась',
+        body: `Письмо «${input.subject || '(без темы)'}» отправлено, но в «Отправленных» его нет`.slice(0, 200),
+        url: '/mail',
+        tag: 'mail-sent-copy',
+      }));
+    });
   },
 
   async attachment(id: string) {

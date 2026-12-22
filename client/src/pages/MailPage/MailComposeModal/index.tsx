@@ -89,7 +89,7 @@ export const MailComposeModal: React.FC<Props> = ({ draft, accounts, onClose }) 
     }
     setSending(true);
     try {
-      const { savedToSent } = await mailApi.send({
+      await mailApi.send({
         account: values.account,
         to: values.to,
         cc: values.cc,
@@ -98,7 +98,7 @@ export const MailComposeModal: React.FC<Props> = ({ draft, accounts, onClose }) 
         replyToId: draft?.replyToId,
         files,
       });
-      notify.toast.success(savedToSent ? 'Письмо отправлено' : 'Письмо отправлено, но копия не сохранилась в «Отправленных»');
+      notify.toast.success('Письмо отправлено');
       void invalidate();
       onClose();
     } catch (e) {

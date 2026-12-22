@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Input, InputNumber, Segmented, Select } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
-import { AiReplyMode, instagramApi } from '@/api/instagram.api';
+import { AiReplyMode, AiReplySettings, instagramApi } from '@/api/instagram.api';
 import { instagramKeys, useAiReplySettings } from '@/hooks/useInstagram';
 import { useNotify } from '@/hooks/useNotify';
+import { formatDateTime } from '@/utils/formatters';
+import { mergeKnowledge } from './knowledge.utils';
 import styles from './AiSettings.module.scss';
 
 const MODE_HINTS: Record<AiReplyMode, string> = {
@@ -25,32 +27,45 @@ export const AiSettings: React.FC = () => {
   const [inspectionStations, setInspectionStations] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!settings) return;
+  // Сохранённые настройки, с которых начали правку: данные перечитываются сами (возврат в приложение,
+  // новая статистика) и не должны стирать то, что ещё не сохранено
+  const [base, setBase] = useState<AiReplySettings | null>(null);
+  const load = useCallback((settings: AiReplySettings) => {
+    setBase(settings);
     setMode(settings.mode);
     setModel(settings.model);
     setInstructions(settings.instructions);
     setBiledPrice(settings.biledPrice);
     setOwnModulesPrice(settings.ownModulesPrice);
     setInspectionStations(settings.inspectionStations);
-  }, [settings]);
+  }, []);
 
-  const dirty = !!settings && (mode !== settings.mode || model !== settings.model || instructions !== settings.instructions
-    || biledPrice !== settings.biledPrice || ownModulesPrice !== settings.ownModulesPrice
-    || inspectionStations !== settings.inspectionStations);
+  const dirty = !!base && (mode !== base.mode || model !== base.model || instructions !== base.instructions
+    || biledPrice !== base.biledPrice || ownModulesPrice !== base.ownModulesPrice
+    || inspectionStations !== base.inspectionStations);
+  useEffect(() => {
+    if (settings && settings !== base && !dirty) load(settings);
+  }, [settings, base, dirty, load]);
+  // Пока правили, «Знания и правила» изменил кто-то ещё
+  const changedByOther = !!settings && !!base && dirty && settings.instructions !== base.instructions;
+  const merged = changedByOther ? mergeKnowledge(base.instructions, instructions, settings.instructions) : null;
   const pricesValid = !!biledPrice && biledPrice > 0 && !!ownModulesPrice && ownModulesPrice > 0;
 
   const save = async () => {
-    if (!biledPrice || !ownModulesPrice) return;
+    if (!biledPrice || !ownModulesPrice || !base) return;
     setSaving(true);
     try {
       const result = await instagramApi.updateAiSettings({
         mode, model, instructions, biledPrice, ownModulesPrice, inspectionStations,
+        baseInstructions: base.instructions,
       });
+      load(result);
       qc.setQueryData(instagramKeys.aiSettings, result);
       notify.toast.success('Настройки нейросети сохранены');
     } catch (e) {
       notify.error(e, 'Не удалось сохранить настройки нейросети');
+      // Конфликт: подтягиваем чужую версию — над полем появится выбор, что с ней делать
+      void qc.invalidateQueries({ queryKey: instagramKeys.aiSettings });
     } finally {
       setSaving(false);
     }
@@ -63,6 +78,14 @@ export const AiSettings: React.FC = () => {
       <div className={styles.label}>Ответы нейросети в Instagram</div>
       {!settings.configured && (
         <Alert type="warning" showIcon message="На сервере нет ключа OpenRouter — нейросеть не работает" />
+      )}
+      {settings.lastError && (
+        <Alert
+          type="error"
+          showIcon
+          message="Последний ответ не получился"
+          description={`${formatDateTime(settings.lastError.at)}: ${settings.lastError.message}`}
+        />
       )}
       <Segmented<AiReplyMode>
         value={mode}
@@ -114,6 +137,24 @@ export const AiSettings: React.FC = () => {
             </Button>
           )}
         </div>
+        {changedByOther && (
+          <Alert
+            type="warning"
+            showIcon
+            message={`Пока вы правили, «Знания и правила» изменились${settings.updatedByName ? ` (${settings.updatedByName})` : ''}`}
+            description={(
+              <div className={styles.conflict}>
+                {merged !== null && (
+                  <Button size="small" type="primary" onClick={() => { setInstructions(merged); setBase(settings); }}>
+                    Добавить новое к моему тексту
+                  </Button>
+                )}
+                <Button size="small" onClick={() => { setInstructions(settings.instructions); setBase(settings); }}>Взять сохранённый текст</Button>
+                <Button size="small" danger onClick={() => setBase(settings)}>Оставить только мой</Button>
+              </div>
+            )}
+          />
+        )}
         <Input.TextArea
           value={instructions}
           onChange={e => setInstructions(e.target.value)}

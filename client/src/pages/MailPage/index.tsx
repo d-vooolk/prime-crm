@@ -139,13 +139,13 @@ export const MailPage: React.FC = () => {
         </div>
       )}
 
-      {current && !current.connected && current.lastError && (
+      {current?.lastError && (
         <Alert
           type="warning"
           showIcon
           className={styles.alert}
-          message="Нет связи с почтовым сервером"
-          description={`${accounts.length > 1 ? `${current.user}: ` : ''}${current.lastError}. CRM переподключится сама через минуту.`}
+          message={current.connected ? 'Не удалось получить новые письма' : 'Нет связи с почтовым сервером'}
+          description={`${accounts.length > 1 ? `${current.user}: ` : ''}${current.lastError}. ${current.connected ? 'Следующая попытка — в течение 5 минут' : 'CRM переподключится сама через минуту'}.`}
         />
       )}
 

@@ -2,6 +2,7 @@ import { prisma } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
 import { pushService, pushInBackground } from './push.service';
 import { ROLES } from '../utils/roles';
+import { hiddenCategoryName } from './hiddenCategory.logic';
 
 /**
  * Склад: дерево категорий любой глубины и товары с остатками.
@@ -33,17 +34,20 @@ export const isLowStock = (item: { quantity: number; minQuantity: number | null 
 async function getCategory(id: string) {
   const category = await prisma.stockCategory.findUnique({
     where: { id },
-    include: { _count: { select: { children: true, items: { where: { isActive: true } } } } },
+    include: { _count: { select: { children: { where: { isActive: true } }, items: { where: { isActive: true } } } } },
   });
-  if (!category) throw new AppError('Категория не найдена', 404);
+  if (!category?.isActive) throw new AppError('Категория не найдена', 404);
   return category;
 }
 
 async function assertNameFree(name: string, parentId: string | null, excludeId?: string) {
   const sibling = await prisma.stockCategory.findFirst({
     where: { parentId, name: { equals: name, mode: 'insensitive' }, ...(excludeId && { id: { not: excludeId } }) },
+    orderBy: { isActive: 'desc' },
   });
-  if (sibling) throw new AppError(`Категория «${name}» здесь уже есть`, 409);
+  if (sibling?.isActive) throw new AppError(`Категория «${name}» здесь уже есть`, 409);
+  // Название занято удалённой (скрытой) категорией — освобождаем его
+  if (sibling) await prisma.stockCategory.update({ where: { id: sibling.id }, data: { name: hiddenCategoryName(sibling) } });
 }
 
 /** Категорию можно сделать родительской, только если в ней нет товаров */
@@ -83,8 +87,9 @@ export const stockService = {
   async listCategories() {
     const [categories, items] = await Promise.all([
       prisma.stockCategory.findMany({
+        where: { isActive: true },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        include: { _count: { select: { children: true } } },
+        include: { _count: { select: { children: { where: { isActive: true } } } } },
       }),
       prisma.stockItem.findMany({ where: { isActive: true }, select: { categoryId: true, quantity: true, minQuantity: true } }),
     ]);
@@ -127,11 +132,16 @@ export const stockService = {
 
   async deleteCategory(id: string) {
     const category = await getCategory(id);
-    const anyItems = await prisma.stockItem.count({ where: { categoryId: id } });
-    if (category._count.children > 0 || anyItems > 0) {
+    if (category._count.children > 0 || category._count.items > 0) {
       throw new AppError('Удалить можно только пустую категорию — без подкатегорий и товаров', 400);
     }
-    await prisma.stockCategory.delete({ where: { id } });
+    // Удалённые товары только скрыты (у них есть история движений) — категория с ними скрывается так же
+    const [hiddenItems, hiddenChildren] = await Promise.all([
+      prisma.stockItem.count({ where: { categoryId: id } }),
+      prisma.stockCategory.count({ where: { parentId: id } }),
+    ]);
+    if (hiddenItems + hiddenChildren > 0) await prisma.stockCategory.update({ where: { id }, data: { isActive: false } });
+    else await prisma.stockCategory.delete({ where: { id } });
   },
 
   /**

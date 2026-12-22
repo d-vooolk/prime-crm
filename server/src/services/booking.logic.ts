@@ -11,6 +11,28 @@ export interface DayLoad {
   free: number;
 }
 
+/** Рабочие дни недели (getDay): понедельник–пятница */
+export const WORK_DAYS = [1, 2, 3, 4, 5];
+
+/** Нерабочий день в настройках: «ММ-ДД» — каждый год, «ГГГГ-ММ-ДД» — один раз */
+export const CLOSED_DAY_RE = /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** Праздник или другой нерабочий день из настроек (date — YYYY-MM-DD) */
+export function isClosedDay(date: string, closedDays: string[]): boolean {
+  return closedDays.includes(date) || closedDays.includes(date.slice(5));
+}
+
+/** Мастерская работает: не выходной и не праздник */
+export function isWorkingDay(date: string, closedDays: string[]): boolean {
+  const [y, m, d] = date.split('-').map(Number);
+  return WORK_DAYS.includes(new Date(y, m - 1, d).getDay()) && !isClosedDay(date, closedDays);
+}
+
+/** Праздники на ближайшие days дней — чтобы бот не предлагал их клиенту */
+export function upcomingClosedDays(from: Date, days: number, closedDays: string[]): string[] {
+  return buildDayLoads(from, days, new Map(), 0).map(d => d.date).filter(d => isClosedDay(d, closedDays));
+}
+
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Дата дня по местному времени: toISOString дал бы UTC, и поздние записи уехали бы на соседний день */
@@ -52,7 +74,7 @@ export function fitsDay(day: Pick<DayLoad, 'load' | 'limit'>, amount: number, to
   return round2(day.load + amount) <= day.limit + tolerance;
 }
 
-/** Ближайшие дни, куда работа помещается, — что бот предложит вместо занятого */
-export function suggestDays(days: DayLoad[], amount: number, count = 3, tolerance = 0): DayLoad[] {
-  return days.filter(d => fitsDay(d, amount, tolerance)).slice(0, count);
+/** Ближайшие рабочие дни, куда работа помещается, — что бот предложит вместо занятого */
+export function suggestDays(days: DayLoad[], amount: number, count = 3, tolerance = 0, closedDays: string[] = []): DayLoad[] {
+  return days.filter(d => isWorkingDay(d.date, closedDays) && fitsDay(d, amount, tolerance)).slice(0, count);
 }

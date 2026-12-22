@@ -77,7 +77,7 @@ export const mailApi = {
   getAttachment: (id: string) =>
     http.get<Blob>(`/mail/attachments/${id}`, { responseType: 'blob' }).then(r => r.data),
 
-  /** Отправить письмо по SMTP; копия — в «Отправленные» ящика (savedToSent) */
+  /** Отправить письмо по SMTP; копию в «Отправленные» ящика сервер кладёт в фоне */
   send: (payload: SendMailPayload) => {
     const form = new FormData();
     form.append('account', payload.account);
@@ -87,8 +87,8 @@ export const mailApi = {
     form.append('text', payload.text);
     if (payload.replyToId) form.append('replyToId', payload.replyToId);
     payload.files.forEach(f => form.append('files', f, f.name));
-    return http.post<{ data: { savedToSent: boolean } }>('/mail/send', form, {
+    return http.post('/mail/send', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
-    }).then(r => r.data.data);
+    }).then(() => undefined);
   },
 };

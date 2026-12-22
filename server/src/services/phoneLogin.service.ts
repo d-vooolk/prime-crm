@@ -6,10 +6,10 @@ import { logger } from '../utils/logger';
 import { isLiteMode } from '../utils/liteMode';
 import { verifyPanicPin } from '../utils/panicCrypto';
 import { LITE_MODE_ROLES } from './liteMode.logic';
-import { smsBy } from './smsby.provider';
+import { smsBy, SmsByNoResponseError } from './smsby.provider';
 import { pushService } from './push.service';
 import {
-  CODE_TTL_MS, IP_MAX_FAILURES, PHONE_MAX_FAILURES, canSendCode, codeMatches, formatLoginPhone, generateCode,
+  CODE_TTL_MS, IP_MAX_FAILURES, PHONE_MAX_FAILURES, canSendCode, codeMatches, formatLoginPhone, generateCode, guardKey,
   hashCode, lockedUntil, loginSmsText, normalizeLoginPhone, reserveAttempt, waitText, type GuardState,
 } from './phoneLogin.logic';
 
@@ -46,10 +46,6 @@ async function accountOrThrow(phone: string): Promise<Account> {
   return account;
 }
 
-const guardKey = {
-  phone: (phone: string) => `phone:${phone}`,
-  ip: (ip: string) => `ip:${ip}`,
-};
 
 function lockedError(until: Date, now: number, byIp: boolean): AppError {
   return new AppError(
@@ -132,6 +128,8 @@ export const phoneLoginService = {
 
     const settings = await prisma.smsSettings.findFirst();
     let error: string | null = null;
+    // sms.by не ответил: SMS могло уйти — такой код принимаем
+    let unknown = false;
     if (!settings?.token) {
       if (!env.isProd) {
         logger.info('SMS не настроены, код входа', { phone, code });
@@ -143,15 +141,20 @@ export const phoneLoginService = {
         await smsBy.sendQuickSMS(settings.token, phone, loginSmsText(code, env.clientUrl), settings.alphanameId);
       } catch (e) {
         error = e instanceof Error ? e.message : String(e);
+        unknown = e instanceof SmsByNoResponseError;
       }
     }
-    await prisma.loginCode.update({ where: { id: row.id }, data: { sent: !error, error } });
+    await prisma.loginCode.update({ where: { id: row.id }, data: { sent: !error || unknown, error } });
     if (error) logger.warn('Код входа не отправлен', { phone, ip, error });
 
     return {
       sent: !error,
       retryIn: 60,
-      ...(error && { warning: `SMS не отправлено (${error}). Попробуйте ещё раз позже` }),
+      ...(error && {
+        warning: unknown
+          ? 'Сервис SMS долго не отвечает. Код может прийти с задержкой, не придёт — запросите новый'
+          : `SMS не отправлено (${error}). Попробуйте ещё раз позже`,
+      }),
     };
   },
 
@@ -183,6 +186,11 @@ export const phoneLoginService = {
 
     if (last && bySms) await prisma.loginCode.update({ where: { id: last.id }, data: { used: true } });
     await prisma.loginGuard.deleteMany({ where: { key: guardKey.phone(phone) } });
+    // Удачный вход попыткой IP не считается: иначе общий Wi-Fi закрылся бы после 20 обычных входов
+    await prisma.$executeRaw`
+      UPDATE "LoginGuard" SET "failures" = GREATEST("failures" - 1, 0),
+        "lockedUntil" = CASE WHEN "failures" - 1 < ${IP_MAX_FAILURES} THEN NULL ELSE "lockedUntil" END
+      WHERE "key" = ${guardKey.ip(ip)}`;
 
     const name = account.kind === 'master' ? 'мастер-доступ' : account.serviceman.name;
     if (byBackupCode) {

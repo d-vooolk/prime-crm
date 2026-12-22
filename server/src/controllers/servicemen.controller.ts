@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { servicemenService } from '../services/servicemen.service';
 import { parse, nullableText, money, percent, dateString } from '../middleware/validate';
-import { ROLES, userLevel } from '../utils/roles';
+import { hasRole, ROLES, userLevel } from '../utils/roles';
 import { normalizeLoginPhone } from '../services/phoneLogin.logic';
 
 const roleSchema = z.preprocess(
@@ -43,13 +43,24 @@ const fields = {
 const createSchema = z.object(fields);
 const updateSchema = z.object(fields).partial();
 
+type ServicemanRow = Awaited<ReturnType<typeof servicemenService.list>>[number];
+
+/**
+ * Роль «Сотрудник» видит у коллег только то, что нужно спискам: ФИО, должность, роль, значок и флажки.
+ * Телефон для входа, почта, день рождения, процент и оклад — только свои
+ */
+function forViewer(req: Request, row: ServicemanRow) {
+  if (hasRole(req.user, ROLES.MANAGER) || row.id === req.user?.id) return row;
+  return { ...row, phone: null, email: null, birthday: null, profitPercent: 0, baseSalary: 0, loginLockedUntil: null };
+}
+
 export const servicemenController = {
-  async getAll(_req: Request, res: Response) {
-    res.json({ data: await servicemenService.list(false) });
+  async getAll(req: Request, res: Response) {
+    res.json({ data: (await servicemenService.list(false)).map(s => forViewer(req, s)) });
   },
 
-  async getAllIncludingDismissed(_req: Request, res: Response) {
-    res.json({ data: await servicemenService.list(true) });
+  async getAllIncludingDismissed(req: Request, res: Response) {
+    res.json({ data: (await servicemenService.list(true)).map(s => forViewer(req, s)) });
   },
 
   async create(req: Request, res: Response) {
@@ -68,6 +79,11 @@ export const servicemenController = {
 
   async restore(req: Request, res: Response) {
     res.json({ data: await servicemenService.restore(String(req.params.id), userLevel(req.user)) });
+  },
+
+  async unlockLogin(req: Request, res: Response) {
+    await servicemenService.unlockLogin(String(req.params.id), userLevel(req.user));
+    res.json({ success: true });
   },
 
   async setDefault(req: Request, res: Response) {

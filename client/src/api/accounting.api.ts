@@ -174,6 +174,8 @@ export const accountingApi = {
 
   createSalaryPayment: (data: {
     servicemanName: string; year: number; month: number; amount: number; cardAmount: number; date: string; person?: string;
+    /** Сколько выплачено за период, когда открыли окно: изменилось — сервер откажет */
+    seenPaidTotal?: number;
   }) =>
     http.post<{ data: SalaryPayment }>('/accounting/salary-payments', data).then(r => r.data.data),
 

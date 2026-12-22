@@ -1,7 +1,8 @@
 import { Record, CompanySettings } from '@/types';
-import { formatPrice } from '../formatters';
+import { docPrice } from './shared';
 import { nameWithSide } from '@/utils/itemSide';
 
+// Данные сюда приходят уже экранированными (escapeFields)
 // ─── Helpers for legal entity docs ───────────────────────────────────────────
 
 export function buildExecutorBlock(settings: CompanySettings | undefined): string {
@@ -38,7 +39,7 @@ export function servicesTableRows(record: Record): string {
     <tr>
       <td style="text-align:center;width:36px">${i + 1}</td>
       <td>${nameWithSide(item.service.name, item.side)}</td>
-      <td style="text-align:right;width:160px">${formatPrice(item.price * item.quantity)}</td>
+      <td style="text-align:right;width:160px">${docPrice(item.price * item.quantity)}</td>
     </tr>
   `).join('');
 }

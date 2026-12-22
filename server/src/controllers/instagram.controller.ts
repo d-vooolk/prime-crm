@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { instagramService } from '../services/instagram.service';
 import { instagramAiService } from '../services/instagramAi.service';
+import { draftDelayedService } from '../services/draftDelayed.service';
 import { aiKnowledgeService, KNOWLEDGE_MAX } from '../services/aiKnowledge.service';
 import { instagramQuickRepliesService } from '../services/instagramQuickReplies.service';
 import { IG_MESSAGE_MAX } from '../services/instagram.logic';
@@ -14,6 +15,7 @@ const aiSettingsSchema = z.object({
   mode: z.enum(['OFF', 'DRAFT', 'AUTO']),
   model: z.string().trim().min(1).max(100),
   instructions: z.string().max(KNOWLEDGE_MAX),
+  baseInstructions: z.string().max(KNOWLEDGE_MAX).optional(),
   biledPrice: z.number().positive().max(100_000),
   ownModulesPrice: z.number().positive().max(100_000),
   inspectionStations: z.string().max(2000),
@@ -38,6 +40,14 @@ const quickReplySchema = z.object({
 const sendSchema = z.object({
   text: z.string().trim().min(1, 'Пустое сообщение').max(IG_MESSAGE_MAX, `Не больше ${IG_MESSAGE_MAX} знаков`),
 });
+/** Части черновика после паузы; afterId — первая отправленная часть */
+const delayedSchema = z.object({
+  afterId: z.string().trim().min(1).max(40),
+  parts: z.array(z.object({
+    text: z.string().trim().min(1).max(10_000),
+    delayMs: z.number().int().min(0).max(10 * 60 * 1000),
+  })).min(1).max(20),
+});
 
 export const instagramController = {
   async dialogs(_req: Request, res: Response) {
@@ -54,6 +64,12 @@ export const instagramController = {
 
   async markRead(req: Request, res: Response) {
     await instagramService.markRead(parse(igUserId, req.params.igUserId));
+    res.json({ data: { ok: true } });
+  },
+
+  /** «Разобрано»: клиенту ответили в другом месте (позвонили) — пометка «Нужен ответ» снимается */
+  async clearWaiting(req: Request, res: Response) {
+    await instagramService.clearWaiting(parse(igUserId, req.params.igUserId));
     res.json({ data: { ok: true } });
   },
 
@@ -144,6 +160,22 @@ export const instagramController = {
   async send(req: Request, res: Response) {
     const { text } = parse(sendSchema, req.body);
     res.json({ data: await instagramService.send(parse(igUserId, req.params.igUserId), text, req.user!) });
+  },
+
+  /** Отложенная часть черновика: ждёт на сервере, чтобы уйти, даже если менеджер закрыл диалог */
+  async delayedSchedule(req: Request, res: Response) {
+    const { parts, afterId } = parse(delayedSchema, req.body);
+    res.json({ data: await draftDelayedService.schedule(parse(igUserId, req.params.igUserId), parts, afterId, req.user!.name) });
+  },
+
+  async delayedSendNow(req: Request, res: Response) {
+    await draftDelayedService.sendNow(parse(igUserId, req.params.igUserId));
+    res.json({ data: { ok: true } });
+  },
+
+  async delayedCancel(req: Request, res: Response) {
+    await draftDelayedService.cancel(parse(igUserId, req.params.igUserId));
+    res.json({ data: { ok: true } });
   },
 
   /** Поток событий для открытых страниц: изменился диалог — страница перечитывает его сразу */

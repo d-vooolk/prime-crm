@@ -23,6 +23,7 @@ const decimalsAsNumbers = Prisma.defineExtension({
     recordItem: {
       price: num('price'),
       netProfit: numOrNull('netProfit'),
+      equipmentCost: numOrNull('equipmentCost'),
       prepaidAmount: num('prepaidAmount'),
       prepaidCurrencyAmount: numOrNull('prepaidCurrencyAmount'),
     },

@@ -73,7 +73,7 @@ export const PercentModal: React.FC<Props> = ({ target, onClose }) => {
           <span className={styles.switchLabel}>По умолчанию (% из профиля сотрудника)</span>
         </div>
         <div>
-          <div className={styles.fieldLabel}>Кастомный процент</div>
+          <div className={styles.fieldLabel}>Кастомный процент (для новых сделок — закрытые не пересчитываются)</div>
           <InputNumber
             className={styles.fullWidth}
             min={0}

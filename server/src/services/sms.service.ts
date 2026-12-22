@@ -1,7 +1,13 @@
 import { SmsType } from '@prisma/client';
 import { prisma } from '../prisma/client';
-import { smsBy } from './smsby.provider';
+import { smsBy, SmsByNoResponseError } from './smsby.provider';
+import { balanceStep, lowBalanceText } from './smsBalance.logic';
+import { logger } from '../utils/logger';
 import { publicRecordService } from './publicRecord.service';
+import { smsFailureNotice } from './smsFailure.logic';
+import { pushInBackground, pushService } from './push.service';
+import { createThrottle } from '../utils/pushThrottle';
+import { ROLES } from '../utils/roles';
 import { isReminderDue, REMINDER_FROM_MS, REMINDER_UNTIL_MS } from './smsReminder.logic';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -51,6 +57,15 @@ const REVIEW_REQUEST_WINDOW_MS = 3 * 60 * 60 * 1000;
 // Проверка ещё идёт (sms.by отвечает долго) — следующая не стартует, чтобы не отправить дважды
 let reviewCheckRunning = false;
 let reminderCheckRunning = false;
+
+const failureThrottle = createThrottle();
+
+/** SMS клиенту не ушло — пуш менеджерам: в карточке записи ошибку можно не заметить */
+function notifyFailure(error: string, recordId: string, clientName: string) {
+  const { key, everyMs, title, body, url } = smsFailureNotice(error, recordId, clientName);
+  if (!failureThrottle.allow(key, everyMs)) return;
+  pushInBackground(() => pushService.sendToRole(ROLES.MANAGER, { title, body, url, tag: `sms-failed-${key}` }));
+}
 
 export type SendResult = 'sent' | 'failed' | 'skipped' | 'disabled';
 
@@ -112,6 +127,7 @@ export const smsService = {
       await prisma.smsLog.create({
         data: { recordId, type, phone, message, status, externalId, error },
       });
+      if (error) notifyFailure(error, recordId, record.client.name);
       return status === 'sent' ? 'sent' : 'failed';
     } catch (e) {
       console.error('[SMS] sendForRecord error:', e); // eslint-disable-line no-console
@@ -137,6 +153,47 @@ export const smsService = {
     if (!settings?.token) throw new Error('Не указан токен sms.by');
     const smsId = await smsBy.sendQuickSMS(settings.token, phone, message, settings.alphanameId);
     return { smsId };
+  },
+
+  /**
+   * Баланс sms.by (раз в час): упал ниже порога — SMS на номера создателей и пуш, один раз до пополнения.
+   * Выключатель клиентских SMS не важен: с этого же счёта уходят коды входа
+   */
+  async runBalanceCheck() {
+    const settings = await prisma.smsSettings.findFirst();
+    if (!settings?.token) return;
+    const { balance, currency } = await smsBy.getBalance(settings.token);
+    const step = balanceStep(balance, settings.lowBalanceLimit, settings.lowBalanceNotifiedAt);
+    if (!step) return;
+    const mark = (lowBalanceNotifiedAt: Date | null) =>
+      prisma.smsSettings.update({ where: { id: settings.id }, data: { lowBalanceNotifiedAt } });
+    if (step === 'reset') {
+      await mark(null);
+      return;
+    }
+
+    // Отметка до отправки: перезапуск посреди неё не пришлёт SMS второй раз
+    await mark(new Date());
+    const text = lowBalanceText(balance, currency);
+    pushInBackground(() => pushService.sendToCreators({
+      title: 'Заканчиваются деньги на SMS', body: text, url: '/settings?tab=sms', tag: 'sms-balance',
+    }));
+    const creators = await prisma.serviceman.findMany({
+      where: { role: ROLES.CREATOR, isDismissed: false, phone: { not: null } }, select: { phone: true },
+    });
+    let delivered = !creators.length;
+    for (const { phone } of creators) {
+      try {
+        await smsBy.sendQuickSMS(settings.token, phone!, text, settings.alphanameId);
+        delivered = true;
+      } catch (err) {
+        // Нет ответа — SMS могло уйти, второй раз не шлём
+        if (err instanceof SmsByNoResponseError) delivered = true;
+        logger.warn('sms: предупреждение о балансе не отправлено', { err });
+      }
+    }
+    // Никому не ушло — попробуем через час
+    if (!delivered) await mark(null);
   },
 
   /** Напоминание за сутки (проверка раз в 5 минут); не ушло — повторы, см. smsReminder.logic.ts */

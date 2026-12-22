@@ -42,6 +42,16 @@ export const EmployeesTab: React.FC<Props> = ({ isMobile }) => {
     }
   };
 
+  const handleUnlockLogin = async (id: string) => {
+    try {
+      await servicesApi.unlockServicemanLogin(id);
+      notify.toast.success('Вход разблокирован');
+      await invalidate('servicemen');
+    } catch (e) {
+      notify.error(e, 'Не удалось разблокировать вход');
+    }
+  };
+
   const handleRestore = async (id: string) => {
     try {
       await servicesApi.restoreServiceman(id);
@@ -96,6 +106,7 @@ export const EmployeesTab: React.FC<Props> = ({ isMobile }) => {
         onEdit={row => setModal({ open: true, item: row })}
         onDismiss={handleDismiss}
         onRestore={handleRestore}
+        onUnlockLogin={handleUnlockLogin}
         onDelete={handleDelete}
       />
 

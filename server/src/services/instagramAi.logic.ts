@@ -1,4 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk';
+import { isClosedDay, WORK_DAYS } from './booking.logic';
 import { IG_MESSAGE_MAX } from './instagram.logic';
 
 /**
@@ -129,7 +130,6 @@ export interface AiPrices {
 export const DEFAULT_INSPECTION_STATIONS = 'Минск, Железнодорожная, 23, корпус 14';
 
 /** Рабочие часы для записи: Пн–Пт 09:00–19:00 (BRAND.hours) */
-export const WORK_DAYS = [1, 2, 3, 4, 5];
 export const WORK_START_MIN = 9 * 60;
 export const WORK_END_MIN = 19 * 60;
 
@@ -234,6 +234,7 @@ Bi-led модули (цены за две фары)
 - Проверь день инструментом check_day с нужными услугами. Помещается — создай запись propose_booking. Не помещается — предложи ближайшие свободные дни из ответа инструмента. Ответу check_day доверяй: помещается — значит, день можно предлагать, даже если он почти заполнен.
 - Запись заполняй так, чтобы администратору ничего не досчитывать. Машину найди в справочнике (car_lookup) и передай car_brand_id, car_model_id, car_generation_id (поколение — по году и рестайлингу) и car_year. В items — только работы и товары, на которые клиент согласился, с ценой, которую ты назвал: bi-led со всеми надбавками — одной позицией «Установка Bi-Led модулей» по итоговой цене (1300, а не 1200); новые стёкла — товар «Новые стёкла», цена за одно стекло, quantity — сколько стёкол; плёнка — «Оклейка фар»; полировка — «Полировка фар». Допработы, на которые клиент не сказал «да», в items не клади — напиши о них в summary.
 - Регулировка фар, осмотр и консультация — без записи: «Подъезжайте в будни с 9:00 до 19:00» (сегодня — если успеет до 19:00). Имя и телефон не спрашивай, check_day и propose_booking не вызывай — вызови notify_visit, чтобы менеджер знал, что клиент приедет.
+- Записи этого клиента, которые ты уже сделал, даны ниже отдельным блоком (если они есть). Не записывай ту же машину второй раз. Клиент меняет день, время или работы — вызови propose_booking с proposal_id этой записи и всеми данными заново (check_day — тоже с proposal_id). Запись с пометкой «подтверждена» сам не меняй: «Сейчас уточню этот момент» и handoff_to_human.
 - После записи напиши как обычно: «Записал вас на 25.11 на 9:00, придёт SMS с записью и адресом. До встречи 🤝». Не пиши, что запись предварительная или что её кто-то проверяет.
 - Всё, что администратор должен проверить или досчитать (рифлёные стёкла, нужны обманки, неясный тип фар, свои модули клиента), — в admin_check.
 - Клиент просит адрес — отправь блок «Адрес и контакты».
@@ -367,7 +368,8 @@ export function aiSkipReason(input: {
 }): AiSkipReason | null {
   if (input.mode === 'OFF') return 'off';
   if (!input.configured) return 'not-configured';
-  if (input.paused) return 'paused';
+  // Пауза — только для автоответа: черновик человеку не мешает
+  if (input.mode === 'AUTO' && input.paused) return 'paused';
   if (!input.lastMessage) return 'no-incoming';
   // Последнее слово за нами — клиенту уже ответили
   if (input.lastMessage.fromUs) return 'answered';
@@ -386,7 +388,7 @@ export function isCarYear(year: string | undefined, now: Date = new Date()): yea
   return y >= 1950 && y <= now.getFullYear() + 1;
 }
 
-export function parseBookingTime(date: string, time: string, now: Date): { at: Date } | { error: string } {
+export function parseBookingTime(date: string, time: string, now: Date, closedDays: string[] = []): { at: Date } | { error: string } {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
   const t = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
   if (!d) return { error: 'Дата нужна в формате YYYY-MM-DD' };
@@ -395,6 +397,7 @@ export function parseBookingTime(date: string, time: string, now: Date): { at: D
   if (Number.isNaN(at.getTime()) || at.getDate() !== Number(d[3])) return { error: 'Такой даты нет' };
   if (at.getTime() <= now.getTime()) return { error: 'Это время уже прошло' };
   if (!WORK_DAYS.includes(at.getDay())) return { error: 'В этот день мастерская не работает (суббота и воскресенье — выходные)' };
+  if (isClosedDay(date.trim(), closedDays)) return { error: 'В этот день мастерская не работает (праздник или выходной)' };
   const minutes = at.getHours() * 60 + at.getMinutes();
   if (minutes < WORK_START_MIN || minutes >= WORK_END_MIN) return { error: 'Мастерская работает с 09:00 до 19:00' };
   return { at };
@@ -421,6 +424,95 @@ export function splitForInstagram(text: string, max: number = IG_MESSAGE_MAX): s
   }
   push();
   return parts;
+}
+
+// ─── Записи клиента ──────────────────────────────────
+
+interface CarIds { brandId: string; modelId: string; generationId: string | null; year: string | null }
+
+/** Запись, которую бот уже назначил этому клиенту (bookingService.clientBookings) */
+export interface OwnBooking {
+  id: string;
+  /** Администратор её уже оформил — бот сам не меняет */
+  confirmed: boolean;
+  at: Date;
+  car: string | null;
+  carRef: CarIds | null;
+  services: string[];
+  amount: number;
+}
+
+const carText = (car: string | null) => (car ?? '').toLowerCase().replace(/[^a-zа-яё0-9]+/g, ' ').trim();
+
+/** Одна и та же машина: по справочнику, если она найдена в обоих случаях, иначе — по тексту */
+export function isSameCar(
+  a: { car: string | null; carRef?: CarIds | null },
+  b: { car: string | null; carRef?: CarIds | null },
+): boolean {
+  if (a.carRef && b.carRef) {
+    return a.carRef.brandId === b.carRef.brandId && a.carRef.modelId === b.carRef.modelId
+      && a.carRef.generationId === b.carRef.generationId && a.carRef.year === b.carRef.year;
+  }
+  return !!carText(a.car) && carText(a.car) === carText(b.car);
+}
+
+/**
+ * Новая это запись или изменение прежней. id бот мог и не передать — тогда по машине: вторая запись
+ * на ту же машину заняла бы день дважды
+ */
+export function matchOwnBooking(
+  own: OwnBooking[], proposalId: string | undefined, car: { car: string; carRef: CarIds | null },
+): { replaceId: string | null } | { error: string } {
+  const target = proposalId ? own.find(b => b.id === proposalId) : own.find(b => isSameCar(b, car));
+  if (proposalId && !target) return { error: 'нет такой записи у этого клиента — proposal_id бери из блока «Записи этого клиента»' };
+  if (target?.confirmed) {
+    return { error: 'эта машина уже записана, администратор подтвердил запись. Менять её сам не можешь — вызови handoff_to_human' };
+  }
+  return { replaceId: target?.id ?? null };
+}
+
+/** Блок инструкции: что бот уже записал этому клиенту. Пусто — записей нет */
+export function ownBookingsText(own: OwnBooking[]): string {
+  if (!own.length) return '';
+  const rows = own.map(b => [
+    b.id, `${pad(b.at.getDate())}.${pad(b.at.getMonth() + 1)} ${pad(b.at.getHours())}:${pad(b.at.getMinutes())}`,
+    b.car ?? 'машина не указана', b.services.join(', '), `${formatPrice(b.amount)} р.`, b.confirmed ? 'подтверждена' : 'ждёт проверки',
+  ].join(' | '));
+  return `Записи этого клиента (proposal_id | когда | машина | работы | сумма | статус):\n${rows.join('\n')}`;
+}
+
+/** Ближайшие праздники — чтобы бот не предложил их клиенту. Пусто — нет */
+export function closedDaysText(days: string[]): string {
+  if (!days.length) return '';
+  return `Мастерская не работает в праздники и нерабочие дни: ${days.map(d => `${d.slice(8)}.${d.slice(5, 7)}`).join(', ')}. На них не записывай и не предлагай приехать.`;
+}
+
+/** Записи в черновике: список, а в черновиках прежней версии — одна запись объектом */
+export function asDraftBookings<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  return value && typeof value === 'object' ? [value as T] : [];
+}
+
+// ─── Сбои и перезапуск ───────────────────────────────
+
+/** Сообщения старше после перезапуска не догоняем: отвечать спустя полдня без человека странно */
+export const AI_RECOVER_MS = 6 * 60 * 60 * 1000;
+
+/** После перезапуска сервера: клиент ждёт, а бот до его сообщения так и не дошёл */
+export function needsRecovery(
+  last: { fromUs: boolean; sentAt: Date }, lastRunAt: Date | null, now: Date,
+): boolean {
+  if (last.fromUs || now.getTime() - last.sentAt.getTime() > AI_RECOVER_MS) return false;
+  return !lastRunAt || lastRunAt < last.sentAt;
+}
+
+/** Ошибка OpenRouter понятными словами — для пуша и настроек */
+export function aiErrorText(message: string): string {
+  if (/^402\b|credit/i.test(message)) return 'На счёте OpenRouter закончились деньги — пополните его';
+  if (/^40[13]\b/.test(message)) return 'OpenRouter не принимает ключ — проверьте OPENROUTER_API_KEY';
+  if (/^429\b/.test(message)) return 'OpenRouter ограничил число запросов';
+  if (/^5\d\d\b|timed? ?out|connection/i.test(message)) return 'OpenRouter не отвечает';
+  return message.slice(0, 160);
 }
 
 function pad(n: number) {

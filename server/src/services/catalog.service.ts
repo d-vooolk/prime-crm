@@ -1,5 +1,13 @@
 import { prisma } from '../prisma/client';
+import { AppError } from '../middleware/errorHandler';
 import type { ItemSide } from '../utils/itemSide';
+import { hiddenCategoryName } from './hiddenCategory.logic';
+
+/** Название занято удалённой (скрытой) категорией — освобождаем его */
+async function releaseHiddenName(name: string) {
+  const hidden = await prisma.category.findFirst({ where: { name, isActive: false } });
+  if (hidden) await prisma.category.update({ where: { id: hidden.id }, data: { name: hiddenCategoryName(hidden) } });
+}
 
 /** Категории и услуги прайса */
 export const catalogService = {
@@ -7,6 +15,7 @@ export const catalogService = {
   async listCategories() {
     const [categories, usage] = await Promise.all([
       prisma.category.findMany({
+        where: { isActive: true },
         include: { services: { where: { isActive: true }, orderBy: { name: 'asc' } } },
         orderBy: { name: 'asc' },
       }),
@@ -24,16 +33,30 @@ export const catalogService = {
     }));
   },
 
-  createCategory(data: { name: string; color?: string | null }) {
+  async createCategory(data: { name: string; color?: string | null }) {
+    await releaseHiddenName(data.name);
     return prisma.category.create({ data: { name: data.name, color: data.color ?? null } });
   },
 
-  updateCategory(id: string, data: { name?: string; color?: string | null; customPercent?: number | null }) {
+  async updateCategory(id: string, data: { name?: string; color?: string | null; customPercent?: number | null }) {
+    if (data.name !== undefined) await releaseHiddenName(data.name);
     return prisma.category.update({ where: { id }, data });
   },
 
-  deleteCategory(id: string) {
-    return prisma.category.delete({ where: { id } });
+  /**
+   * Удалённые услуги только скрыты (на них ссылаются записи), поэтому категория с ними тоже скрывается,
+   * а не удаляется: её процент нужен расчёту ЗП за прошлые записи
+   */
+  async deleteCategory(id: string) {
+    const active = await prisma.service.count({ where: { categoryId: id, isActive: true } });
+    if (active > 0) throw new AppError('В категории есть услуги — сначала удалите их или перенесите в другую', 400);
+    const hidden = await prisma.service.count({ where: { categoryId: id } });
+    if (hidden === 0) return prisma.category.delete({ where: { id } });
+    return prisma.$transaction(async tx => {
+      // Как при удалении: шаблон документа остаётся, но уже без категории
+      await tx.documentTemplate.updateMany({ where: { categoryId: id }, data: { categoryId: null } });
+      return tx.category.update({ where: { id }, data: { isActive: false } });
+    });
   },
 
   createService(data: {

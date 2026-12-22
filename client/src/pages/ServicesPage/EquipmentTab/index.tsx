@@ -50,9 +50,10 @@ export const EquipmentTab: React.FC = () => {
     const values = await form.validateFields();
     const payload = {
       name: values.name,
-      warranty: values.warranty || undefined,
-      wholesalePrice: values.wholesalePrice ?? undefined,
-      retailPrice: values.retailPrice ?? undefined,
+      // null — очистить; undefined не ушло бы в запросе, и прежнее значение осталось бы
+      warranty: values.warranty || null,
+      wholesalePrice: values.wholesalePrice ?? null,
+      retailPrice: values.retailPrice ?? null,
     };
     setSaving(true);
     try {

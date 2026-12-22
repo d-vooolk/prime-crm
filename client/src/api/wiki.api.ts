@@ -10,9 +10,9 @@ export const wikiApi = {
   getEntry: (key: WikiKey) =>
     http.get<{ data: WikiEntry | null }>('/wiki/entry', { params: key }).then(r => r.data.data),
 
-  /** sectionId: null — «Общее» */
-  saveContent: (key: WikiKey, sectionId: string | null, content: string) =>
-    http.put<{ data: WikiEntry }>('/wiki/entry', { ...key, sectionId, content }).then(r => r.data.data),
+  /** sectionId: null — «Общее»; baseContent — текст, с которого начали править (раздел изменили — 409) */
+  saveContent: (key: WikiKey, sectionId: string | null, content: string, baseContent: string) =>
+    http.put<{ data: WikiEntry }>('/wiki/entry', { ...key, sectionId, content, baseContent }).then(r => r.data.data),
 
   /** Исправить ошибки и пунктуацию нейросетью; ничего не сохраняет */
   polishText: (text: string) =>
@@ -68,20 +68,22 @@ export const wikiApi = {
   getPendingCount: () =>
     http.get<{ data: { count: number } }>('/wiki/revisions/pending-count').then(r => r.data.data.count),
 
+  // seenAt — updatedAt правки на экране: автор её тем временем изменил — сервер ответит 409
+
   /** Предложение оптовика vdf.by: дописать в карточку */
-  acceptProposal: (id: string) =>
-    http.post(`/wiki/revisions/${id}/accept`),
+  acceptProposal: (id: string, seenAt: string) =>
+    http.post(`/wiki/revisions/${id}/accept`, { seenAt }),
 
   /** Предложение оптовика vdf.by: отклонить, его файлы удаляются */
-  rejectProposal: (id: string) =>
-    http.post(`/wiki/revisions/${id}/reject`),
+  rejectProposal: (id: string, seenAt: string) =>
+    http.post(`/wiki/revisions/${id}/reject`, { seenAt }),
 
   /** Проверяющий сам правит текст правки (у оптовика — дописываемый блок) */
-  editRevisionText: (id: string, text: string) =>
-    http.put(`/wiki/revisions/${id}/text`, { text }),
+  editRevisionText: (id: string, text: string, seenAt: string) =>
+    http.put(`/wiki/revisions/${id}/text`, { text, seenAt }),
 
-  requestChanges: (id: string, comment: string) =>
-    http.post(`/wiki/revisions/${id}/request-changes`, { comment }),
+  requestChanges: (id: string, comment: string, seenAt: string) =>
+    http.post(`/wiki/revisions/${id}/request-changes`, { comment, seenAt }),
 
   /** Свои правки, возвращённые на доработку */
   getRework: () =>
@@ -90,12 +92,12 @@ export const wikiApi = {
   resubmit: (id: string) =>
     http.post(`/wiki/revisions/${id}/resubmit`),
 
-  markReviewed: (id: string) =>
-    http.post(`/wiki/revisions/${id}/review`),
+  markReviewed: (id: string, seenAt: string) =>
+    http.post(`/wiki/revisions/${id}/review`, { seenAt }),
 
   /** amount — сумма премии, если отличается от настроек (частичная оплата) */
-  reward: (id: string, amount?: number) =>
-    http.post(`/wiki/revisions/${id}/reward`, amount === undefined ? {} : { amount }),
+  reward: (id: string, seenAt: string, amount?: number) =>
+    http.post(`/wiki/revisions/${id}/reward`, { seenAt, ...(amount !== undefined && { amount }) }),
 
   getSections: () =>
     http.get<{ data: WikiSection[] }>('/wiki/sections').then(r => r.data.data),

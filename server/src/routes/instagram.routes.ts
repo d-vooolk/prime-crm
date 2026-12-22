@@ -14,7 +14,12 @@ router.get('/dialogs', manager, instagramController.dialogs);
 router.get('/dialogs/unread-count', manager, instagramController.unreadCount);
 router.get('/dialogs/:igUserId', manager, instagramController.dialog);
 router.post('/dialogs/:igUserId/read', manager, instagramController.markRead);
+router.post('/dialogs/:igUserId/handled', manager, instagramController.clearWaiting);
 router.post('/dialogs/:igUserId/messages', manager, instagramController.send);
+// Отложенная часть черновика («Вас записать?»): поставить, отправить сейчас, отменить
+router.post('/dialogs/:igUserId/delayed', manager, instagramController.delayedSchedule);
+router.post('/dialogs/:igUserId/delayed/send', manager, instagramController.delayedSendNow);
+router.delete('/dialogs/:igUserId/delayed', manager, instagramController.delayedCancel);
 
 // Быстрые ответы — заготовки текста для поля сообщения
 router.get('/quick-replies', manager, instagramController.quickReplies);

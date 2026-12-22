@@ -10,6 +10,19 @@ export const REVENUE_INCOME_WHERE = {
   debtPayment: { is: null },
 } satisfies Prisma.CashTransactionWhereInput;
 
+/**
+ * Деньги, которые вернули клиенту из кассы: возврат предоплаты при отмене записи и сдача после оплаты
+ * валютой. Из выручки вычитаются. Расход записи с linkedIncomeId — отчисление валюты в капитал, это не возврат
+ */
+export const CLIENT_REFUND_WHERE = {
+  type: 'EXPENSE',
+  recordId: { not: null },
+  linkedIncomeId: null,
+} satisfies Prisma.CashTransactionWhereInput;
+
+export const isClientRefund = (tx: { type: string; recordId: string | null; linkedIncomeId: string | null }) =>
+  tx.type === 'EXPENSE' && tx.recordId !== null && tx.linkedIncomeId === null;
+
 // Описание расхода-ЗП учредителя. Такие расходы создаются только через свитч
 // «ЗП учредителей», иначе сумма не попадёт в таблицу учредителей
 export const FOUNDER_SALARY_PREFIX = 'ЗП учредителя';

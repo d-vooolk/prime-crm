@@ -24,6 +24,9 @@ import { recordMediaService } from './services/recordMedia.service';
 import { sendDueNoteReminders } from './services/noteReminders';
 import { UPLOADS_DIR, ensureUploadDirs, isMailAttachmentPath } from './utils/uploads';
 import { mailService } from './services/mail.service';
+import { instagramAiService } from './services/instagramAi.service';
+import { draftDelayedService } from './services/draftDelayed.service';
+import { resumePanicUploads } from './services/panic.service';
 import { assertEnv, env } from './config/env';
 import { prisma } from './prisma/client';
 import { isLiteMode } from './utils/liteMode';
@@ -121,6 +124,7 @@ app.listen(env.port, async () => {
     void runSafely('сжатие фото вики', generateMissingWikiVariants);
     await runSafely('привязка ЗП учредителей', linkFounderSalariesToCash);
   }
+  if (lite) void runSafely('шифрование файлов после тревожной кнопки', resumePanicUploads);
   await runSafely('исполнители работ', backfillServicemanPerformers);
   if (!lite) await runSafely('категории расходов', seedExpenseCategoriesIfEmpty);
   void runSafely('очистка старых медиа записей', () => recordMediaService.deleteExpired());
@@ -128,12 +132,18 @@ app.listen(env.port, async () => {
   void runSafely('сжатие медиа записей', () => recordMediaService.resumeOptimization());
   // Приём почты по IMAP: держит соединение и сам переподключается
   mailService.start();
+  // Ответы бота в Instagram, которые прервал перезапуск
+  void runSafely('ответы нейросети после перезапуска', () => instagramAiService.recover());
+  void runSafely('отложенные части черновиков', () => draftDelayedService.recover());
+  void runSafely('баланс sms.by', () => smsService.runBalanceCheck());
 });
 
 // Проверка напоминаний каждые 5 минут
 setInterval(() => void runSafely('SMS-напоминания', () => smsService.runReminderCheck()), 5 * 60 * 1000);
 // Запрос отзыва через 15 минут после закрытия сделки — проверка каждую минуту
 setInterval(() => void runSafely('SMS-запросы отзыва', () => smsService.runReviewRequestCheck()), 60 * 1000);
+// Баланс sms.by: заканчивается — SMS создателям, раз в час
+setInterval(() => void runSafely('баланс sms.by', () => smsService.runBalanceCheck()), 60 * 60 * 1000);
 // Напоминания заметок пушем — проверка каждую минуту
 setInterval(() => void runSafely('напоминания заметок', () => sendDueNoteReminders()), 60 * 1000);
 // Фото и видео записей хранятся год — раз в сутки удаляем просроченные

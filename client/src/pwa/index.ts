@@ -1,3 +1,4 @@
+import { clearAllDrafts } from '@/pages/WikiPage/wikiDraft';
 import { usePwaStore, InstallPromptEvent } from '@/store/pwaStore';
 import { pushApi } from '@/api/push.api';
 import { shouldAutoEnablePush, PushDeviceState } from '@/utils/pushPrompt';
@@ -166,6 +167,8 @@ export async function disablePush(): Promise<void> {
  * отправке — 410), кеш ответов API и фото очищается, чтобы не достался следующему пользователю.
  */
 async function forgetUserOnDevice() {
+  // Несохранённые тексты вики — тоже данные прошлого пользователя
+  clearAllDrafts(localStorage);
   localStorage.removeItem(PUSH_FLAG);
   try {
     const subscription = await getPushSubscription();

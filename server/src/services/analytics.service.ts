@@ -1,11 +1,10 @@
 import { prisma } from '../prisma/client';
 import { parseDay, nextDay } from '../utils/date';
-import { REVENUE_INCOME_WHERE } from './accounting/shared';
+import { revenueOperations } from './accounting/stats.service';
 
 type Period = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
-function getPeriodRange(period: Period): { from: Date; to: Date } {
-  const now = new Date();
+export function getPeriodRange(period: Period, now = new Date()): { from: Date; to: Date } {
   const to = new Date(now);
   const from = new Date(now);
 
@@ -15,7 +14,8 @@ function getPeriodRange(period: Period): { from: Date; to: Date } {
       to.setHours(23, 59, 59, 999);
       break;
     case 'week':
-      from.setDate(now.getDate() - now.getDay() + 1);
+      // getDay() у воскресенья — 0: неделя начинается с понедельника, воскресенье — её конец
+      from.setDate(now.getDate() - ((now.getDay() + 6) % 7));
       from.setHours(0, 0, 0, 0);
       break;
     case 'month':
@@ -56,11 +56,8 @@ export const analyticsService = {
     // Revenue — sum of income cash transactions, honoring monthly overrides for whole months
     const revenueOverrides = await prisma.monthlyRevenue.findMany();
     const revenueOverrideMap = new Map(revenueOverrides.map(o => [`${o.year}-${String(o.month).padStart(2, '0')}`, o.amount]));
-    // Погашения долгов в выручку не входят — только транзит через кассу
-    const txs = await prisma.cashTransaction.findMany({
-      where: { ...REVENUE_INCOME_WHERE, date: { gte: from, lte: to } },
-      select: { date: true, amount: true },
-    });
+    // Погашения долгов в выручку не входят, возвраты клиентам вычитаются
+    const txs = await revenueOperations({ gte: from, lte: to });
     let totalRevenue = 0;
     for (const tx of txs) {
       const key = monthKey(new Date(tx.date));
@@ -102,10 +99,7 @@ export const analyticsService = {
   async getRevenueChart(from: string, to: string) {
     const deals = await prisma.deal.findMany({
       where: {
-        closedAt: {
-          gte: new Date(from),
-          lte: new Date(to),
-        },
+        closedAt: { gte: parseDay(from.slice(0, 10)), lt: nextDay(parseDay(to.slice(0, 10))) },
       },
       orderBy: { closedAt: 'asc' },
       select: { closedAt: true, finalPrice: true },
@@ -114,7 +108,8 @@ export const analyticsService = {
     // Группируем по дням
     const grouped: Record<string, number> = {};
     for (const deal of deals) {
-      const key = deal.closedAt.toISOString().split('T')[0];
+      const d = deal.closedAt;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       grouped[key] = (grouped[key] || 0) + deal.finalPrice;
     }
 
@@ -134,10 +129,20 @@ export const analyticsService = {
         },
       },
       _count: { serviceId: true },
-      _sum: { price: true },
       orderBy: { _count: { serviceId: 'desc' } },
       take: 10,
     });
+
+    // Сумма — цена × количество: groupBy умножать не умеет
+    const sold = await prisma.recordItem.findMany({
+      where: {
+        serviceId: { in: items.map(i => i.serviceId) },
+        record: { scheduledAt: { gte: from, lte: to }, status: 'CLOSED', importKey: null },
+      },
+      select: { serviceId: true, price: true, quantity: true },
+    });
+    const totals = new Map<string, number>();
+    for (const i of sold) totals.set(i.serviceId, (totals.get(i.serviceId) ?? 0) + i.price * i.quantity);
 
     const services = await prisma.service.findMany({
       where: { id: { in: items.map((i: { serviceId: string }) => i.serviceId) } },
@@ -146,8 +151,7 @@ export const analyticsService = {
     return items.map(item => ({
       service: services.find(s => s.id === item.serviceId),
       count: item._count.serviceId,
-      // Агрегаты Prisma по DECIMAL — объекты Decimal, наружу отдаём числом
-      total: item._sum.price == null ? null : Number(item._sum.price),
+      total: Math.round((totals.get(item.serviceId) ?? 0) * 100) / 100,
     }));
   },
 

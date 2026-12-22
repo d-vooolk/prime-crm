@@ -14,6 +14,8 @@ export interface IgDialog {
   lastAt: string;
   lastIncomingAt: string | null;
   unread: number;
+  /** Бот передал диалог человеку, ему ещё не ответили: причина (может быть пустой); null — не ждёт */
+  waitingReason: string | null;
 }
 
 export interface IgAttachment {
@@ -54,15 +56,27 @@ export interface IgDraftPart {
   delayMs: number;
 }
 
+export interface IgDelayed {
+  texts: string[];
+  sendAt: string;
+  /** Не ушло — «Повторить» */
+  failed: boolean;
+}
+
 /** Нейросеть в диалоге: черновик ответа и пауза */
 export interface IgDialogAi {
   /** Черновик: каждая часть уходит клиенту отдельным сообщением, delayMs — пауза перед ней */
   draftParts: IgDraftPart[];
-  draftBooking: IgAiDraftBooking | null;
+  /** Записи из черновика — по одной на машину */
+  draftBookings: IgAiDraftBooking[];
   draftNote: string | null;
   draftAt: string | null;
+  /** Отправленный черновик: часть после паузы («Вас записать?») ждёт на сервере */
+  delayed: IgDelayed | null;
   paused: boolean;
   pauseReason: string | null;
+  /** Бот передал диалог человеку, и клиент ещё ждёт ответа */
+  waitingHuman: boolean;
 }
 
 export type AiReplyMode = 'OFF' | 'DRAFT' | 'AUTO';
@@ -83,6 +97,8 @@ export interface AiReplySettings {
   defaultInstructions: string;
   /** На сервере есть ключ OpenRouter */
   configured: boolean;
+  /** Последний запуск не удался */
+  lastError: { at: string; message: string } | null;
   last30Days: { runs: number; replies: number; cost: number };
 }
 
@@ -153,8 +169,22 @@ export const instagramApi = {
   markRead: (igUserId: string) =>
     http.post(`/instagram/dialogs/${igUserId}/read`).then(() => undefined),
 
+  /** «Разобрано» — снять пометку «Нужен ответ» без сообщения клиенту */
+  markHandled: (igUserId: string) =>
+    http.post(`/instagram/dialogs/${igUserId}/handled`).then(() => undefined),
+
   send: (igUserId: string, text: string) =>
     http.post<{ data: IgMessage }>(`/instagram/dialogs/${igUserId}/messages`, { text }).then(r => r.data.data),
+
+  /** Части черновика после паузы; afterId — первая отправленная. scheduled: false — клиент уже ответил */
+  delayedSchedule: (igUserId: string, parts: IgDraftPart[], afterId: string) =>
+    http.post<{ data: { scheduled: boolean } }>(`/instagram/dialogs/${igUserId}/delayed`, { parts, afterId }).then(r => r.data.data),
+
+  delayedSendNow: (igUserId: string) =>
+    http.post(`/instagram/dialogs/${igUserId}/delayed/send`).then(() => undefined),
+
+  delayedCancel: (igUserId: string) =>
+    http.delete(`/instagram/dialogs/${igUserId}/delayed`).then(() => undefined),
 
   quickReplies: () =>
     http.get<{ data: IgQuickReply[] }>('/instagram/quick-replies').then(r => r.data.data),
@@ -181,6 +211,8 @@ export const instagramApi = {
   updateAiSettings: (data: {
     mode: AiReplyMode; model: string; instructions: string; biledPrice: number; ownModulesPrice: number;
     inspectionStations: string;
+    /** Текст «Знаний и правил», с которого начали правку */
+    baseInstructions: string;
   }) =>
     http.put<{ data: AiReplySettings }>('/instagram/ai/settings', data).then(r => r.data.data),
 
@@ -193,7 +225,7 @@ export const instagramApi = {
 
   /** Запись из черновика — в «Согласование» */
   aiBooking: (igUserId: string) =>
-    http.post<{ data: { id: string } }>(`/instagram/dialogs/${igUserId}/ai/booking`).then(r => r.data.data),
+    http.post<{ data: { ids: string[] } }>(`/instagram/dialogs/${igUserId}/ai/booking`).then(r => r.data.data),
 
   aiPaused: (igUserId: string, paused: boolean) =>
     http.put(`/instagram/dialogs/${igUserId}/ai/paused`, { paused }).then(() => undefined),

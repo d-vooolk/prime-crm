@@ -13,6 +13,8 @@ import { ClientsFilters } from './ClientsFilters';
 import { ClientsList } from './ClientsList';
 import styles from './ClientsPage.module.scss';
 
+const PAGE_SIZE = 20;
+
 export const ClientsPage: React.FC = () => {
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
@@ -20,6 +22,9 @@ export const ClientsPage: React.FC = () => {
   const f = useClientsFilter();
 
   const [clients, setClients] = useState<Client[]>([]);
+  const [total, setTotal] = useState(0);
+  // Страница помнит свой фильтр: фильтр сменили — сразу снова первая, без лишнего запроса старой
+  const [paging, setPaging] = useState({ filter: f.filter, page: 1 });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   // Инкремент перезапускает загрузку списка (кнопка «Повторить»)
@@ -31,6 +36,7 @@ export const ClientsPage: React.FC = () => {
   const [historyRefresh, setHistoryRefresh] = useState(0);
 
   const { filter } = f;
+  const page = paging.filter === filter ? paging.page : 1;
 
   // Вернулись в приложение — перечитываем список и открытую историю клиента
   useOnAppResume(() => {
@@ -42,16 +48,24 @@ export const ClientsPage: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
-    clientsApi.getAll(filter, controller.signal)
-      .then(data => { setClients(data); setLoadError(null); })
+    clientsApi.getPage(filter, page, PAGE_SIZE, controller.signal)
+      .then(data => {
+        setClients(data.clients);
+        setTotal(data.total);
+        setLoadError(null);
+        // Клиентов стало меньше, и этой страницы больше нет — открываем последнюю
+        const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+        if (page > lastPage) setPaging({ filter, page: lastPage });
+      })
       .catch(e => {
         if (isAbortError(e)) return;
         setClients([]);
+        setTotal(0);
         setLoadError(getErrorMessage(e));
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [filter, reloadKey]);
+  }, [filter, page, reloadKey]);
 
   const handleRecordClick = async (recordId: string) => {
     try {
@@ -68,7 +82,7 @@ export const ClientsPage: React.FC = () => {
       <div className={styles.header}>
         <h1 className={styles.title}>Клиенты</h1>
         {!loading && !loadError && f.hasFilters && (
-          <span className={styles.found}>Найдено: {clients.length}</span>
+          <span className={styles.found}>Найдено: {total}</span>
         )}
       </div>
 
@@ -85,6 +99,10 @@ export const ClientsPage: React.FC = () => {
       ) : (
         <ClientsList
           clients={clients}
+          total={total}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPageChange={next => setPaging({ filter, page: next })}
           loading={loading}
           isMobile={isMobile}
           recordFilterActive={f.recordFilterActive}

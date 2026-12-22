@@ -103,6 +103,7 @@ const salaryPaymentSchema = z.object({
   cardAmount: money().default(0),
   date: dateString(),
   person: optionalText(150),
+  seenPaidTotal: money().optional(),
 }).refine(d => d.cardAmount <= d.amount, { message: 'Сумма на карту больше суммы выплаты', path: ['cardAmount'] });
 
 const monthlyRevenueSchema = z.object({ year: yearSchema, month: monthSchema, amount: money() });
@@ -217,7 +218,10 @@ export const accountingController = {
     const now = new Date();
     const { servicemanName, year = now.getFullYear(), month = now.getMonth() + 1 } = parse(salaryQuerySchema, req.query);
     assertCanSeeSalaryOf(req, servicemanName);
-    res.json({ data: await salaryService.getSalaryData(servicemanName, year, month) });
+    const data = await salaryService.getSalaryData(servicemanName, year, month);
+    // Имена клиентов сотрудникам не показываем — ни здесь, ни в записях
+    if (!hasRole(req.user, ROLES.MANAGER)) data.records = data.records.map(r => ({ ...r, clientName: '' }));
+    res.json({ data });
   },
 
   async getSalaryFund(_req: Request, res: Response) {

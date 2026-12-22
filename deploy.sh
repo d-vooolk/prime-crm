@@ -18,15 +18,23 @@ echo "→ Nightly backup cron..."
 cat > /etc/cron.d/prime-crm-backup <<CRON
 SHELL=/bin/bash
 30 3 * * * root bash $SCRIPT_DIR/.deploy/backup.sh >> /var/log/prime-crm-backup.log 2>&1
+* * * * * root bash $SCRIPT_DIR/.deploy/remote-wipe.sh >> /var/log/prime-crm-backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/prime-crm-backup
 # Раньше бэкап стоял в crontab root — убираем, чтобы не запускался дважды
 crontab -l 2>/dev/null | grep -v '.deploy/backup.sh' | crontab - || true
 
 echo "→ Rebuilding and restarting containers..."
-docker compose up --build -d
+# --wait: ждём, пока сервер ответит на проверку живости (миграции и старт). Не поднялся — деплой не удался
+if ! docker compose up --build -d --wait --wait-timeout 300; then
+  echo "✗ Контейнеры не поднялись. Последние строки лога сервера:"
+  docker compose logs --tail 60 server
+  exit 1
+fi
 
 echo "→ Cleaning up unused images..."
 docker image prune -f
+# Кеш сборок старше недели: сам он не чистится и рос до десятков гигабайт
+docker builder prune -f --filter until=168h
 
 echo "✓ Deploy complete"

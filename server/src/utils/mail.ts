@@ -25,10 +25,13 @@ export function safeContentType(contentType: string | null | undefined): string 
 
 export const isViewableType = (contentType: string) => VIEWABLE_TYPES.includes(safeContentType(contentType));
 
+/** PostgreSQL не хранит нулевой байт в тексте: одно такое письмо остановило бы приём всего ящика */
+export const stripNul = (value: string): string => value.split('\u0000').join('');
+
 /** Обрезать строку до длины столбца (заголовки писем бывают огромными) */
 export const clip = (value: string | null | undefined, max: number): string | null => {
   if (!value) return null;
-  const trimmed = value.trim();
+  const trimmed = stripNul(value).trim();
   return trimmed ? trimmed.slice(0, max) : null;
 };
 
@@ -58,6 +61,13 @@ export function parseRecipients(value: string | null | undefined): string[] {
     result.push(address);
   }
   return result;
+}
+
+/** Куда отвечать, если это не отправитель (Reply-To): адреса через запятую; совпадает — null */
+export function replyToAddress(replyTo: (string | undefined)[], from: string | null): string | null {
+  const list = [...new Set(replyTo.map(a => clip(a, 300)).filter((a): a is string => !!a))];
+  if (!list.length || (list.length === 1 && list[0].toLowerCase() === from?.toLowerCase())) return null;
+  return clip(list.join(', '), 1000);
 }
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;

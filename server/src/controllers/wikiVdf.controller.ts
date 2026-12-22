@@ -43,6 +43,8 @@ const sectionIdSchema = z.preprocess(v => (v === '' || v === undefined ? null : 
 const textSchema = keySchema.extend({
   sectionId: sectionIdSchema,
   text: z.string().max(20000, 'Текст слишком длинный'),
+  // Текст, с которого начали править, — чтобы не затереть правку проверяющего
+  baseText: z.string().max(100_000).optional(),
 });
 
 const productSchema = keySchema.extend({
@@ -82,8 +84,8 @@ export const wikiVdfController = {
   },
 
   async saveText(req: Request, res: Response) {
-    const { sectionId, text, ...key } = parse(textSchema, req.body);
-    res.json({ data: await wikiProposalsService.saveText(key, sectionId, text, authorOf(req)) });
+    const { sectionId, text, baseText, ...key } = parse(textSchema, req.body);
+    res.json({ data: await wikiProposalsService.saveText(key, sectionId, text, authorOf(req), baseText) });
   },
 
   async uploadMedia(req: Request, res: Response) {

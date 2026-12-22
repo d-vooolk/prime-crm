@@ -4,7 +4,7 @@ import { pushService } from '../services/push.service';
 import { parse } from '../middleware/validate';
 import { AppError } from '../middleware/errorHandler';
 import { logger } from '../utils/logger';
-import { recentPushes } from '../utils/recentPushes';
+import { recentPushes, RECENT_PUSH_TTL_MS } from '../utils/recentPushes';
 
 const subscriptionSchema = z.object({
   endpoint: z.string().url().max(2000),
@@ -34,18 +34,18 @@ export const pushController = {
     res.json({ success: true });
   },
 
-  /** Проверочное уведомление себе на все свои устройства */
   /**
    * Последний пуш, пришедший пользователю, пока приложение было свёрнуто (hiddenFor — сколько мс).
    * Время считается от часов сервера: часы телефона могут расходиться
    */
   async recent(req: Request, res: Response) {
-    const { hiddenFor } = parse(z.object({ hiddenFor: z.coerce.number().int().min(0).max(24 * 60 * 60 * 1000) }), req.query);
+    const { hiddenFor } = parse(z.object({ hiddenFor: z.coerce.number().int().min(0).transform(ms => Math.min(ms, RECENT_PUSH_TTL_MS)) }), req.query);
     const now = Date.now();
     const push = recentPushes.latestSince(req.user!.id, now - hiddenFor, now);
     res.json({ data: push && { id: push.id, url: push.url, title: push.title, body: push.body, ageMs: now - push.at } });
   },
 
+  /** Проверочное уведомление себе на все свои устройства */
   async test(req: Request, res: Response) {
     if (!pushService.publicKey()) throw new AppError('Пуш-уведомления на сервере не настроены', 400);
     if (req.user!.impersonatedBy) throw new AppError('Проверка недоступна под чужим аккаунтом — пуш ушёл бы на телефон сотрудника', 400);

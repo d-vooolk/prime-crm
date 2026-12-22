@@ -50,7 +50,8 @@ export function buildServicemanPayload(values: ServicemanFormValues): Serviceman
   return {
     name: values.name,
     position: values.position,
-    role: values.role || undefined,
+    // Очищенная роль — null: undefined не ушло бы в запросе, и прежние права остались бы
+    role: values.role || null,
     phone: phoneTail(values.phone).length === 9 ? `375${phoneTail(values.phone)}` : null,
     isReceptionist: !!values.isReceptionist,
     isPerformer: !!values.isPerformer,

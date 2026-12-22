@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { carsController } from '../controllers/cars.controller';
 import { carsService } from '../services/cars.service';
+import { loadCarPhoto } from '../services/carPhoto.service';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/requireRole';
 import { ROLES } from '../utils/roles';
@@ -18,17 +19,15 @@ router.get('/photo/:brandId/:modelId/:generationId', async (req: Request, res: R
   const { brandId, modelId, generationId } = req.params;
 
   try {
-    const photo = await carsService.getGenerationPhoto(
+    const address = await carsService.getGenerationPhoto(
       String(brandId), String(modelId), String(generationId),
     );
+    const photo = address ? await loadCarPhoto(address) : null;
     if (!photo) { res.status(404).end(); return; }
 
-    const imgRes = await fetch(photo.startsWith('http') ? photo : `https://${photo}`);
-    if (!imgRes.ok) { res.status(404).end(); return; }
-
-    res.setHeader('content-type', imgRes.headers.get('content-type') || 'image/jpeg');
+    res.setHeader('content-type', photo.contentType);
     res.setHeader('cache-control', 'public, max-age=86400');
-    res.send(Buffer.from(await imgRes.arrayBuffer()));
+    res.send(photo.body);
   } catch {
     res.status(404).end();
   }

@@ -9,7 +9,7 @@ export const OTHER_SERIES = { key: 'other', name: 'Остальное', color: '
 export const seriesColor = (slot: number) => `var(--expenses-series-${slot + 1})`;
 
 // Системные группы — их убирает предустановка «Только операционные»
-export const SYSTEM_GROUP_KEYS = ['system:founderSalary', 'system:salaryPayment', 'system:capitalTransfer', 'system:debtPayment'];
+export const SYSTEM_GROUP_KEYS = ['system:founderSalary', 'system:salaryPayment', 'system:capitalTransfer', 'system:debtPayment', 'system:clientRefund'];
 
 export interface ChartSeries {
   key: string;

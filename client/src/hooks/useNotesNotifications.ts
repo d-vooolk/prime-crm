@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 import {notesApi} from '@/api/notes.api';
 import {Note} from '@/types';
 import {isPushEnabledHere} from '@/pwa';
+import {noteMatchesDay} from '@/utils/noteRepeat';
 
 function getNotificationKey(note: Note): string {
   const today = dayjs().format('YYYY-MM-DD');
@@ -36,31 +37,9 @@ function shouldFireNow(note: Note): boolean {
   const now = dayjs();
   const noteDate = dayjs(note.date);
 
-  if (note.allDay) {
-    const sameDay = (() => {
-      if (!note.repeat) return noteDate.isSame(now, 'day');
-      if (note.repeat === 'DAILY') return true;
-      if (note.repeat === 'WEEKLY') return now.day() === noteDate.day();
-      if (note.repeat === 'MONTHLY') return now.date() === noteDate.date();
-      return false;
-    })();
-    if (!sameDay) return false;
-    const target = now.hour(9).minute(0).second(0);
-    return Math.abs(now.diff(target, 'minute')) <= 1;
-  }
-
-  if (!note.time) return false;
-  const [h, m] = note.time.split(':').map(Number);
-
-  const matchesDate = (() => {
-    if (!note.repeat) return noteDate.isSame(now, 'day');
-    if (note.repeat === 'DAILY') return true;
-    if (note.repeat === 'WEEKLY') return now.day() === noteDate.day();
-    if (note.repeat === 'MONTHLY') return now.date() === noteDate.date();
-    return false;
-  })();
-
-  if (!matchesDate) return false;
+  if (!noteMatchesDay(noteDate, note.repeat ?? null, now)) return false;
+  if (!note.allDay && !note.time) return false;
+  const [h, m] = note.allDay ? [9, 0] : note.time!.split(':').map(Number);
   const target = now.hour(h).minute(m).second(0);
   return Math.abs(now.diff(target, 'minute')) <= 1;
 }

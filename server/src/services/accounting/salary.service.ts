@@ -7,7 +7,7 @@ import { pushInBackground, pushService } from '../push.service';
 import { currentContext } from '../../utils/requestContext';
 import { nameWithSide, sideForServiceman } from '../../utils/itemSide';
 import {
-  adjustedTotal, effectivePercent, paymentFor, paymentType, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
+  adjustedTotal, itemPercent, paymentFor, paymentType, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
 } from './salaryCalc';
 
 export interface SalaryRecordItem {
@@ -90,6 +90,11 @@ export function dealInSalaryMonth(servicemanName: string, year: number, month: n
   };
 }
 
+/** Позиции, которые делал сотрудник: целиком или в доле — остальные из базы не читаем */
+const itemsOf = (servicemanName: string): Prisma.RecordItemWhereInput => ({
+  OR: [{ servicemanName }, { servicemanSplit: { array_contains: [{ name: servicemanName }] } }],
+});
+
 /** Перенос доли этого сотрудника — для salaryMonthFor */
 const transfersOf = (servicemanName: string) =>
   ({ where: { servicemanName }, select: { servicemanName: true, year: true, month: true } }) as const;
@@ -108,7 +113,7 @@ export const salaryService = {
 
     // Работы попадают в месяц, куда перенесена доля этого сотрудника, или в месяц закрытия
     const allItems = await prisma.recordItem.findMany({
-      where: { record: { deal: dealInSalaryMonth(servicemanName, year, month) } },
+      where: { ...itemsOf(servicemanName), record: { deal: dealInSalaryMonth(servicemanName, year, month) } },
       include: {
         service: { include: { category: true } },
         record: {
@@ -127,7 +132,7 @@ export const salaryService = {
       if (share === null) continue;
 
       const { record } = item;
-      const payment = paymentFor(share, effectivePercent(item.service, profitPercent));
+      const payment = paymentFor(share, itemPercent(item, servicemanName, profitPercent));
       let rec = recordMap.get(record.id);
       if (!rec) {
         rec = {
@@ -226,6 +231,8 @@ export const salaryService = {
     cardAmount: number;
     date: string;
     person?: string;
+    /** Сколько уже было выплачено за период, когда открыли окно выплаты */
+    seenPaidTotal?: number;
   }) {
     const cashAmount = roundMoney(data.amount - data.cardAmount);
     if (cashAmount < 0) throw new AppError('Сумма на карту больше суммы выплаты', 400);
@@ -234,31 +241,38 @@ export const salaryService = {
     const serviceman = await prisma.serviceman.findUnique({ where: { name: data.servicemanName } });
     if (!serviceman) throw new AppError('Сотрудник не найден', 404);
 
-    const { remaining } = await salaryService.getSalaryData(data.servicemanName, data.year, data.month);
-    // Всё, что меньше остатка, — аванс; остаток целиком (в т.ч. с округлением вверх) — расчёт
-    const type = paymentType(data.amount, remaining);
-    const period = `${MONTH_NAMES_SHORT[data.month - 1]} ${data.year}`;
-    const card = data.cardAmount > 0 ? `, ещё ${data.cardAmount} р. на карту` : '';
-    const description = `${EMPLOYEE_SALARY_PREFIX} ${data.servicemanName}${type === 'ADVANCE' ? ' (аванс)' : ''} за ${period}${card}`;
-    const date = new Date(data.date);
+    return prisma.$transaction(async tx => {
+      // Выплаты одному сотруднику за месяц — строго по очереди: вторая увидит первую
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`salary:${serviceman.id}:${data.year}-${data.month}`}))`;
+      const { remaining, paidTotal } = await salaryService.getSalaryData(data.servicemanName, data.year, data.month);
+      if (data.seenPaidTotal !== undefined && Math.abs(data.seenPaidTotal - paidTotal) >= 0.01) {
+        throw new AppError(`За этот период выплаты уже изменились (выплачено ${paidTotal} р.) — обновите расчёт`, 409);
+      }
+      // Всё, что меньше остатка, — аванс; остаток целиком (в т.ч. с округлением вверх) — расчёт
+      const type = paymentType(data.amount, remaining);
+      const period = `${MONTH_NAMES_SHORT[data.month - 1]} ${data.year}`;
+      const card = data.cardAmount > 0 ? `, ещё ${data.cardAmount} р. на карту` : '';
+      const description = `${EMPLOYEE_SALARY_PREFIX} ${data.servicemanName}${type === 'ADVANCE' ? ' (аванс)' : ''} за ${period}${card}`;
+      const date = new Date(data.date);
 
-    // В кассу идут только наличные: расход создаётся на наличную часть вместе с выплатой
-    // одной записью (либо обе, либо ни одной). Если всё на карту — только выплата
-    return prisma.employeeSalaryPayment.create({
-      data: {
-        serviceman: { connect: { name: data.servicemanName } },
-        year: data.year,
-        month: data.month,
-        type,
-        amount: data.amount,
-        cardAmount: data.cardAmount,
-        date,
-        ...(cashAmount > 0 && {
-          cashTransaction: {
-            create: { type: 'EXPENSE' as const, date, description, amount: cashAmount, person: data.person },
-          },
-        }),
-      },
+      // В кассу идут только наличные: расход создаётся на наличную часть вместе с выплатой
+      // одной записью (либо обе, либо ни одной). Если всё на карту — только выплата
+      return tx.employeeSalaryPayment.create({
+        data: {
+          serviceman: { connect: { name: data.servicemanName } },
+          year: data.year,
+          month: data.month,
+          type,
+          amount: data.amount,
+          cardAmount: data.cardAmount,
+          date,
+          ...(cashAmount > 0 && {
+            cashTransaction: {
+              create: { type: 'EXPENSE' as const, date, description, amount: cashAmount, person: data.person },
+            },
+          }),
+        },
+      });
     });
   },
 
@@ -283,14 +297,11 @@ export const salaryService = {
     const rates = serviceman?.salaryRates ?? [];
 
     const allItems = await prisma.recordItem.findMany({
-      where: { record: { deal: { isNot: null } } },
-      include: {
-        service: { include: { category: true } },
-        record: {
-          include: {
-            deal: { select: { closedAt: true, salaryTransfers: transfersOf(servicemanName) } },
-          },
-        },
+      where: { ...itemsOf(servicemanName), record: { deal: { isNot: null } } },
+      select: {
+        recordId: true, netProfit: true, servicemanName: true, servicemanSplit: true, salaryPercents: true,
+        service: { select: { customPercent: true, category: { select: { customPercent: true } } } },
+        record: { select: { deal: { select: { closedAt: true, salaryTransfers: transfersOf(servicemanName) } } } },
       },
     });
 
@@ -305,7 +316,7 @@ export const salaryService = {
       const key = keyOf(m);
       if (!monthMap.has(key)) monthMap.set(key, { ...m, totalPayment: 0, recordIds: new Set() });
       const entry = monthMap.get(key)!;
-      entry.totalPayment += paymentFor(share, effectivePercent(item.service, profitPercent));
+      entry.totalPayment += paymentFor(share, itemPercent(item, servicemanName, profitPercent));
       entry.recordIds.add(item.recordId);
     }
 

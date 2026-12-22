@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma, DbClient } from '../prisma/client';
 import { AppError } from '../middleware/errorHandler';
+import { isClientRefund } from './accounting/shared';
 
 // Стандартный список категорий затрат — засевается при первом старте (bootstrap/expenseCategories.ts)
 export const DEFAULT_EXPENSE_CATEGORIES = [
@@ -39,6 +40,7 @@ export const SYSTEM_EXPENSE_GROUPS = {
   salaryPayment: { key: 'system:salaryPayment', name: 'ЗП сотрудников' },
   capitalTransfer: { key: 'system:capitalTransfer', name: 'Отчисления в капитал' },
   debtPayment: { key: 'system:debtPayment', name: 'Погашение долгов' },
+  clientRefund: { key: 'system:clientRefund', name: 'Возвраты и сдача клиентам' },
 } as const;
 const NO_CATEGORY_GROUP = { key: 'none', name: 'Без категории' };
 
@@ -88,11 +90,14 @@ type SystemMarks = {
   salaryPayment: unknown;
   capitalTransfer: unknown;
   debtPayment: unknown;
+  type: string;
+  recordId: string | null;
+  linkedIncomeId: string | null;
 };
 
 /** Системный расход — создан не формой «Изъять средства», категорию ему не ставим. */
 const isSystemExpense = (tx: SystemMarks) =>
-  !!(tx.founderSalary || tx.salaryPayment || tx.capitalTransfer || tx.debtPayment);
+  !!(tx.founderSalary || tx.salaryPayment || tx.capitalTransfer || tx.debtPayment) || isClientRefund(tx);
 
 async function findByName(name: string, tx: DbClient = prisma) {
   return tx.expenseCategory.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
@@ -160,7 +165,7 @@ export const expensesService = {
   async canHaveCategory(cashTransactionId: string) {
     const tx = await prisma.cashTransaction.findUnique({
       where: { id: cashTransactionId },
-      select: { type: true, ...CASH_TRANSACTION_INCLUDE },
+      select: { type: true, recordId: true, linkedIncomeId: true, ...CASH_TRANSACTION_INCLUDE },
     });
     if (!tx) throw new AppError('Запись не найдена', 404);
     return tx.type === 'EXPENSE' && !isSystemExpense(tx);
@@ -196,6 +201,7 @@ export const expensesService = {
       if (r.founderSalary) group = SYSTEM_EXPENSE_GROUPS.founderSalary;
       else if (r.salaryPayment) group = SYSTEM_EXPENSE_GROUPS.salaryPayment;
       else if (r.capitalTransfer) group = SYSTEM_EXPENSE_GROUPS.capitalTransfer;
+      else if (isClientRefund(r)) group = SYSTEM_EXPENSE_GROUPS.clientRefund;
       else if (category) {
         group = { key: `category:${category.id}`, name: category.name };
         kind = 'category';

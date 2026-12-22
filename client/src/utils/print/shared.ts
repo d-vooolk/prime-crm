@@ -1,9 +1,14 @@
+import { printBlocked } from './blocked';
+
 // Общие помощники печатных документов: окно печати, экранирование, базовые стили.
 // Цвета в стилях печати — для бумаги, к теме приложения отношения не имеют.
 
 export function openPrintWindow(html: string, beforePrint?: (doc: Document) => void): void {
   const win = window.open('', '_blank');
-  if (!win) return;
+  if (!win) {
+    printBlocked(() => openPrintWindow(html, beforePrint));
+    return;
+  }
   win.document.write(html);
   win.document.close();
   win.focus();
@@ -21,6 +26,30 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+/**
+ * Копия записи или реквизитов, где весь текст экранирован, — из неё собирается HTML документа.
+ * Так ни одно поле (имя, авто, услуга, реквизиты) не попадёт в разметку как есть. Текст, который
+ * экранируется отдельно (multiline, памятка, пункты гарантии), берётся из исходной записи.
+ */
+export function escapeFields<T>(value: T): T {
+  if (typeof value === 'string') return escapeHtml(value) as T;
+  if (Array.isArray(value)) return value.map(escapeFields) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, escapeFields(v)])) as T;
+  }
+  return value;
+}
+
+/** Сумма в документе: целая — как везде («1 250»), с копейками — точно («1 250,50») */
+export function docAmount(value: number): string {
+  const cents = Math.round(value * 100);
+  const digits = cents % 100 === 0 ? 0 : 2;
+  return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(cents / 100);
+}
+
+/** То же с «р.» — для колонок цены */
+export const docPrice = (value: number) => `${docAmount(value)} р.`;
 
 /** Многострочный текст из формы — с сохранением переносов строк */
 export function multiline(text: string): string {

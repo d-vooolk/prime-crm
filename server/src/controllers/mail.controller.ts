@@ -116,7 +116,7 @@ export const mailController = {
     const data = parse(sendBody, req.body ?? {});
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (!data.text.trim() && !files.length) throw new AppError('Письмо пустое: напишите текст или приложите файл', 400);
-    res.json({ data: await mailService.send({
+    await mailService.send({
       account: data.account,
       to: data.to,
       cc: data.cc,
@@ -128,7 +128,8 @@ export const mailController = {
         content: f.buffer,
         contentType: f.mimetype || 'application/octet-stream',
       })),
-    }) });
+    });
+    res.json({ success: true });
   },
 
   async delete(req: Request, res: Response) {

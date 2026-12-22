@@ -19,8 +19,8 @@ export function useTransactionActions(canEdit: boolean) {
     try {
       await accountingApi.deleteCashTransaction(id);
       notify.toast.success('Запись удалена');
-      // Удалённая проводка могла быть выплатой ЗП учредителю или сотруднику
-      invalidate('cash', 'founderSalaries', 'salary');
+      // Удалённая проводка могла быть выплатой ЗП, погашением долга (долг вернулся) или оплатой заказа VDF
+      invalidate('cash', 'founderSalaries', 'salary', 'debts', 'vdfOrders');
     } catch (e) {
       notify.error(e, 'Не удалось удалить запись');
     }

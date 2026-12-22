@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  clip as clipText, replyToAddress, stripNul,
   makePreview, safeContentType, isViewableType, clip, pickNewUids,
   parseRecipients, isEmailAddress, replySubject, replyReferences, textToHtml,
   matchMailRule, applyMailRules, type MailRuleMatch,
@@ -151,5 +152,20 @@ describe('почта — правила', () => {
     expect(applyMailRules([rule({ fromContains: 'vdf' })], msg)).toEqual({ isRead: true, isNotification: false });
     expect(applyMailRules([rule({ fromContains: 'vdf' }), rule({ subjectContains: 'выгрузка', action: 'NOTIFICATIONS' })], msg))
       .toEqual({ isRead: false, isNotification: true });
+  });
+});
+
+describe('нулевой байт и адрес для ответа', () => {
+  it('нулевой байт вырезается — PostgreSQL его не хранит', () => {
+    expect(stripNul('а\u0000б')).toBe('аб');
+    expect(clipText('\u0000тема\u0000', 100)).toBe('тема');
+    expect(clipText('\u0000', 100)).toBeNull();
+  });
+
+  it('Reply-To — только если отличается от отправителя', () => {
+    expect(replyToAddress([], 'a@b.by')).toBeNull();
+    expect(replyToAddress(['A@b.by'], 'a@b.by')).toBeNull();
+    expect(replyToAddress(['client@mail.ru'], 'noreply@site.by')).toBe('client@mail.ru');
+    expect(replyToAddress(['a@b.by', undefined, 'c@d.by'], null)).toBe('a@b.by, c@d.by');
   });
 });

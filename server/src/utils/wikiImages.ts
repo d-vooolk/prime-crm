@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
-import heicConvert from 'heic-convert';
+import { heicToJpeg } from './heic';
 import { WIKI_MEDIA_DIR, WIKI_MEDIA_URL } from './uploads';
 
 /**
@@ -65,9 +65,9 @@ async function convertHeic(filename: string): Promise<string | null> {
   const fullName = `v${VARIANTS_VERSION}-full.jpg`;
   try {
     const buffer = await fs.promises.readFile(path.join(WIKI_MEDIA_DIR, filename));
-    const jpeg = await heicConvert({ buffer, format: 'JPEG', quality: 0.9 });
+    const jpeg = await heicToJpeg(buffer, 0.9);
     await fs.promises.mkdir(variantsDir(filename), { recursive: true });
-    await fs.promises.writeFile(path.join(variantsDir(filename), fullName), Buffer.from(jpeg));
+    await fs.promises.writeFile(path.join(variantsDir(filename), fullName), jpeg);
     return `${VARIANTS_SUBDIR}/${dirName}/${fullName}`;
   } catch {
     return null;

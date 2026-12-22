@@ -132,10 +132,13 @@ export const cashService = {
         // Валютный приход и отчисление в капитал связаны с суммой в капитале — правка суммы их рассинхронизирует
         const linked = await tx.cashTransaction.findUnique({
           where: { id },
-          select: { amount: true, currency: true, capitalTransfer: { select: { id: true } } },
+          select: { amount: true, currency: true, capitalTransfer: { select: { id: true } }, debtPayment: { select: { id: true } } },
         });
         if (linked && linked.amount !== data.amount && (linked.currency || linked.capitalTransfer)) {
           throw new AppError('Сумму валютной операции или отчисления в капитал не меняют: удалите запись и создайте заново', 400);
+        }
+        if (linked && linked.amount !== data.amount && linked.debtPayment) {
+          throw new AppError('Это погашение долга: удалите операцию — долг вернётся — и проведите погашение заново', 400);
         }
       }
       if (data.description !== undefined && isEmployeeSalaryDescription(data.description)) {
@@ -180,7 +183,33 @@ export const cashService = {
   },
 
   // Привязанные ЗП учредителя и выплата ЗП сотруднику удаляются каскадом (onDelete: Cascade в схеме)
+  // Погашение долга возвращает долг, расход по заказу VDF — заказ в ожидающие
   async deleteCashTransaction(id: string) {
-    return prisma.cashTransaction.delete({ where: { id } });
+    return prisma.$transaction(async (tx) => {
+      const row = await tx.cashTransaction.findUnique({
+        where: { id },
+        select: { debtPayment: true, vdfOrderPayment: { select: { orderId: true } } },
+      });
+      if (!row) throw new AppError('Запись не найдена', 404);
+      if (row.debtPayment) {
+        const { id: paymentId, debtId, amount } = row.debtPayment;
+        // Условие — от двойного нажатия: второй раз долг не вырастет
+        const { count } = await tx.debtPayment.deleteMany({ where: { id: paymentId } });
+        if (count) {
+          await tx.debt.update({
+            where: { id: debtId },
+            data: { remainingAmount: { increment: amount }, status: 'ACTIVE', settledAt: null },
+          });
+        }
+      }
+      const deleted = await tx.cashTransaction.delete({ where: { id } });
+      if (row.vdfOrderPayment) {
+        await tx.vdfOrder.updateMany({
+          where: { id: row.vdfOrderPayment.orderId, status: 'EXECUTED' },
+          data: { status: 'PENDING', executedAt: null, executedByName: null },
+        });
+      }
+      return deleted;
+    });
   },
 };

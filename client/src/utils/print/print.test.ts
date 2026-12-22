@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { numberToRussianWords } from './numberToWords';
-import { escapeHtml, multiline } from './shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { kopecksInWords, numberToRussianWords } from './numberToWords';
+import { docAmount, escapeFields, escapeHtml, multiline, openPrintWindow } from './shared';
+import { onPrintBlocked } from './blocked';
+import { buildCompletionActHtml } from './completionAct';
+import { buildWorkOrderHtml } from './workOrder';
+import { buildInvoiceHtml } from './invoice';
+import { buildLegalActHtml } from './legalAct';
 import { fillWarrantyTerm, NO_WARRANTY } from './warranty';
 import { buildMemoHtml } from './actMemoLayout';
-import { contractWarrantyClauses } from './serviceContract';
-import { Record } from '@/types';
+import { buildServiceContractHtml, contractWarrantyClauses } from './serviceContract';
+import { CompanySettings, Record } from '@/types';
 
 describe('numberToRussianWords', () => {
   it('ноль и простые числа', () => {
@@ -108,5 +113,91 @@ describe('contractWarrantyClauses', () => {
       'Гарантийный срок на оказанные Услуги составляет 1 год и исчисляется с даты подписания акта приема-сдачи Услуг.',
       'На установленные модули «Z» действует гарантия производителя — 1 год.',
     ]);
+  });
+});
+
+describe('суммы в документах', () => {
+  it('целые — без копеек, дробные — точно', () => {
+    expect(docAmount(1250).replace(/\s/g, ' ')).toBe('1 250');
+    expect(docAmount(1250.5).replace(/\s/g, ' ')).toBe('1 250,50');
+    expect(docAmount(0.1 + 0.2)).toBe('0,30');
+    expect(docAmount(199.99999999999997)).toBe('200');
+  });
+
+  it('копейки прописью', () => {
+    expect(kopecksInWords(1250)).toBe('');
+    expect(kopecksInWords(1250.5)).toBe(' пятьдесят копеек');
+    expect(kopecksInWords(10.01)).toBe(' одна копейка');
+    expect(kopecksInWords(10.22)).toBe(' двадцать две копейки');
+    expect(kopecksInWords(10.12)).toBe(' двенадцать копеек');
+    expect(numberToRussianWords(199.99999999999997)).toBe('двести');
+  });
+});
+
+describe('экранирование во всех документах', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  // Каждое текстовое поле записи и реквизитов — с разметкой
+  const record = {
+    id: 'record-12345678', documentNumber: `N${evil}`, scheduledAt: '2026-12-22T10:00:00.000Z', isLegalEntity: true,
+    receptionist: evil, serviceman: evil, defects: evil, legalWarranty: evil,
+    client: { id: 'c', name: evil, phone: evil },
+    car: { id: 'a', brand: evil, model: evil, year: evil, plateNumber: evil, mileage: evil },
+    items: [{
+      id: 'i', price: 99.5, quantity: 1, prepaidAmount: 10, equipment: { id: 'e', name: evil, warranty: evil },
+      service: { id: 's', name: evil, category: { id: 'k', name: evil } },
+    }],
+    deal: {
+      finalPrice: 1250.5, closedAt: '2026-12-22T10:00:00.000Z', warranty: evil, recommendations: evil,
+      equipment: [{ equipment: { id: 'e', name: evil, warranty: evil } }],
+    },
+    legalCompanyName: evil, legalAddress: evil, legalActualAddress: evil, legalUnp: evil, legalOkpo: evil, legalPhone: evil,
+    legalBankDetails: `${evil}\n${evil}`, legalVin: evil, legalBasis: evil, legalRepresentative: evil, legalRepresentativeGenitive: evil,
+    legalRepresentativePosition: evil, legalRepresentativePositionGenitive: evil, executorSignatoryName: evil,
+    executorSignatoryNameGenitive: evil, executorSignatoryPositionGenitive: evil, executorSignatoryBasis: evil,
+  } as unknown as Record;
+  const settings = {
+    name: evil, taxId: evil, legalAddress: evil, actualAddress: evil, postalAddress: evil, phone: evil, bankDetails: evil, bic: evil,
+    directorName: evil,
+  } as unknown as CompanySettings;
+
+  const documents: Array<[string, string]> = [
+    ['акт', buildCompletionActHtml(record, settings, '22.12.2026', evil, evil, `Текст ${evil} ____`)],
+    ['заявка', buildWorkOrderHtml(record, settings, evil)],
+    ['счёт', buildInvoiceHtml(record, settings)],
+    ['акт юрлица', buildLegalActHtml(record, settings)],
+    ['договор', buildServiceContractHtml(record, settings)],
+  ];
+
+  it.each(documents)('%s: разметка из данных остаётся текстом и экранирована один раз', (_name, html) => {
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('&amp;lt;');
+  });
+
+  it('суммы с копейками — цифрами и прописью', () => {
+    const invoice = buildInvoiceHtml(record, settings).replace(/\u00a0/g, ' ');
+    expect(invoice).toContain('1 250,50 бел. руб. (одна тысяча двести пятьдесят) белорусских рублей пятьдесят копеек');
+    expect(buildServiceContractHtml(record, settings)).toContain('(одна тысяча двести пятьдесят белорусских рублей пятьдесят копеек)');
+  });
+
+  it('числа и пустые значения escapeFields не трогает', () => {
+    expect(escapeFields({ a: 1, b: null, c: undefined, d: ['<'], e: true })).toEqual({ a: 1, b: null, c: undefined, d: ['&lt;'], e: true });
+  });
+});
+
+describe('окно печати заблокировано', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('передаёт повтор печати приложению, без него — ошибка', () => {
+    const open = vi.fn(() => null);
+    vi.stubGlobal('window', { open });
+    expect(() => openPrintWindow('<p></p>')).toThrow('заблокировал');
+
+    let retry: (() => void) | undefined;
+    const off = onPrintBlocked(r => { retry = r; });
+    openPrintWindow('<p></p>');
+    retry?.();
+    expect(open).toHaveBeenCalledTimes(3);
+    off();
   });
 });

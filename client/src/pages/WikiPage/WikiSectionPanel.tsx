@@ -1,15 +1,18 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  Button, Input, Upload, Popconfirm, Progress, Empty, Divider,
+  Alert, Button, Input, Upload, Popconfirm, Progress, Empty, Divider,
 } from 'antd';
 import { EditOutlined, UploadOutlined, DeleteOutlined, ThunderboltOutlined, UndoOutlined } from '@ant-design/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import cn from 'classnames';
+import dayjs from 'dayjs';
 import { wikiApi } from '@/api/wiki.api';
 import { WikiEntry, WikiKey, WikiMedia } from '@/types';
 import { useNotify } from '@/hooks/useNotify';
+import { useAuthStore } from '@/store/authStore';
 import { WikiPhotoGallery, GalleryPhoto } from './WikiPhotoGallery';
 import { WikiProducts } from './WikiProducts';
+import { clearDraft, draftKey, readDraft, writeDraft } from './wikiDraft';
 import styles from './WikiPage.module.scss';
 
 interface Props {
@@ -77,9 +80,17 @@ export const WikiSectionPanel: React.FC<Props> = ({
   const notify = useNotify();
   const queryClient = useQueryClient();
   const content = sectionContent(entry, sectionId);
+  const userId = useAuthStore(s => s.user?.id ?? '');
+  const storageKey = draftKey(userId, wikiKeyString(carKey), sectionId);
+  // Несохранённый текст с прошлого раза (панель монтируется уже с загруженной карточкой)
+  const [restored, setRestored] = useState(() => readDraft(localStorage, storageKey, content));
   // Пустой раздел сразу открываем на заполнение
-  const [editing, setEditing] = useState(!content);
-  const [draft, setDraft] = useState(content);
+  const [editing, setEditing] = useState(!content || !!restored);
+  const [draft, setDraftState] = useState(restored?.text ?? content);
+  // Текст, с которого начали править: сервер по нему видит, что раздел тем временем изменил кто-то ещё
+  const [base, setBase] = useState(restored?.base ?? content);
+  // Раздел изменили, пока мы писали, — новая версия, чтобы сверить
+  const [conflict, setConflict] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [polishing, setPolishing] = useState(false);
   // Текст до правки нейросетью — чтобы вернуть, если результат не понравился
@@ -98,14 +109,28 @@ export const WikiSectionPanel: React.FC<Props> = ({
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
 
+  const setDraft = (text: string) => {
+    setDraftState(text);
+    writeDraft(localStorage, storageKey, text, base);
+  };
+
+  /** Поле снова равно разделу, черновика на устройстве нет */
+  const resetDraft = (text: string) => {
+    setDraftState(text);
+    setBase(text);
+    setConflict(null);
+    setRestored(null);
+    clearDraft(localStorage, storageKey);
+  };
+
   const startEdit = () => {
-    setDraft(content);
+    resetDraft(content);
     setBeforePolish(null);
     setEditing(true);
   };
 
   const cancelEdit = () => {
-    setDraft(content);
+    resetDraft(content);
     setBeforePolish(null);
     setEditing(!content);
   };
@@ -139,7 +164,8 @@ export const WikiSectionPanel: React.FC<Props> = ({
   const save = async () => {
     setSaving(true);
     try {
-      const saved = await wikiApi.saveContent(carKey, sectionId, draft);
+      const saved = await wikiApi.saveContent(carKey, sectionId, draft, base);
+      resetDraft(sectionContent(saved, sectionId));
       setEntry(prev => mergeMedia(prev, saved));
       setEditing(!sectionContent(saved, sectionId));
       setBeforePolish(null);
@@ -148,10 +174,27 @@ export const WikiSectionPanel: React.FC<Props> = ({
       // Описанный раздел уходит из «упущенной прибыли»
       void queryClient.invalidateQueries({ queryKey: ['missed-wiki'] });
     } catch (e) {
-      notify.error(e);
+      notify.error(e, 'Текст не сохранён');
+      await checkConflict();
     } finally {
       setSaving(false);
     }
+  };
+
+  /**
+   * Не сохранилось: если раздел изменил кто-то другой, показываем его версию рядом со своим текстом.
+   * Следующее «Сохранить» — уже осознанно поверх неё, поэтому исходным становится новая версия
+   */
+  const checkConflict = async () => {
+    const key = carKey;
+    const fresh = await wikiApi.getEntry(key).catch(() => null);
+    if (!fresh || currentKey.current !== wikiKeyString(key)) return;
+    const current = sectionContent(fresh, sectionId);
+    if (current === base) return;
+    setEntry(prev => mergeMedia(prev, fresh));
+    setConflict(current);
+    setBase(current);
+    writeDraft(localStorage, storageKey, draft, current);
   };
 
   const reloadEntry = async (key: WikiKey) => {
@@ -237,6 +280,30 @@ export const WikiSectionPanel: React.FC<Props> = ({
 
       {editing ? (
         <>
+          {restored && conflict === null && (
+            <Alert
+              className={styles.draftNotice}
+              type="info"
+              showIcon
+              message={`Восстановлен несохранённый текст от ${dayjs(restored.at).format('DD.MM.YYYY HH:mm')}`}
+              action={<Button size="small" onClick={cancelEdit}>Не нужен</Button>}
+            />
+          )}
+          {conflict !== null && (
+            <Alert
+              className={styles.draftNotice}
+              type="warning"
+              showIcon
+              message="Раздел изменили, пока вы писали"
+              description={(
+                <>
+                  <div>Ваш текст — в поле ниже. Перенесите в него нужное из новой версии: «Сохранить» заменит раздел вашим текстом.</div>
+                  <div className={styles.conflictText}>{conflict || 'Раздел очистили'}</div>
+                </>
+              )}
+              action={<Button size="small" onClick={cancelEdit}>Взять новую версию</Button>}
+            />
+          )}
           <Input.TextArea
             value={draft}
             onChange={e => setDraft(e.target.value)}

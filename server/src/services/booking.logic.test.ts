@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDayLoads, dayKey, fitsDay, suggestDays, sumByDay } from './booking.logic';
+import { buildDayLoads, dayKey, fitsDay, suggestDays, sumByDay, CLOSED_DAY_RE, isClosedDay, isWorkingDay, upcomingClosedDays } from './booking.logic';
 
 describe('dayKey', () => {
   it('берёт местную дату, а не UTC', () => {
@@ -56,6 +56,31 @@ describe('suggestDays', () => {
     const days = buildDayLoads(new Date(2026, 11, 12), 5, new Map([
       ['2026-12-12', 3500], ['2026-12-13', 1000], ['2026-12-14', 3000],
     ]), 3500);
-    expect(suggestDays(days, 1200, 2).map(d => d.date)).toEqual(['2026-12-13', '2026-12-15']);
+    // 12 и 13 декабря 2026 — суббота и воскресенье: свободны, но мастерская не работает
+    expect(suggestDays(days, 1200, 2).map(d => d.date)).toEqual(['2026-12-15', '2026-12-16']);
+  });
+});
+
+describe('нерабочие дни', () => {
+  const closed = ['12-25', '01-01', '2026-12-28'];
+
+  it('ежегодные и разовые', () => {
+    expect(isClosedDay('2026-12-25', closed)).toBe(true);
+    expect(isClosedDay('2027-12-25', closed)).toBe(true);
+    expect(isClosedDay('2026-12-28', closed)).toBe(true);
+    expect(isClosedDay('2027-12-28', closed)).toBe(false);
+    expect(isWorkingDay('2026-12-24', closed)).toBe(true);
+    expect(isWorkingDay('2026-12-26', closed)).toBe(false);
+  });
+
+  it('пятница занята — предлагаются три рабочих дня, а не выходные и праздники', () => {
+    const days = buildDayLoads(new Date(2026, 11, 25), 10, new Map(), 3500);
+    expect(suggestDays(days, 1000, 3, 0, closed).map(d => d.date)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31']);
+  });
+
+  it('ближайшие праздники и формат записи', () => {
+    expect(upcomingClosedDays(new Date(2026, 11, 22), 14, closed)).toEqual(['2026-12-25', '2026-12-28', '2027-01-01']);
+    expect(['01-07', '2027-05-11'].every(d => CLOSED_DAY_RE.test(d))).toBe(true);
+    expect(['1-7', '13-01', '2027-05-32'].some(d => CLOSED_DAY_RE.test(d))).toBe(false);
   });
 });

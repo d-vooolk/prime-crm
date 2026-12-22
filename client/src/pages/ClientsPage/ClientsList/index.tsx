@@ -8,7 +8,12 @@ import { carLabel, matchedCars, telHref } from '../clientsHelpers';
 import styles from './ClientsList.module.scss';
 
 interface Props {
+  /** Клиенты текущей страницы — листает и считает сервер */
   clients: Client[];
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
   loading: boolean;
   isMobile: boolean;
   /** Включён фильтр по услуге/периоду — показываем подошедшие визиты */
@@ -21,7 +26,7 @@ interface Props {
 
 /** Список клиентов: таблица на десктопе, карточки на телефоне */
 export const ClientsList: React.FC<Props> = ({
-  clients, loading, isMobile, recordFilterActive, serviceSelected, onSelectClient, onSelectRecord,
+  clients, total, page, pageSize, onPageChange, loading, isMobile, recordFilterActive, serviceSelected, onSelectClient, onSelectRecord,
 }) => {
   const renderCarTag = (car: Car, className?: string) => (
     <Tag key={car.id} className={className}>
@@ -54,7 +59,9 @@ export const ClientsList: React.FC<Props> = ({
         dataSource={clients}
         loading={loading}
         locale={{ emptyText: 'Клиенты не найдены' }}
-        pagination={clients.length > 20 ? { pageSize: 20, align: 'center', size: 'small' } : false}
+        pagination={total > pageSize ? {
+          current: page, pageSize, total, onChange: onPageChange, showSizeChanger: false, align: 'center', size: 'small',
+        } : false}
         renderItem={(client: Client) => (
           <List.Item className={styles.mobileItem} onClick={() => onSelectClient(client.id)}>
             <div className={styles.mobileCard}>
@@ -144,7 +151,7 @@ export const ClientsList: React.FC<Props> = ({
       loading={loading}
       size="middle"
       locale={{ emptyText: 'Клиенты не найдены' }}
-      pagination={{ pageSize: 20, showSizeChanger: false }}
+      pagination={{ current: page, pageSize, total, onChange: onPageChange, showSizeChanger: false }}
       rowClassName={styles.row}
       onRow={(row) => ({
         onClick: () => onSelectClient(row.id),

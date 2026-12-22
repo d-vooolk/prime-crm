@@ -1,7 +1,7 @@
 import { Record, CompanySettings } from '@/types';
-import { formatDate, formatPrice } from '../formatters';
-import { escapeHtml, openPrintWindow } from './shared';
-import { numberToRussianWords } from './numberToWords';
+import { formatDate } from '../formatters';
+import { docAmount, escapeFields, escapeHtml, openPrintWindow } from './shared';
+import { kopecksInWords, numberToRussianWords } from './numberToWords';
 import { buildCustomerBlock, buildExecutorBlock, legalDocStyles } from './legalShared';
 import { NO_WARRANTY } from './warranty';
 import { nameWithSide } from '@/utils/itemSide';
@@ -35,6 +35,12 @@ export function contractWarrantyClauses(record: Pick<Record, 'legalWarranty' | '
 // ─── Договор ──────────────────────────────────────────────────────────────────
 
 export function printServiceContract(record: Record, settings?: CompanySettings): void {
+  openPrintWindow(buildServiceContractHtml(record, settings));
+}
+
+export function buildServiceContractHtml(source: Record, sourceSettings?: CompanySettings): string {
+  const record = escapeFields(source);
+  const settings = escapeFields(sourceSettings);
   const date = formatDate(record.scheduledAt);
   const docNum = record.documentNumber || record.id.slice(-8).toUpperCase();
   const companyName = settings?.name || '—';
@@ -55,6 +61,7 @@ export function printServiceContract(record: Record, settings?: CompanySettings)
     ? record.deal.finalPrice
     : record.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const totalWords = numberToRussianWords(total);
+  const kopecks = kopecksInWords(total);
   const servicesList = record.items.map(i =>
     `${nameWithSide(i.service.name, i.side)}${i.quantity > 1 && !i.side ? ` (${i.quantity} шт.)` : ''}`
   ).join(', ');
@@ -74,14 +81,14 @@ export function printServiceContract(record: Record, settings?: CompanySettings)
   // Подпись заказчика снизу — именит. падеж
   const customerSig = [repPosition, repName].filter(Boolean).join(' ');
 
-  const warrantyClauses = contractWarrantyClauses(record)
+  const warrantyClauses = contractWarrantyClauses(source)
     .map((text, i) => `<div class="clause">4.${i + 1}. ${escapeHtml(text)}</div>`)
     .join('');
 
   const executorBlock = buildExecutorBlock(settings);
   const customerBlock = buildCustomerBlock(record);
 
-  const html = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${legalDocStyles}</head><body>
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">${legalDocStyles}</head><body>
 
     <div class="doc-title">ДОГОВОР № ${docNum} от ${date}</div>
 
@@ -121,7 +128,7 @@ export function printServiceContract(record: Record, settings?: CompanySettings)
 
     <div class="section">
       <div class="section-title">3. Цена договора</div>
-      <div class="clause">3.1 Цена настоящего договора составляет: ${formatPrice(total).replace(' р.', '')} бел. руб. (${totalWords} белорусских рублей) (Без НДС)</div>
+      <div class="clause">3.1 Цена настоящего договора составляет: ${docAmount(total)} бел. руб. (${totalWords} белорусских рублей${kopecks}) (Без НДС)</div>
     </div>
 
     <div class="section">
@@ -165,7 +172,5 @@ export function printServiceContract(record: Record, settings?: CompanySettings)
     </div>
 
   </body></html>`;
-
-  openPrintWindow(html);
 }
 

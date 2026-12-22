@@ -23,6 +23,20 @@ describe('напоминания заметок', () => {
     expect(isDueThisMinute(note({ repeat: 'MONTHLY' }), new Date(2026, 10, 5, 14, 30))).toBe(true);
   });
 
+  it('31-е число в коротком месяце — в последний день', () => {
+    const n = note({ date: new Date(2026, 0, 31), repeat: 'MONTHLY' });
+    expect(isDueThisMinute(n, new Date(2026, 1, 28, 14, 30))).toBe(true);
+    expect(isDueThisMinute(n, new Date(2026, 1, 27, 14, 30))).toBe(false);
+    expect(isDueThisMinute(n, new Date(2026, 2, 28, 14, 30))).toBe(false);
+    expect(isDueThisMinute(n, new Date(2026, 2, 31, 14, 30))).toBe(true);
+  });
+
+  it('повторы не начинаются раньше даты заметки', () => {
+    expect(isDueThisMinute(note({ repeat: 'DAILY' }), new Date(2026, 9, 4, 14, 30))).toBe(false);
+    expect(isDueThisMinute(note({ repeat: 'WEEKLY' }), new Date(2026, 8, 28, 14, 30))).toBe(false);
+    expect(isDueThisMinute(note({ repeat: 'MONTHLY' }), new Date(2026, 8, 5, 14, 30))).toBe(false);
+  });
+
   it('без даты или без времени — не напоминает', () => {
     expect(isDueThisMinute(note({ date: null }), new Date(2026, 9, 5, 14, 30))).toBe(false);
     expect(isDueThisMinute(note({ time: null }), new Date(2026, 9, 5, 14, 30))).toBe(false);

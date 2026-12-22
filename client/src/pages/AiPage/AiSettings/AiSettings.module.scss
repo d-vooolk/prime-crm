@@ -42,3 +42,9 @@
   flex-wrap: wrap;
   gap: var(--spacing-sm);
 }
+
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

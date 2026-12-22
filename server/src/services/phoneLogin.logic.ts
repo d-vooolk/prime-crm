@@ -116,3 +116,9 @@ export function waitText(until: Date, now: number): string {
   const minutes = Math.max(1, Math.ceil((until.getTime() - now) / 60000));
   return minutes >= 60 ? `${Math.ceil(minutes / 60)} ч` : `${minutes} мин`;
 }
+
+/** Ключи счётчиков неверных кодов */
+export const guardKey = {
+  phone: (phone: string) => `phone:${phone}`,
+  ip: (ip: string) => `ip:${ip}`,
+};

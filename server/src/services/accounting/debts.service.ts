@@ -125,6 +125,17 @@ export const debtsService = {
     };
 
     return prisma.$transaction(async (tx) => {
+      // Остаток — первым и с условием: одновременное второе погашение дождётся этого и не пройдёт
+      const { count } = await tx.debt.updateMany({
+        where: { id, status: 'ACTIVE', remainingAmount: debt.remainingAmount },
+        data: {
+          remainingAmount: willSettle ? 0 : newRemaining,
+          status: willSettle ? 'SETTLED' : 'ACTIVE',
+          settledAt: willSettle ? now : null,
+        },
+      });
+      if (!count) throw new AppError('Долг уже изменился — обновите список', 409);
+
       if (paidCurrency === 'BYN') {
         const cashTx = await tx.cashTransaction.create({
           data: {
@@ -158,13 +169,8 @@ export const debtsService = {
         await tx.debtPayment.create({ data: { ...payment, capitalTransactionId: withdrawal.id } });
       }
 
-      return tx.debt.update({
+      return tx.debt.findUniqueOrThrow({
         where: { id },
-        data: {
-          remainingAmount: willSettle ? 0 : newRemaining,
-          status: willSettle ? 'SETTLED' : 'ACTIVE',
-          settledAt: willSettle ? now : null,
-        },
         include: { payments: { orderBy: { paidAt: 'asc' } }, expenseCategory: DEBT_CATEGORY_SELECT },
       });
     });

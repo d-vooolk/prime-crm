@@ -5,7 +5,7 @@ import { AppError } from '../middleware/errorHandler';
 import { baseSalaryFor, effectiveSalaryMonth, setBaseSalary } from './salaryRates';
 import { roleLevel, ROLES } from '../utils/roles';
 import { env } from '../config/env';
-import { formatLoginPhone, normalizeLoginPhone } from './phoneLogin.logic';
+import { formatLoginPhone, guardKey, normalizeLoginPhone } from './phoneLogin.logic';
 
 // Создателя нельзя уволить или удалить: без него некому управлять системой
 const UNDISMISSABLE_ROLE = ROLES.CREATOR;
@@ -75,6 +75,13 @@ function assertCanAssignRole(myLevel: number, role: string | null | undefined) {
   }
 }
 
+/** Номера, вход по которым сейчас закрыт */
+async function loginLocks(): Promise<Map<string, Date>> {
+  const prefix = guardKey.phone('');
+  const rows = await prisma.loginGuard.findMany({ where: { key: { startsWith: prefix }, lockedUntil: { gt: new Date() } } });
+  return new Map(rows.map(r => [r.key.slice(prefix.length), r.lockedUntil!]));
+}
+
 async function getOrThrow(id: string) {
   const s = await prisma.serviceman.findUnique({ where: { id } });
   if (!s) throw new AppError('Сотрудник не найден', 404);
@@ -89,7 +96,19 @@ export const servicemenService = {
       include: { salaryRates: true },
     });
     const period = effectiveSalaryMonth();
-    return servicemen.map(({ salaryRates, ...s }) => ({ ...s, baseSalary: baseSalaryFor(salaryRates, period) }));
+    const locks = await loginLocks();
+    return servicemen.map(({ salaryRates, ...s }) => ({
+      ...s,
+      baseSalary: baseSalaryFor(salaryRates, period),
+      loginLockedUntil: (s.phone && locks.get(s.phone)?.toISOString()) || null,
+    }));
+  },
+
+  /** Снять суточную блокировку входа по номеру (3 неверных кода) */
+  async unlockLogin(id: string, myLevel: number) {
+    const existing = await getOrThrow(id);
+    assertCanManage(myLevel, existing.role, 'разблокировки');
+    if (existing.phone) await prisma.loginGuard.deleteMany({ where: { key: guardKey.phone(existing.phone) } });
   },
 
   async create(input: ServicemanInput & { name: string }, myLevel: number) {
@@ -164,6 +183,15 @@ export const servicemenService = {
           WHERE jsonb_typeof("servicemanSplit") = 'array'
             AND "servicemanSplit" @> jsonb_build_array(jsonb_build_object('name', ${from}::text))
         `;
+        await tx.$executeRaw`
+          UPDATE "RecordItem"
+          SET "salaryPercents" = (
+            SELECT jsonb_agg(CASE WHEN e->>'name' = ${from} THEN jsonb_set(e, '{name}', to_jsonb(${to}::text)) ELSE e END)
+            FROM jsonb_array_elements("salaryPercents") e
+          )
+          WHERE jsonb_typeof("salaryPercents") = 'array'
+            AND "salaryPercents" @> jsonb_build_array(jsonb_build_object('name', ${from}::text))
+        `;
         await tx.cashTransaction.updateMany({ where: { person: from }, data: { person: to } });
         await tx.capitalTransaction.updateMany({ where: { person: from }, data: { person: to } });
       }
@@ -206,6 +234,11 @@ export const servicemenService = {
     const existing = await getOrThrow(id);
     assertCanManage(myLevel, existing.role, 'удаления');
     if (existing.role === UNDISMISSABLE_ROLE) throw new AppError('Создателя нельзя удалить', 403);
+    // Доли в разделённых работах хранятся в JSON — внешний ключ их не защищает
+    const shared = await prisma.recordItem.count({
+      where: { servicemanSplit: { array_contains: [{ name: existing.name }] } },
+    });
+    if (shared) throw new AppError('У сотрудника есть доли в работах — его можно только уволить, история сохранится', 409);
     try {
       await prisma.serviceman.delete({ where: { id } });
     } catch (e) {

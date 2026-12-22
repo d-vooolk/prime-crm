@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
 import { AppError } from '../middleware/errorHandler';
-import { parse } from '../middleware/validate';
+import { parse, dateString } from '../middleware/validate';
 import { wikiService, isWikiReviewer, WikiKey } from '../services/wiki.service';
 import { wikiProposalsService } from '../services/wikiProposals.service';
 import { vdfCatalogService } from '../services/vdfCatalog.service';
@@ -23,6 +23,10 @@ function parseKey(source: unknown): WikiKey {
   if (!result.success) throw new AppError('Не выбран автомобиль', 400, result.error.flatten());
   return result.data;
 }
+
+/** Версия правки, которую видел проверяющий (updatedAt); старые вкладки её не присылают */
+const seenSchema = z.object({ seenAt: dateString().optional() });
+const seenAtOf = (req: Request) => parse(seenSchema, req.body ?? {}).seenAt;
 
 // Сумму премии проверяющий может уменьшить (частичная оплата) или изменить; без суммы — из настроек
 const requestChangesSchema = z.object({
@@ -76,9 +80,10 @@ export const wikiController = {
   },
 
   async saveContent(req: Request, res: Response) {
-    const { content, sectionId, ...key } = req.body as Record<string, unknown>;
+    const { content, baseContent, sectionId, ...key } = req.body as Record<string, unknown>;
     if (typeof content !== 'string') throw new AppError('Нет текста', 400);
-    const entry = await wikiService.saveContent(parseKey(key), parse(sectionIdSchema, sectionId), content, req.user!);
+    const entry = await wikiService.saveContent(parseKey(key), parse(sectionIdSchema, sectionId), content, req.user!,
+      parse(z.string().optional(), baseContent));
     res.json({ data: entry });
   },
 
@@ -168,20 +173,20 @@ export const wikiController = {
 
   async markReviewed(req: Request, res: Response) {
     requireReviewer(req);
-    await wikiService.markReviewed(String(req.params.id), req.user!);
+    await wikiService.markReviewed(String(req.params.id), req.user!, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
   /** Предложение оптовика vdf.by: принять — дописать в карточку, отклонить — удалить его файлы */
   async acceptProposal(req: Request, res: Response) {
     requireReviewer(req);
-    await wikiProposalsService.accept(String(req.params.id), req.user!);
+    await wikiProposalsService.accept(String(req.params.id), req.user!, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
   async rejectProposal(req: Request, res: Response) {
     requireReviewer(req);
-    await wikiProposalsService.reject(String(req.params.id), req.user!);
+    await wikiProposalsService.reject(String(req.params.id), req.user!, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
@@ -189,14 +194,14 @@ export const wikiController = {
   async editRevisionText(req: Request, res: Response) {
     requireReviewer(req);
     const { text } = parse(editTextSchema, req.body);
-    await wikiService.editText(String(req.params.id), text, req.user!);
+    await wikiService.editText(String(req.params.id), text, req.user!, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
   async requestChanges(req: Request, res: Response) {
     requireReviewer(req);
     const { comment } = parse(requestChangesSchema, req.body);
-    await wikiService.requestChanges(String(req.params.id), comment, req.user!);
+    await wikiService.requestChanges(String(req.params.id), comment, req.user!, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
@@ -215,7 +220,7 @@ export const wikiController = {
     if (!result.success) {
       throw new AppError(result.error.errors[0]?.message ?? 'Некорректная сумма премии', 400);
     }
-    await wikiService.reward(String(req.params.id), req.user!, result.data.amount);
+    await wikiService.reward(String(req.params.id), req.user!, result.data.amount, seenAtOf(req));
     res.json({ data: { ok: true } });
   },
 
