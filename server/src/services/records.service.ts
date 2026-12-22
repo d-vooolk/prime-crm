@@ -602,6 +602,13 @@ export const recordsService = {
     return recordsService.findById(id);
   },
 
+  /** «Скрыть сумму»: запись не входит в суммы столбцов расписания (клиенты, которые ждут месяцами) */
+  async setSumHidden(id: string, sumHidden: boolean) {
+    assertNotImported(await recordsService.findById(id));
+    await prisma.record.update({ where: { id }, data: { sumHidden } });
+    return recordsService.findById(id);
+  },
+
   /**
    * Перенос работ сотрудника в сделке в расчёт ЗП другого месяца (null — сбросить перенос).
    * Только его доля: расчёт остальных участников сделки не меняется.

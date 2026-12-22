@@ -42,6 +42,8 @@ router.post('/:id/send-sms', manager, recordsController.sendSms);
 router.patch('/:id/salary-month', hiddenInLiteMode, manager, recordsController.setSalaryMonth);
 router.delete('/:id', requireRole(ROLES.CREATOR), recordsController.delete);
 
+// «Скрыть сумму» — запись не входит в суммы расписания
+router.patch('/:id/sum-hidden', manager, recordsController.setSumHidden);
 // Обнаруженные недостатки, фото и видео нюансов авто — добавляет любая роль
 router.patch('/:id/defects', recordsController.setDefects);
 router.get('/:id/media', recordMediaController.list);

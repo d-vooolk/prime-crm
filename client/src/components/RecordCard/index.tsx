@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import dayjs from 'dayjs';
 import cn from 'classnames';
+import { EyeInvisibleOutlined } from '@ant-design/icons';
 import { Record as CrmRecord, SmsType } from '@/types';
 import { formatPrice } from '@/utils/formatters';
 import { useAuthStore } from '@/store/authStore';
@@ -40,6 +41,9 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
   const totalPrepaid = !deal
     ? items.reduce((sum, item) => sum + (item.prepaidAmount || 0), 0)
     : 0;
+
+  // Сумма не входит в итог столбца — приглушаем и помечаем, чтобы итог не казался ошибкой
+  const sumHidden = status === 'ACTIVE' && !!record.sumHidden;
 
   const time = dayjs(scheduledAt).format('HH:mm');
   const showPhoto = !!car.generationId && !photoError;
@@ -137,7 +141,11 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
 
         <div className={styles.footer}>
           {!isEmployee && (
-            <div className={styles.total}>
+            <div
+              className={cn(styles.total, { [styles.totalHidden]: sumHidden })}
+              title={sumHidden ? 'Сумма скрыта: не входит в итог расписания' : undefined}
+            >
+              {sumHidden && <EyeInvisibleOutlined />}
               <span className={styles.totalLabel}>{deal ? 'Итого' : 'Предв. сумма'}</span>
               {totalPrepaid > 0 ? (
                 <span className={styles.totalWithPrepaid}>

@@ -158,6 +158,10 @@ export const recordsApi = {
   setDefects: (id: string, defects: string | null) =>
     http.patch<{ data: Record }>(`/records/${id}/defects`, { defects }).then(r => r.data.data),
 
+  /** «Скрыть сумму»: запись не входит в суммы расписания */
+  setSumHidden: (id: string, sumHidden: boolean) =>
+    http.patch<{ data: Record }>(`/records/${id}/sum-hidden`, { sumHidden }).then(r => r.data.data),
+
   /** Перенос доли сотрудника в расчёт ЗП другого месяца; null — сбросить */
   setSalaryMonth: (id: string, servicemanName: string, salaryMonth: { year: number; month: number } | null) =>
     http.patch(`/records/${id}/salary-month`, { servicemanName, salaryMonth }),

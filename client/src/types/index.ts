@@ -242,6 +242,8 @@ export interface Record {
   /** Код страницы записи для клиента: <publicRecordUrl>/<код> */
   publicToken?: string | null;
   status: RecordStatus;
+  /** «Скрыть сумму»: не входит в суммы столбцов расписания */
+  sumHidden?: boolean;
   isLegalEntity?: boolean;
   legalCompanyName?: string;
   legalAddress?: string;

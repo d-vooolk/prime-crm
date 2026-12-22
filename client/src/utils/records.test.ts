@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Record } from '@/types';
-import { recordUnpaid, sortDayRecords } from './records';
+import { openSum, recordUnpaid, sortDayRecords } from './records';
 
 const rec = (items: Array<{ price: number; quantity: number; prepaidAmount?: number }>, finalPrice?: number) =>
   ({ items, deal: finalPrice === undefined ? null : { finalPrice } } as unknown as Record);
@@ -33,5 +33,14 @@ describe('sortDayRecords', () => {
       rec('закрыта 1', 'CLOSED', '09:00'), rec('активна 1', 'ACTIVE', '10:00'),
     ];
     expect(sortDayRecords(list).map(r => r.id)).toEqual(['активна 1', 'активна 2', 'закрыта 1', 'закрыта 2', 'отменена']);
+  });
+});
+
+describe('openSum', () => {
+  const rec = (status: 'ACTIVE' | 'CLOSED' | 'CANCELLED', price: number, sumHidden = false) =>
+    ({ status, sumHidden, items: [{ price, quantity: 1 }] } as unknown as Record);
+
+  it('только активные и без «Скрыть сумму»', () => {
+    expect(openSum([rec('ACTIVE', 100), rec('ACTIVE', 5000, true), rec('CLOSED', 200), rec('CANCELLED', 300)])).toBe(100);
   });
 });

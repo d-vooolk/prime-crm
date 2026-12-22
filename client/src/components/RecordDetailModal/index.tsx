@@ -227,7 +227,12 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
         }
       >
         {/* key: фото и его состояние загрузки — свои у каждой записи */}
-        <RecordHero key={r.id} record={r} />
+        <RecordHero
+          key={r.id}
+          record={r}
+          canHideSum={!isEmployee && r.status === 'ACTIVE'}
+          onSaved={fresh => { setLocalRecord(fresh); onRefresh(); }}
+        />
         <RecordInfo
           record={r}
           isEmployee={isEmployee}

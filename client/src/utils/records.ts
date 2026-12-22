@@ -19,3 +19,10 @@ export function sortDayRecords<T extends Pick<Record, 'status' | 'scheduledAt'>>
     DAY_ORDER[a.status] - DAY_ORDER[b.status]
     || new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 }
+
+/** Сумма столбца расписания: остаток к оплате по активным записям, кроме тех, у кого включено «Скрыть сумму» */
+export function openSum(records: Pick<Record, 'status' | 'sumHidden' | 'deal' | 'items'>[]): number {
+  return records
+    .filter(r => r.status === 'ACTIVE' && !r.sumHidden)
+    .reduce((s, r) => s + recordUnpaid(r), 0);
+}

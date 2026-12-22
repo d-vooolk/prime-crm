@@ -7,7 +7,7 @@ import 'dayjs/locale/ru';
 import { recordsApi } from '@/api/records.api';
 import { Record } from '@/types';
 import { formatPrice } from '@/utils/formatters';
-import { recordUnpaid, sortDayRecords } from '@/utils/records';
+import { openSum, sortDayRecords } from '@/utils/records';
 import { getErrorMessage, isAbortError } from '@/utils/errors';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
 import { LowStockBanner } from '@/components/LowStockBanner';
@@ -150,12 +150,11 @@ export const SchedulePage: React.FC = () => {
   // Остаток к оплате считается так же, как в карточке записи (utils/records.ts)
   // В столбце дня лежат записи всех статусов, поэтому считаем только те,
   // по которым сделка ещё не закрыта и не отменена.
-  const todayOpenSum = todayRecords
-    .filter(r => r.status === 'ACTIVE')
-    .reduce((s, r) => s + recordUnpaid(r), 0);
+  // Записи с «Скрыть сумму» не входят в оба итога
+  const todayOpenSum = openSum(todayRecords);
 
   // Незавершённые — все ACTIVE с прошлых дат, суммируем целиком
-  const incompleteSum = incompleteRecords.reduce((s, r) => s + recordUnpaid(r), 0);
+  const incompleteSum = openSum(incompleteRecords);
 
   return (
     <div className={styles.page}>

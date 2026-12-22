@@ -254,6 +254,11 @@
   gap: var(--spacing-sm);
 }
 
+// «Скрыть сумму» — не входит в итог столбца
+.totalHidden {
+  opacity: 0.5;
+}
+
 .totalLabel {
   font-size: var(--font-size-xs);
   color: var(--color-text-secondary);
