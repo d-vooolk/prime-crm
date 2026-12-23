@@ -154,6 +154,7 @@ function forViewer(req: Request, record: FullRecord): FullRecord {
 const smsSchema = z.object({ type: z.enum(['ON_CREATE', 'REMINDER', 'CAR_READY', 'REVIEW_REQUEST'], { errorMap: () => ({ message: 'Неизвестный тип SMS' }) }) });
 const defectsSchema = z.object({ defects: z.string().max(10000).nullable() });
 const sumHiddenSchema = z.object({ sumHidden: z.boolean() });
+const readySchema = z.object({ ready: z.boolean() });
 const salaryMonthSchema = z.object({
   servicemanName: z.string().trim().min(1, 'Укажите сотрудника'),
   // Расчётный месяц ЗП; null — сбросить перенос
@@ -292,6 +293,14 @@ export const recordsController = {
     try {
       const { sumHidden } = parse(sumHiddenSchema, req.body);
       res.json({ data: await recordsService.setSumHidden(String(req.params.id), sumHidden) });
+    } catch (e) { next(e); }
+  },
+
+  async setReady(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { ready } = parse(readySchema, req.body);
+      const record = await recordsService.setReady(String(req.params.id), ready);
+      res.json({ data: forViewer(req, record) });
     } catch (e) { next(e); }
   },
 

@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import cn from 'classnames';
 import dayjs from 'dayjs';
 import { Switch } from 'antd';
+import { CheckOutlined, UndoOutlined } from '@ant-design/icons';
 import { recordsApi } from '@/api/records.api';
 import { useNotify } from '@/hooks/useNotify';
+import { recordStage, STAGE_LABELS } from '@/utils/records';
 import type { Record } from '@/types';
 import styles from './RecordHero.module.scss';
 
@@ -14,12 +16,6 @@ interface Props {
   onSaved: (record: Record) => void;
 }
 
-const STATUS_LABELS: { [K in Record['status']]: string } = {
-  ACTIVE: 'Активна',
-  CLOSED: 'Завершена',
-  CANCELLED: 'Отменена',
-};
-
 /**
  * Шапка карточки записи: фото выбранного авто на фоне, как первый экран страницы записи для клиента.
  * Нет поколения или фото не загрузилось — фирменный графитово-салатовый фон.
@@ -27,12 +23,15 @@ const STATUS_LABELS: { [K in Record['status']]: string } = {
 export const RecordHero: React.FC<Props> = ({ record: r, canHideSum, onSaved }) => {
   const notify = useNotify();
   const [saving, setSaving] = useState(false);
+  const [readySaving, setReadySaving] = useState(false);
   const [photoState, setPhotoState] = useState<'loading' | 'ready' | 'error'>('loading');
   const photoUrl = r.car.generationId
     ? `/api/cars/photo/${r.car.brandId}/${r.car.modelId}/${r.car.generationId}`
     : null;
   const showPhoto = !!photoUrl && photoState !== 'error';
   const details = [r.car.generationName, r.car.year, r.car.plateNumber].filter(Boolean).join(' · ');
+  const stage = recordStage(r);
+  const isReady = stage === 'READY';
   const when = dayjs(r.scheduledAt);
 
   const toggleSum = async (sumHidden: boolean) => {
@@ -43,6 +42,17 @@ export const RecordHero: React.FC<Props> = ({ record: r, canHideSum, onSaved }) 
       notify.error(e, 'Не удалось изменить «Скрыть сумму»');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleReady = async () => {
+    setReadySaving(true);
+    try {
+      onSaved(await recordsApi.setReady(r.id, !isReady));
+    } catch (e) {
+      notify.error(e, 'Не удалось изменить «Готов к выдаче»');
+    } finally {
+      setReadySaving(false);
     }
   };
 
@@ -62,12 +72,24 @@ export const RecordHero: React.FC<Props> = ({ record: r, canHideSum, onSaved }) 
 
       <div className={styles.top}>
         <span className={styles.number}>Запись #{r.id.slice(-8).toUpperCase()}</span>
-        <span className={cn(styles.status, styles[`status${r.status}`])}>{STATUS_LABELS[r.status]}</span>
+        <span className={cn(styles.status, styles[`status${stage}`])}>{STAGE_LABELS[stage]}</span>
         {canHideSum && (
           <label className={styles.hideSum} title="Сумма записи не войдёт в итоги расписания. На кассу и выручку не влияет">
             Скрыть сумму
             <Switch size="small" checked={!!r.sumHidden} loading={saving} onChange={toggleSum} />
           </label>
+        )}
+        {r.status === 'ACTIVE' && (
+          <button
+            type="button"
+            className={cn(styles.ready, { [styles.readyOn]: isReady })}
+            disabled={readySaving}
+            onClick={toggleReady}
+            title={isReady ? 'Снять отметку «Готов к выдаче» — вернуть в работу' : 'Авто сделано, клиент ещё не приехал'}
+          >
+            {isReady ? <UndoOutlined /> : <CheckOutlined />}
+            {isReady ? 'В работу' : 'Готов к выдаче'}
+          </button>
         )}
       </div>
 

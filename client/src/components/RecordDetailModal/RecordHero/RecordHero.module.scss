@@ -26,7 +26,10 @@
 
   // Фото справочника — 1050×650: шапка в тех же пропорциях, снимок виден целиком, без обрезки
   &.withPhoto {
-    min-height: 0;
+    // Кнопки не поместились (узкий телефон) — шапка выше, а не обрезанный текст
+    // (clip, а не hidden: с hidden пропорции не дают блоку вырасти под содержимое)
+    min-height: auto;
+    overflow: clip;
     aspect-ratio: 105 / 65;
   }
 
@@ -92,6 +95,17 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+
+  // Перенос строки: «Готов к выдаче» — всегда под номером записи
+  &::after {
+    content: '';
+    flex-basis: 100%;
+    height: 0;
+    margin-top: -8px;
+    order: 2;
+
+    @include mobile { order: 1; }
+  }
 }
 
 .number {
@@ -120,6 +134,11 @@
   color: var(--color-on-accent);
 }
 
+.statusREADY {
+  background: var(--color-ready);
+  color: var(--color-on-accent);
+}
+
 .statusCLOSED {
   background: rgba(162, 219, 0, 0.18);
   color: var(--color-brand);
@@ -138,6 +157,7 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  order: 1;
   padding: 6px 12px;
   border-radius: 12px;
   font-size: 12px;
@@ -147,6 +167,39 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+}
+
+.hideSum {
+  // На телефоне — в одной строке с кнопкой «Готов к выдаче»
+  @include mobile { order: 3; }
+}
+
+.ready {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: rgba(18, 18, 18, 0.55);
+  color: var(--color-ready);
+  border: 1px solid var(--color-ready);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+
+  @include mobile { order: 2; }
+
+  &:disabled { opacity: 0.6; cursor: default; }
+}
+
+// Уже отмечен: янтарный — статус рядом с номером, кнопка отмены приглушена
+.readyOn {
+  color: rgba(255, 255, 255, 0.85);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 
 .bottom {

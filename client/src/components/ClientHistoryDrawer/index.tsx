@@ -6,6 +6,7 @@ import { formatDate, formatTime, formatPrice } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
 import { MessengerLinks } from '@/components/MessengerLinks';
 import { ClientCalls } from '@/components/CallsList/ClientCalls';
+import { recordStage } from '@/utils/records';
 import styles from './ClientHistoryDrawer.module.scss';
 import { nameWithSide } from '@/utils/itemSide';
 
@@ -29,6 +30,7 @@ interface Props {
 
 const STATUS_MAP: Record<string, { color: string; label: string }> = {
   ACTIVE: { color: 'blue', label: 'Активна' },
+  READY: { color: 'gold', label: 'Готов к выдаче' },
   CLOSED: { color: 'green', label: 'Завершена' },
   CANCELLED: { color: 'red', label: 'Отменена' },
 };
@@ -108,7 +110,7 @@ const DealWarnings: React.FC<{ record: CrmRecord }> = ({ record }) => {
 
 /** Шапка визита — одинаковая и для кликабельного, и для разворачиваемого режима */
 const VisitSummary: React.FC<{ record: CrmRecord; isCurrent: boolean }> = ({ record, isCurrent }) => {
-  const status = STATUS_MAP[record.status];
+  const status = STATUS_MAP[recordStage(record)];
   return (
     <div className={styles.visitRow}>
       <div className={styles.visitMain}>

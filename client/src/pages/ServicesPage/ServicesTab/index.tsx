@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Collapse, Popconfirm, Spin, Table, Tooltip } from 'antd';
-import { BgColorsOutlined, DeleteOutlined, EditOutlined, PercentageOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PercentageOutlined, PlusOutlined } from '@ant-design/icons';
 import { servicesApi } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateReference, useServiceCategories } from '@/hooks/useReferenceData';
@@ -12,7 +12,7 @@ import { CategoryModal } from './CategoryModal';
 import { PercentModal, PercentTarget } from './PercentModal';
 import styles from './ServicesTab.module.scss';
 
-/** Категории услуг и услуги в них: добавление, правка, цвет карточек, кастомный процент */
+/** Категории услуг и услуги в них: добавление, правка, кастомный процент */
 export const ServicesTab: React.FC = () => {
   const { data: categories = [], isLoading, isError, error, refetch } = useServiceCategories();
   const notify = useNotify();
@@ -90,8 +90,6 @@ export const ServicesTab: React.FC = () => {
           key: cat.id,
           label: (
             <div className={styles.catLabel}>
-              {/* Цвет категории задаётся пользователем — значение из данных */}
-              {cat.color && <span className={styles.catDot} style={{ background: cat.color }} />}
               <span className={styles.catName}>{cat.name}</span>
               <span className={styles.catCount}>({cat.services.length})</span>
             </div>
@@ -102,7 +100,7 @@ export const ServicesTab: React.FC = () => {
                 Добавить
               </Button>
               {percentButton('category', cat.id, cat.name, cat.customPercent)}
-              <Button size="small" icon={<BgColorsOutlined />} onClick={() => setCategoryModal({ open: true, category: cat })} />
+              <Button size="small" icon={<EditOutlined />} onClick={() => setCategoryModal({ open: true, category: cat })} />
               <Popconfirm title="Удалить категорию?" onConfirm={() => handleDeleteCategory(cat.id)}>
                 <Button size="small" danger icon={<DeleteOutlined />} />
               </Popconfirm>

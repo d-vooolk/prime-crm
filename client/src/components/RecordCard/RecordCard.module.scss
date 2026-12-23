@@ -1,12 +1,13 @@
 @use '@/styles/variables' as *;
 
 .card {
-  // Цвет свечения фона: категория услуги (--card-accent из index.tsx) или статус записи.
-  // Фон — как у карточек заметок (NotesPage/NoteCard): поверхность и мягкое свечение справа сверху
+  // Свечение фона — цветом статуса, чтобы при быстрой прокрутке было видно, что завершено, а что нет.
+  // Идёт из правого верхнего угла через всю карточку и гаснет к фото
   --card-accent: var(--color-status-active);
+  --card-glow: 30%;
 
   background:
-    radial-gradient(260px 120px at 100% 0%, color-mix(in srgb, var(--card-accent) 9%, transparent), transparent 70%),
+    radial-gradient(95% 170% at 100% 0%, color-mix(in srgb, var(--card-accent) var(--card-glow), transparent), transparent 78%),
     var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--border-radius);
@@ -22,6 +23,13 @@
     box-shadow: var(--shadow-md), 0 0 0 1px var(--color-accent-border);
     border-color: var(--color-accent-border);
     transform: translateY(-2px);
+  }
+
+  // «Готов к выдаче» — самая заметная карточка: клиента ждём сейчас
+  &.ready {
+    --card-accent: var(--color-status-ready);
+    --card-glow: 45%;
+    border-color: color-mix(in srgb, var(--color-status-ready) 60%, transparent);
   }
 
   &.closed {
@@ -46,6 +54,7 @@
   box-shadow: 0 0 10px var(--color-status-active);
   z-index: 1;
 
+  .ready & { width: 6px; background: var(--color-status-ready); box-shadow: 0 0 10px var(--color-status-ready); }
   .closed & { background: var(--color-status-closed); box-shadow: 0 0 10px var(--color-status-closed); }
   .cancelled & { background: var(--color-status-cancelled); box-shadow: none; }
 }
@@ -172,6 +181,12 @@
   border-radius: 999px;
   border: 1px solid currentColor;
   color: var(--color-status-active);
+
+  .ready & {
+    background: var(--color-ready);
+    border-color: var(--color-ready);
+    color: var(--color-on-accent);
+  }
 
   .closed & {
     color: var(--color-status-closed);

@@ -4,16 +4,13 @@ import { catalogService } from '../services/catalog.service';
 import { opportunitiesService } from '../services/opportunities.service';
 import { parse, requiredText, money, percent } from '../middleware/validate';
 
-const color = z.string().trim().max(30).nullable().optional();
 
 const categoryCreateSchema = z.object({
   name: requiredText(100, 'Укажите название категории'),
-  color,
 });
 
 const categoryUpdateSchema = z.object({
   name: requiredText(100, 'Укажите название категории').optional(),
-  color,
   customPercent: percent.nullable().optional(),
 });
 

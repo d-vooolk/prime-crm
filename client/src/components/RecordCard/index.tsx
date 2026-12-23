@@ -7,18 +7,13 @@ import { formatPrice } from '@/utils/formatters';
 import { useAuthStore } from '@/store/authStore';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
 import styles from './RecordCard.module.scss';
+import { recordStage, STAGE_LABELS } from '@/utils/records';
 import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   record: CrmRecord;
   onClick: () => void;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  ACTIVE: 'Активна',
-  CLOSED: 'Завершена',
-  CANCELLED: 'Отменена',
-};
 
 const SMS_LABELS: Record<SmsType, string> = {
   ON_CREATE: 'SMS при создании',
@@ -48,22 +43,15 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
   const time = dayjs(scheduledAt).format('HH:mm');
   const showPhoto = !!car.generationId && !photoError;
 
-  const categoryColor = status === 'ACTIVE'
-    ? (items[0]?.service?.category?.color ?? null)
-    : null;
-  // Цвет категории приходит из данных — единственное динамическое значение, передаём его
-  // CSS-переменной, а свечение фона (как у заметок) задаёт .card
-  const cardStyle = categoryColor
-    ? { '--card-accent': categoryColor } as React.CSSProperties
-    : undefined;
+  const stage = recordStage(record);
 
   return (
     <div
       className={cn(styles.card, {
+        [styles.ready]: stage === 'READY',
         [styles.closed]: status === 'CLOSED',
         [styles.cancelled]: status === 'CANCELLED',
       })}
-      style={cardStyle}
       onClick={onClick}
     >
       <div className={styles.statusBar} />
@@ -106,7 +94,7 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
               {')'}
             </span>
           </div>
-          <div className={styles.statusBadge}>{STATUS_LABELS[status]}</div>
+          <div className={styles.statusBadge}>{STAGE_LABELS[stage]}</div>
         </div>
         {/* Сотрудникам контакты клиента не показываем */}
         {!isEmployee && (

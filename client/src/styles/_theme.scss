@@ -56,6 +56,9 @@
   --color-diff-removed-text: #991b1b;
 
   --color-status-active: #0284c7;
+  // «Готов к выдаче»: рамка и полоса; --color-ready — янтарная заливка, одинаковая в обеих темах
+  --color-status-ready: #e08a00;
+  --color-ready: #ffb300;
   --color-status-closed: #5e9e00;
   --color-status-cancelled: #dc2626;
 
@@ -175,6 +178,7 @@
   --color-diff-removed-text: #fecaca;
 
   --color-status-active: #38bdf8;
+  --color-status-ready: #ffb300;
   --color-status-closed: #a2db00;
   --color-status-cancelled: #f87171;
 

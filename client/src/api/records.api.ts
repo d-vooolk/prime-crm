@@ -162,6 +162,10 @@ export const recordsApi = {
   setSumHidden: (id: string, sumHidden: boolean) =>
     http.patch<{ data: Record }>(`/records/${id}/sum-hidden`, { sumHidden }).then(r => r.data.data),
 
+  /** «Готов к выдаче»: авто сделано, ждём клиента */
+  setReady: (id: string, ready: boolean) =>
+    http.patch<{ data: Record }>(`/records/${id}/ready`, { ready }).then(r => r.data.data),
+
   /** Перенос доли сотрудника в расчёт ЗП другого месяца; null — сбросить */
   setSalaryMonth: (id: string, servicemanName: string, salaryMonth: { year: number; month: number } | null) =>
     http.patch(`/records/${id}/salary-month`, { servicemanName, salaryMonth }),

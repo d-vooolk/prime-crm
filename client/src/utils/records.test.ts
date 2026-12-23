@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Record } from '@/types';
-import { openSum, recordUnpaid, sortDayRecords } from './records';
+import { openSum, recordStage, recordUnpaid, sortDayRecords } from './records';
 
 const rec = (items: Array<{ price: number; quantity: number; prepaidAmount?: number }>, finalPrice?: number) =>
   ({ items, deal: finalPrice === undefined ? null : { finalPrice } } as unknown as Record);
@@ -42,5 +42,18 @@ describe('openSum', () => {
 
   it('только активные и без «Скрыть сумму»', () => {
     expect(openSum([rec('ACTIVE', 100), rec('ACTIVE', 5000, true), rec('CLOSED', 200), rec('CANCELLED', 300)])).toBe(100);
+  });
+});
+
+describe('recordStage', () => {
+  const readyAt = '2026-12-24T10:00:00.000Z';
+
+  it('активная с отметкой — «Готов к выдаче», без неё — просто активная', () => {
+    expect(recordStage({ status: 'ACTIVE', readyAt })).toBe('READY');
+    expect(recordStage({ status: 'ACTIVE', readyAt: null })).toBe('ACTIVE');
+  });
+
+  it('после закрытия отметка не показывается', () => {
+    expect(recordStage({ status: 'CLOSED', readyAt })).toBe('CLOSED');
   });
 });

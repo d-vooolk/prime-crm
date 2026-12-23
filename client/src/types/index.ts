@@ -246,6 +246,8 @@ export interface Record {
   status: RecordStatus;
   /** «Скрыть сумму»: не входит в суммы столбцов расписания */
   sumHidden?: boolean;
+  /** «Готов к выдаче»: когда отметили; запись при этом остаётся активной */
+  readyAt?: string | null;
   isLegalEntity?: boolean;
   legalCompanyName?: string;
   legalAddress?: string;
@@ -281,7 +283,6 @@ export interface Record {
 export interface Category {
   id: string;
   name: string;
-  color?: string | null;
   customPercent?: number | null;
   services: Service[];
 }

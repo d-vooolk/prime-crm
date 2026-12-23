@@ -609,6 +609,17 @@ export const recordsService = {
     return recordsService.findById(id);
   },
 
+  /** «Готов к выдаче»: авто сделано, ждём клиента. Только у активной записи */
+  async setReady(id: string, ready: boolean) {
+    assertNotImported(await recordsService.findById(id));
+    const { count } = await prisma.record.updateMany({
+      where: { id, status: 'ACTIVE' },
+      data: { readyAt: ready ? new Date() : null },
+    });
+    if (count === 0) throw new AppError('Запись уже закрыта или отменена — обновите страницу', 409);
+    return recordsService.findById(id);
+  },
+
   /**
    * Перенос работ сотрудника в сделке в расчёт ЗП другого месяца (null — сбросить перенос).
    * Только его доля: расчёт остальных участников сделки не меняется.
@@ -642,7 +653,7 @@ export const recordsService = {
     // Возврат, предоплата позиций и смена статуса — одной транзакцией
     return prisma.$transaction(async (tx) => {
       // Статус — первым: одновременная вторая отмена дождётся этой и второй возврат не создаст
-      const { count } = await tx.record.updateMany({ where: { id, status: 'ACTIVE' }, data: { status: 'CANCELLED' } });
+      const { count } = await tx.record.updateMany({ where: { id, status: 'ACTIVE' }, data: { status: 'CANCELLED', readyAt: null } });
       if (count === 0) throw new AppError('Запись уже отменена или закрыта — обновите страницу', 409);
 
       // Только рубли: валютная предоплата уже в капитале и при отмене остаётся как есть

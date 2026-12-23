@@ -33,12 +33,12 @@ export const catalogService = {
     }));
   },
 
-  async createCategory(data: { name: string; color?: string | null }) {
+  async createCategory(data: { name: string }) {
     await releaseHiddenName(data.name);
-    return prisma.category.create({ data: { name: data.name, color: data.color ?? null } });
+    return prisma.category.create({ data: { name: data.name } });
   },
 
-  async updateCategory(id: string, data: { name?: string; color?: string | null; customPercent?: number | null }) {
+  async updateCategory(id: string, data: { name?: string; customPercent?: number | null }) {
     if (data.name !== undefined) await releaseHiddenName(data.name);
     return prisma.category.update({ where: { id }, data });
   },
