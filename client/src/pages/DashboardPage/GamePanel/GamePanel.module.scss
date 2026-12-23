@@ -111,8 +111,7 @@
   gap: 6px;
 }
 
-.xpBar,
-.badgeBar {
+.xpBar {
   position: relative;
   height: 8px;
   border-radius: 999px;
@@ -194,83 +193,7 @@
   box-shadow: 0 0 18px var(--color-brand-glow);
 }
 
-// ─── Достижения ─────────────────────────────────────
-
-.achievementsHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 22px 0 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-}
-
-.achievements {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px;
-
-  @include mobile { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.badge {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  cursor: default;
-}
-
-.badgeUnlocked {
-  color: var(--color-text-primary);
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg);
-
-  .badgeIcon {
-    color: var(--color-on-accent);
-    background: var(--color-brand);
-    box-shadow: 0 0 14px var(--color-brand-glow);
-  }
-}
-
-.badgeIcon {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-surface);
-  font-size: 14px;
-}
-
-.badgeText {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
-}
-
-.badgeTitle {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.badgeBar {
-  height: 4px;
-
-  span { box-shadow: none; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .xpBar span, .badgeBar span { animation: none; }
+  .xpBar span { animation: none; }
   .flameActive :global(.anticon) { animation: none; }
 }

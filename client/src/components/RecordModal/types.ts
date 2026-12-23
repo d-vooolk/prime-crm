@@ -32,6 +32,10 @@ export interface SelectedService {
    * null — назначение снято; строка — выбран конкретный сотрудник.
    */
   servicemanName?: string | null;
+  /** Гарантийная работа — под сотрудником выбирают, чья это гарантия */
+  isWarranty?: boolean;
+  /** Чья гарантия; пусто — основного сотрудника записи */
+  warrantyServiceman?: string | null;
   /** Работа разделена между сотрудниками; при этом servicemanName не используется */
   servicemanSplit?: ServicemanSplitEntry[] | null;
 }

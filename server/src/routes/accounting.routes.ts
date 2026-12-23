@@ -54,6 +54,10 @@ router.get('/salary/fund', hidden, manager, accountingController.getSalaryFund);
 // Дашборд «Сотрудники»: пьедестал — всем ролям, упущенная премия за вики — своя (сотрудник) или всех (менеджер)
 router.get('/leaders', hidden, accountingController.getLeaders);
 router.get('/missed-wiki', hidden, accountingController.getMissedWiki);
+// Гарантийные возвраты: плитка дашборда — менеджеру, антирейтинг — всем, по месяцам — свои или любого (менеджер)
+router.get('/warranties/summary', hidden, manager, accountingController.getWarrantySummary);
+router.get('/warranties/anti-leaders', hidden, accountingController.getWarrantyAntiLeaders);
+router.get('/warranties/serviceman', hidden, accountingController.getServicemanWarranties);
 router.post('/salary-adjustments', hidden, manager, accountingController.createAdjustment);
 router.delete('/salary-adjustments/:id', hidden, manager, accountingController.deleteAdjustment);
 router.patch('/salary-adjustments/:id/month', hidden, manager, accountingController.setAdjustmentMonth);

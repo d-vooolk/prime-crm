@@ -1,9 +1,9 @@
 import React from 'react';
 import cn from 'classnames';
-import { Skeleton, Tooltip } from 'antd';
-import { FireOutlined, LockOutlined, RocketOutlined, TrophyOutlined } from '@ant-design/icons';
-import { formatPrice } from '@/utils/formatters';
-import type { Achievement, LevelInfo, MonthGoal } from '../gamification';
+import { Skeleton } from 'antd';
+import { FireOutlined, RocketOutlined } from '@ant-design/icons';
+import { formatPrice, plural } from '@/utils/formatters';
+import type { LevelInfo, MonthGoal } from '../gamification';
 import { NeonRing } from '../NeonRing';
 import styles from './GamePanel.module.scss';
 
@@ -13,23 +13,13 @@ interface Props {
   goal: MonthGoal;
   goalKind: 'revenue' | 'records';
   streak: number;
-  achievements: Achievement[];
   loading: boolean;
 }
 
-const plural = (n: number, forms: [string, string, string]) => {
-  const n10 = n % 10;
-  const n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return forms[0];
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return forms[1];
-  return forms[2];
-};
-
-/** Игровая панель: уровень мастерской, цель месяца (побить рекорд), серия роста и достижения */
-export const GamePanel: React.FC<Props> = ({ level, goal, goalKind, streak, achievements, loading }) => {
+/** Игровая панель: уровень мастерской, цель месяца (побить рекорд) и серия роста */
+export const GamePanel: React.FC<Props> = ({ level, goal, goalKind, streak, loading }) => {
   const fmt = (v: number) => (goalKind === 'revenue' ? formatPrice(v) : String(Math.round(v)));
   const left = Math.max(0, goal.best - goal.current);
-  const unlocked = achievements.filter(a => a.unlocked).length;
   const streakSubject = goalKind === 'revenue' ? 'выручка' : 'записей';
 
   if (loading) {
@@ -105,28 +95,6 @@ export const GamePanel: React.FC<Props> = ({ level, goal, goalKind, streak, achi
             </div>
           </div>
         </div>
-      </div>
-
-      <div className={styles.achievementsHead}>
-        <span className={styles.kicker}>Достижения</span>
-        <span className={styles.muted}>{unlocked} из {achievements.length}</span>
-      </div>
-      <div className={styles.achievements}>
-        {achievements.map(a => (
-          <Tooltip key={a.id} title={a.description}>
-            <div className={cn(styles.badge, { [styles.badgeUnlocked]: a.unlocked })}>
-              <span className={styles.badgeIcon}>{a.unlocked ? <TrophyOutlined /> : <LockOutlined />}</span>
-              <span className={styles.badgeText}>
-                <span className={styles.badgeTitle}>{a.title}</span>
-                {!a.unlocked && (
-                  <span className={styles.badgeBar}>
-                    <span style={{ '--xp': `${Math.round(a.progress * 100)}%` } as React.CSSProperties} />
-                  </span>
-                )}
-              </span>
-            </div>
-          </Tooltip>
-        ))}
       </div>
     </div>
   );

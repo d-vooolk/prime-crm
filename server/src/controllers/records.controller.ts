@@ -27,6 +27,7 @@ const itemSchema = z.object({
   quantity: z.coerce.number().int('Количество — целое число').min(1, 'Количество — от 1').max(10000),
   netProfit: nullToUndefined(z.coerce.number().finite().optional()),
   servicemanName: nameOrNull,
+  warrantyServiceman: nameOrNull,
   equipmentId: z.preprocess(v => (v === '' || v === null ? undefined : v), z.string().max(100).optional()),
   servicemanSplit: splitSchema,
   side: z.enum(['LEFT', 'RIGHT', 'PAIR']).nullable().optional(),

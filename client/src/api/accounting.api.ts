@@ -1,3 +1,4 @@
+import type { Period } from './analytics.api';
 import http from './http';
 import { CashTransaction, CapitalTransaction, Currency, CurrencyRates } from '@/types';
 
@@ -143,6 +144,18 @@ export const accountingApi = {
   /** Упущенная премия за вики в текущем расчётном периоде (сотрудник получает только свою) */
   getMissedWiki: () =>
     http.get<{ data: MissedWikiData }>('/accounting/missed-wiki').then(r => r.data.data),
+
+  /** Гарантийные возвраты за период и по месяцам — плитка дашборда */
+  getWarrantySummary: (period: Period) =>
+    http.get<{ data: WarrantySummary }>('/accounting/warranties/summary', { params: { period } }).then(r => r.data.data),
+
+  /** Антирейтинг: тройка, к кому чаще возвращались по гарантии */
+  getWarrantyAntiLeaders: (period: WarrantyPeriod) =>
+    http.get<{ data: WarrantyAntiLeader[] }>('/accounting/warranties/anti-leaders', { params: { period } }).then(r => r.data.data),
+
+  /** Гарантии сотрудника по месяцам за всё время */
+  getServicemanWarranties: (servicemanName: string) =>
+    http.get<{ data: ServicemanWarranties }>('/accounting/warranties/serviceman', { params: { servicemanName } }).then(r => r.data.data),
 
   getMonthlyRevenue: () =>
     http.get<{ data: MonthlyRevenueItem[] }>('/accounting/monthly-revenue').then(r => r.data.data),
@@ -327,6 +340,16 @@ export interface Leader {
   recordCount: number;
   earnings: number | null;
 }
+
+export type WarrantyPeriod = 'month' | 'prevMonth' | 'quarter' | 'year' | 'all';
+
+export interface WarrantyMonth { year: number; month: number; count: number }
+
+export interface WarrantySummary { count: number; months: WarrantyMonth[] }
+
+export interface WarrantyAntiLeader { name: string; place: number; count: number }
+
+export interface ServicemanWarranties { total: number; months: WarrantyMonth[] }
 
 export interface MissedWikiItem {
   recordId: string;

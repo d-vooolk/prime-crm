@@ -4,6 +4,7 @@ import { cashService } from '../services/accounting/cash.service';
 import { capitalService } from '../services/accounting/capital.service';
 import { salaryService } from '../services/accounting/salary.service';
 import { employeesBoardService } from '../services/accounting/employeesBoard.service';
+import { warrantyService } from '../services/accounting/warranty.service';
 import { effectiveSalaryMonth } from '../services/salaryRates';
 import { statsService } from '../services/accounting/stats.service';
 import { debtsService } from '../services/accounting/debts.service';
@@ -245,6 +246,27 @@ export const accountingController = {
     );
     const onlyName = hasRole(req.user, ROLES.MANAGER) ? undefined : req.user!.name;
     res.json({ data: await employeesBoardService.missedWiki(year, month, onlyName) });
+  },
+
+  /** Гарантийные возвраты за период — плитка дашборда */
+  async getWarrantySummary(req: Request, res: Response) {
+    const { period } = parse(z.object({ period: z.enum(['day', 'week', 'month', 'quarter', 'year']).default('month') }), req.query);
+    res.json({ data: await warrantyService.summary(period) });
+  },
+
+  /** Антирейтинг по гарантиям — видят все роли, как и пьедестал лидеров */
+  async getWarrantyAntiLeaders(req: Request, res: Response) {
+    const { period } = parse(
+      z.object({ period: z.enum(['month', 'prevMonth', 'quarter', 'year', 'all']).default('month') }), req.query,
+    );
+    res.json({ data: await warrantyService.antiLeaders(period) });
+  },
+
+  /** Гарантии сотрудника по месяцам: менеджеры — любого, сотрудник — только свои */
+  async getServicemanWarranties(req: Request, res: Response) {
+    const { servicemanName } = parse(z.object({ servicemanName: requiredText(150, 'Укажите сотрудника') }), req.query);
+    assertCanSeeSalaryOf(req, servicemanName);
+    res.json({ data: await warrantyService.ofServiceman(servicemanName) });
   },
 
   async getSalaryHistory(req: Request, res: Response) {

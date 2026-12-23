@@ -100,6 +100,7 @@ export function addService(services: SelectedService[], service: Service, catego
       estimatedTime: service.estimatedTime,
       hasEquipment: service.hasEquipment ?? false,
       isProduct: service.isProduct ?? false,
+      isWarranty: service.isWarranty ?? false,
       ...(service.bySides && {
         bySides: true, defaultSide: service.defaultSide, standardPrice: service.standardPrice, ...initialSide(service.defaultSide),
       }),

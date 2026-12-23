@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { analyticsApi, Period } from '@/api/analytics.api';
-import { accountingApi, MonthlyRecordCountItem, MonthlyRevenueItem, SalaryData, SalaryHistoryItem } from '@/api/accounting.api';
+import { accountingApi, MonthlyRecordCountItem, MonthlyRevenueItem, SalaryData, SalaryHistoryItem, WarrantyPeriod } from '@/api/accounting.api';
 import { useServicemen } from '@/hooks/useReferenceData';
 import { useOnAppResume } from '@/hooks/useAppResume';
 import { effectiveSalaryMonth, hasSalary } from '@/utils/salary';
@@ -140,6 +140,20 @@ export function useEmployeeSalaries(onlyName?: string) {
 export const useLeaders = () => useQuery({
   queryKey: ['dashboard', 'leaders'],
   queryFn: () => accountingApi.getLeaders(),
+});
+
+/** Гарантийные возвраты за период плиток */
+export const useWarrantySummary = (period: Period) => useQuery({
+  queryKey: ['dashboard', 'warranties', period],
+  queryFn: () => accountingApi.getWarrantySummary(period),
+  placeholderData: keepPreviousData,
+});
+
+/** Антирейтинг по гарантиям */
+export const useWarrantyAntiLeaders = (period: WarrantyPeriod) => useQuery({
+  queryKey: ['dashboard', 'warranty-anti-leaders', period],
+  queryFn: () => accountingApi.getWarrantyAntiLeaders(period),
+  placeholderData: keepPreviousData,
 });
 
 export { useMissedWiki } from '@/hooks/useMissedWiki';

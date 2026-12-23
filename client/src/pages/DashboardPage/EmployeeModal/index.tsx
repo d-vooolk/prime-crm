@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, Row, Col, Statistic, Avatar, Modal } from 'antd';
 import cn from 'classnames';
 import { MissedWikiItem, SalaryData, SalaryHistoryItem } from '@/api/accounting.api';
+import { WarrantyStats } from '@/components/WarrantyStats';
 import { Serviceman } from '@/types';
 import { formatPrice } from '@/utils/formatters';
 import { averageAnnualSalary, effectiveSalaryMonth } from '@/utils/salary';
@@ -96,6 +97,8 @@ export const EmployeeModal: React.FC<Props> = ({ employee, salary, history, miss
           {missed && missed.items.length > 0 && (
             <MissedWikiCard amount={missed.amount} bonus={missed.bonus} items={missed.items} />
           )}
+
+          <WarrantyStats servicemanName={employee.name} />
 
           {history.length > 1 ? (
             <Card size="small" title="Динамика заработка">

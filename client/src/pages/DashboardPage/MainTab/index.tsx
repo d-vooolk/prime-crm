@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { Alert, Button, Grid, Segmented, Select } from 'antd';
-import { CheckCircleOutlined, DollarOutlined, ThunderboltOutlined, TrophyOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, DollarOutlined, ThunderboltOutlined, ToolOutlined, TrophyOutlined } from '@ant-design/icons';
 import { Period } from '@/api/analytics.api';
 import { MonthlyRecordCountItem, MonthlyRevenueItem } from '@/api/accounting.api';
 import { formatPrice } from '@/utils/formatters';
-import { useDashboardData } from '../hooks';
+import { useDashboardData, useWarrantySummary } from '../hooks';
 import { AvgCheckItem, buildAvgCheckData, formatThousands, overallAvgCheck } from '../utils';
-import { achievements, growthStreak, monthGoal, MonthPoint, workshopLevel } from '../gamification';
+import { growthStreak, monthGoal, MonthPoint, workshopLevel } from '../gamification';
 import { ChartTooltip } from '../ChartTooltip';
 import { MonthlyLineChart } from '../MonthlyLineChart';
 import { KpiTile } from '../KpiTile';
@@ -55,6 +55,8 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
   const [period, setPeriod] = useState<Period>('month');
   const { summary, topServices, monthlyRevenue, monthlyRecordCount, loading, error, reload } = useDashboardData(period);
 
+  const warranties = useWarrantySummary(period);
+
   const avgCheckData = useMemo(() => buildAvgCheckData(monthlyRevenue, monthlyRecordCount), [monthlyRevenue, monthlyRecordCount]);
   const overallAvg = useMemo(() => overallAvgCheck(avgCheckData), [avgCheckData]);
 
@@ -72,16 +74,14 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
     const streakSource = canSeeRevenue ? revenuePoints : recordPoints;
     const streak = growthStreak(streakSource.filter(isPast).map(p => p.value));
     const totalRecords = recordPoints.reduce((s, p) => s + p.value, 0);
-    const topServiceCount = topServices.reduce((max, s) => Math.max(max, s.count), 0);
 
     return {
       level: workshopLevel(totalRecords),
       recordsGoal,
       revenueGoal,
       streak,
-      achievements: achievements({ totalRecords, recordsGoal, revenueGoal, streak, topServiceCount }),
     };
-  }, [monthlyRecordCount, monthlyRevenue, topServices, canSeeRevenue]);
+  }, [monthlyRecordCount, monthlyRevenue, canSeeRevenue]);
 
   // Изменение к прошлому месяцу имеет смысл только для периода «Месяц»
   const monthDelta = (goal: { deltaPct: number | null } | null) => (period === 'month' ? goal?.deltaPct ?? null : null);
@@ -117,11 +117,10 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
         goal={game.revenueGoal ?? game.recordsGoal}
         goalKind={game.revenueGoal ? 'revenue' : 'records'}
         streak={game.streak}
-        achievements={game.achievements}
         loading={loading && monthlyRecordCount.length === 0}
       />
 
-      <div className={canSeeAvgCard ? styles.tiles4 : styles.tiles3}>
+      <div className={canSeeAvgCard ? styles.tiles5 : styles.tiles4}>
         <KpiTile
           tone="cyan"
           icon={<CheckCircleOutlined />}
@@ -158,6 +157,14 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
             loading={loading}
           />
         )}
+        <KpiTile
+          tone="pink"
+          icon={<ToolOutlined />}
+          label="Гарантии"
+          value={warranties.data?.count ?? '—'}
+          spark={warranties.data?.months.map(m => m.count)}
+          loading={warranties.isPending}
+        />
       </div>
 
       <div className={canSeeRevenue ? styles.chartsMain : styles.chartsSingle}>

@@ -5,7 +5,7 @@ import { Switch } from 'antd';
 import { CheckOutlined, UndoOutlined } from '@ant-design/icons';
 import { recordsApi } from '@/api/records.api';
 import { useNotify } from '@/hooks/useNotify';
-import { recordStage, STAGE_LABELS } from '@/utils/records';
+import { RecordStage, recordStage, STAGE_LABELS } from '@/utils/records';
 import type { Record } from '@/types';
 import styles from './RecordHero.module.scss';
 
@@ -15,6 +15,14 @@ interface Props {
   canHideSum: boolean;
   onSaved: (record: Record) => void;
 }
+
+// Имена классов — без заглавных подряд: сборка приводит их к camelCase, и statusCLOSED стал бы statusClosed
+const STAGE_CLASS: { [K in RecordStage]: string } = {
+  ACTIVE: styles.statusActive,
+  READY: styles.statusReady,
+  CLOSED: styles.statusClosed,
+  CANCELLED: styles.statusCancelled,
+};
 
 /**
  * Шапка карточки записи: фото выбранного авто на фоне, как первый экран страницы записи для клиента.
@@ -72,7 +80,7 @@ export const RecordHero: React.FC<Props> = ({ record: r, canHideSum, onSaved }) 
 
       <div className={styles.top}>
         <span className={styles.number}>Запись #{r.id.slice(-8).toUpperCase()}</span>
-        <span className={cn(styles.status, styles[`status${stage}`])}>{STAGE_LABELS[stage]}</span>
+        <span className={cn(styles.status, STAGE_CLASS[stage])}>{STAGE_LABELS[stage]}</span>
         {canHideSum && (
           <label className={styles.hideSum} title="Сумма записи не войдёт в итоги расписания. На кассу и выручку не влияет">
             Скрыть сумму

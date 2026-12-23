@@ -110,6 +110,8 @@ export interface RecordItem {
   quantity: number;
   netProfit?: number;
   servicemanName?: string | null;
+  /** Чья гарантия у гарантийной услуги; пусто — основного сотрудника записи */
+  warrantyServiceman?: string | null;
   servicemanSplit?: ServicemanSplitEntry[] | null;
   /** Сторона у услуги «по сторонам» */
   side?: ItemSide | null;
@@ -296,6 +298,8 @@ export interface Service {
   isActive: boolean;
   hasEquipment?: boolean;
   isProduct?: boolean;
+  /** Гарантийная работа: закрытая запись с ней — гарантийный возврат */
+  isWarranty?: boolean;
   /** Делается по сторонам: в записи — Лево / Право / Пара, цена — за сторону */
   bySides?: boolean;
   /** Сторона при добавлении в запись */

@@ -21,6 +21,7 @@ const serviceFields = {
   estimatedTime: z.coerce.number().int().min(0, 'Некорректное время').max(100000),
   hasEquipment: z.boolean().optional(),
   isProduct: z.boolean().optional(),
+  isWarranty: z.boolean().optional(),
   bySides: z.boolean().optional(),
   defaultSide: z.enum(['LEFT', 'RIGHT', 'PAIR']).optional(),
   customPercent: percent.nullable().optional(),

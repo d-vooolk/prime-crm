@@ -5,6 +5,7 @@ import cn from 'classnames';
 import { formatPrice } from '@/utils/formatters';
 import { ItemRow, PaymentTotals, isSplit } from '../closeDeal.utils';
 import { ServicemanOption, renderServicemanOption, servicemanLabelRender } from '@/components/ServicemanBadge';
+import { WarrantyServicemanSelect } from '@/components/WarrantyServicemanSelect';
 import styles from './ItemsTable.module.scss';
 import { nameWithSide, splitEntryName } from '@/utils/itemSide';
 
@@ -15,14 +16,55 @@ interface Props {
   hasEmployees: boolean;
   employeeOptions: ServicemanOption[];
   onChangeServiceman: (itemId: string, name: string) => void;
+  /** Основной сотрудник — ему засчитывается гарантия, если не выбрать другого */
+  mainServiceman: string;
+  onChangeWarrantyServiceman: (itemId: string, name: string | null) => void;
   onOpenSplit: (row: ItemRow) => void;
   onCancelSplit: (itemId: string) => void;
 }
 
 /** Перечень работ: сумма, чистая прибыль и сотрудник по каждой позиции + итог с предоплатой */
 export const ItemsTable: React.FC<Props> = ({
-  items, totals, hasEmployees, employeeOptions, onChangeServiceman, onOpenSplit, onCancelSplit,
+  items, totals, hasEmployees, employeeOptions, onChangeServiceman, mainServiceman, onChangeWarrantyServiceman,
+  onOpenSplit, onCancelSplit,
 }) => {
+  const renderPerformer = (row: ItemRow) => {
+    if (row.isProduct) {
+      return <Tag color="orange" className={styles.tag}>Товар</Tag>;
+    }
+    if (isSplit(row)) {
+      return (
+        <div className={styles.splitCell}>
+          <Tooltip title={row.split!.map(s => `${splitEntryName(s)}: ${formatPrice(s.amount)}`).join(' / ')}>
+            <Tag color="blue" className={cn(styles.tag, styles.clickable)}>
+              {row.split!.map(splitEntryName).join(', ')}
+            </Tag>
+          </Tooltip>
+          <Button
+            type="text"
+            size="small"
+            className={styles.cancelSplit}
+            onClick={() => onCancelSplit(row.itemId)}
+          >
+            ✕
+          </Button>
+        </div>
+      );
+    }
+    return (
+      <Select
+        size="small"
+        className={styles.select}
+        value={row.servicemanName || undefined}
+        placeholder="Сотрудник"
+        onChange={(v: string) => onChangeServiceman(row.itemId, v)}
+        options={employeeOptions}
+        optionRender={renderServicemanOption}
+        labelRender={servicemanLabelRender(employeeOptions)}
+      />
+    );
+  };
+
   const columns = [
     {
       title: 'Услуга',
@@ -69,42 +111,18 @@ export const ItemsTable: React.FC<Props> = ({
       title: 'Сотрудник',
       key: 'serviceman',
       width: 180,
-      render: (_: unknown, row: ItemRow) => {
-        if (row.isProduct) {
-          return <Tag color="orange" className={styles.tag}>Товар</Tag>;
-        }
-        if (isSplit(row)) {
-          return (
-            <div className={styles.splitCell}>
-              <Tooltip title={row.split!.map(s => `${splitEntryName(s)}: ${formatPrice(s.amount)}`).join(' / ')}>
-                <Tag color="blue" className={cn(styles.tag, styles.clickable)}>
-                  {row.split!.map(splitEntryName).join(', ')}
-                </Tag>
-              </Tooltip>
-              <Button
-                type="text"
-                size="small"
-                className={styles.cancelSplit}
-                onClick={() => onCancelSplit(row.itemId)}
-              >
-                ✕
-              </Button>
-            </div>
-          );
-        }
-        return (
-          <Select
-            size="small"
-            className={styles.select}
-            value={row.servicemanName || undefined}
-            placeholder="Сотрудник"
-            onChange={(v: string) => onChangeServiceman(row.itemId, v)}
-            options={employeeOptions}
-            optionRender={renderServicemanOption}
-            labelRender={servicemanLabelRender(employeeOptions)}
-          />
-        );
-      },
+      render: (_: unknown, row: ItemRow) => (
+        <>
+          {renderPerformer(row)}
+          {row.isWarranty && (
+            <WarrantyServicemanSelect
+              value={row.warrantyServiceman}
+              defaultName={mainServiceman || row.servicemanName}
+              onChange={name => onChangeWarrantyServiceman(row.itemId, name)}
+            />
+          )}
+        </>
+      ),
     }] : []),
   ];
 

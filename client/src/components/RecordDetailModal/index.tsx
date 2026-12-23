@@ -9,7 +9,7 @@ import { recordsApi } from '@/api/records.api';
 import { useAuthStore } from '@/store/authStore';
 import { useNotify } from '@/hooks/useNotify';
 import { formatMoney } from '@/utils/formatters';
-import { canDeleteRecord, canSeeOpportunities, isEmployee as isEmployeeRole } from '@/utils/roles';
+import { canDeleteRecord, canSeeOpportunities, isEmployee as isEmployeeRole, isLite } from '@/utils/roles';
 import { prepaidByMethod } from './documentTemplates';
 import { useRecordPrint } from './useRecordPrint';
 import { RecordDetailFooter, SmsKind } from './RecordDetailFooter';
@@ -244,7 +244,7 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
           record={r}
           onSaved={fresh => { setLocalRecord(fresh); onRefresh(); }}
         />
-        <RecordItems record={r} isEmployee={isEmployee} />
+        <RecordItems record={r} isEmployee={isEmployee} showPayment={!isLite(user)} />
         {/* Допродажи — только руководителям и пока запись в работе */}
         {canSeeOpportunities(user) && r.status === 'ACTIVE' && <RecordOpportunities record={r} />}
         {/* Страница для клиента — под допродажами; сотрудникам данные клиента не показываем */}

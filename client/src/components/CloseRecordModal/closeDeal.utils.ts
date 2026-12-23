@@ -15,6 +15,9 @@ export interface ItemRow {
   servicemanName: string;
   hasEquipment: boolean;
   isProduct: boolean;
+  /** Гарантийная работа и чья она; null — основного сотрудника */
+  isWarranty: boolean;
+  warrantyServiceman: string | null;
   equipmentId?: string;
   split?: ServicemanSplitEntry[] | null;
   /** Сторона у услуги «по сторонам» */
@@ -51,6 +54,8 @@ export function buildItemRows(record: Pick<Record, 'items' | 'serviceman'>): Ite
         : (i.servicemanName ?? record.serviceman ?? ''),
       hasEquipment,
       isProduct,
+      isWarranty: !isProduct && (i.service.isWarranty ?? false),
+      warrantyServiceman: i.warrantyServiceman ?? null,
       equipmentId: i.equipmentId ?? undefined,
       split: !isProduct && i.servicemanSplit?.length ? i.servicemanSplit : null,
       side: i.side ?? null,

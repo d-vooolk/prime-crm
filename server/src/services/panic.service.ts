@@ -127,6 +127,7 @@ export async function wipeForLiteMode(tx: DbClient, now: Date): Promise<FilesToR
   await tx.$executeRaw`UPDATE "Record" SET "serviceman" = NULL WHERE "serviceman" = ANY(${removedNames}::text[])`;
   await tx.$executeRaw`UPDATE "Record" SET "receptionist" = NULL WHERE "receptionist" = ANY(${removedNames}::text[])`;
   await tx.$executeRaw`UPDATE "RecordItem" SET "servicemanName" = NULL WHERE "servicemanName" = ANY(${removedNames}::text[])`;
+  await tx.$executeRaw`UPDATE "RecordItem" SET "warrantyServiceman" = NULL`;
   await tx.$executeRaw`DELETE FROM "Serviceman" WHERE "id" = ANY(${removedIds}::text[])`;
   await tx.$executeRaw`UPDATE "Serviceman" SET "isPerformer" = false, "isReceptionist" = false, "isDefault" = false, "pbxLogin" = NULL`;
 

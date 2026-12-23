@@ -99,6 +99,8 @@ export interface CreateRecordDto {
     quantity: number;
     netProfit?: number;
     servicemanName?: string | null;
+    /** Чья гарантия у гарантийной услуги; null — основного сотрудника */
+    warrantyServiceman?: string | null;
     equipmentId?: string;
     servicemanSplit?: Array<{ name: string; amount: number; side?: 'LEFT' | 'RIGHT' }> | null;
     side?: 'LEFT' | 'RIGHT' | 'PAIR' | null;
@@ -337,6 +339,7 @@ export const recordsService = {
               quantity: item.quantity,
               netProfit: item.netProfit,
               servicemanName: item.servicemanSplit?.length ? null : item.servicemanName,
+              warrantyServiceman: item.warrantyServiceman ?? null,
               servicemanSplit: item.servicemanSplit?.length
                 ? (item.servicemanSplit as Prisma.InputJsonValue)
                 : undefined,
@@ -440,7 +443,7 @@ export const recordsService = {
         const itemsCreate = data.items.map((item) => {
           // Назначение считается заданным, если пришло хотя бы одно из двух полей
           const hasAssignment = item.servicemanName !== undefined || item.servicemanSplit !== undefined;
-          const old = hasAssignment ? undefined : takeOldItem(item.serviceId);
+          const old = hasAssignment && item.warrantyServiceman !== undefined ? undefined : takeOldItem(item.serviceId);
           const servicemanName = hasAssignment ? item.servicemanName : (old?.servicemanName ?? undefined);
           const servicemanSplit = hasAssignment
             ? item.servicemanSplit
@@ -452,6 +455,7 @@ export const recordsService = {
             quantity: item.quantity,
             netProfit: item.netProfit,
             servicemanName: servicemanSplit?.length ? null : (servicemanName || null),
+            warrantyServiceman: (item.warrantyServiceman !== undefined ? item.warrantyServiceman : old?.warrantyServiceman) || null,
             servicemanSplit: servicemanSplit?.length
               ? (servicemanSplit as Prisma.InputJsonValue)
               : undefined,

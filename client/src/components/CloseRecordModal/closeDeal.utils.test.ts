@@ -24,7 +24,7 @@ const record = (items: RecordItem[]): Pick<Record, 'items' | 'serviceman'> => ({
 
 const row = (patch: Partial<ItemRow> = {}): ItemRow => ({
   serviceId: 's1', itemId: 'i1', serviceName: 'Услуга', categoryName: '', price: 100, quantity: 1,
-  estimatedTime: 0, netProfit: 100, servicemanName: 'Иван', hasEquipment: false, isProduct: false,
+  estimatedTime: 0, netProfit: 100, servicemanName: 'Иван', hasEquipment: false, isProduct: false, isWarranty: false, warrantyServiceman: null,
   split: null, prepaidAmount: 0, prepaidByCard: false,
   prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null, ...patch,
 });

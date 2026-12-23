@@ -24,6 +24,7 @@ interface ServiceFormValues {
   estimatedTime: number;
   hasEquipment?: boolean;
   isProduct?: boolean;
+  isWarranty?: boolean;
   bySides?: boolean;
   defaultSide?: ItemSide;
   repairTypeId?: string | null;
@@ -47,6 +48,7 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         estimatedTime: service.estimatedTime,
         hasEquipment: service.hasEquipment ?? false,
         isProduct: service.isProduct ?? false,
+        isWarranty: service.isWarranty ?? false,
         bySides: service.bySides ?? false,
         defaultSide: service.defaultSide ?? 'LEFT',
         repairTypeId: service.repairTypeId ?? null,
@@ -111,6 +113,13 @@ export const ServiceModal: React.FC<Props> = ({ open, service, categoryId, categ
         </Form.Item>
         <Form.Item name="isProduct" valuePropName="checked">
           <Checkbox>Товар (не учитывается в зарплате сотрудников)</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="isWarranty"
+          valuePropName="checked"
+          extra="Закрытая запись с этой услугой считается гарантийным возвратом: дашборд, антирейтинг и карточка сотрудника"
+        >
+          <Checkbox>Гарантийная работа</Checkbox>
         </Form.Item>
         <Form.Item
           name="bySides"

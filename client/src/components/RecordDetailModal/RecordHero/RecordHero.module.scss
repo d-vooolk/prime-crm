@@ -129,23 +129,23 @@
   font-weight: 700;
 }
 
-.statusACTIVE {
+.statusActive {
   background: var(--color-brand);
   color: var(--color-on-accent);
 }
 
-.statusREADY {
+.statusReady {
   background: var(--color-ready);
   color: var(--color-on-accent);
 }
 
-.statusCLOSED {
+.statusClosed {
   background: rgba(162, 219, 0, 0.18);
   color: var(--color-brand);
   border: 1px solid rgba(162, 219, 0, 0.5);
 }
 
-.statusCANCELLED {
+.statusCancelled {
   background: rgba(248, 113, 113, 0.18);
   color: #fca5a5;
   border: 1px solid rgba(248, 113, 113, 0.5);

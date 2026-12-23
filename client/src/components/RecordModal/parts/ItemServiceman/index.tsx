@@ -6,6 +6,7 @@ import { formatPrice } from '@/utils/formatters';
 import { SelectedService, ServiceRowContext } from '../../types';
 import { hasSplit } from '../../calc';
 import { renderServicemanOption, servicemanLabelRender } from '@/components/ServicemanBadge';
+import { WarrantyServicemanSelect } from '@/components/WarrantyServicemanSelect';
 import styles from './ItemServiceman.module.scss';
 import { splitEntryName } from '@/utils/itemSide';
 
@@ -34,7 +35,7 @@ export const SplitButton: React.FC<Props> = ({ row, ctx }) => {
  * Выбор сотрудника по услуге. Пока сотрудник не выбран явно, показываем
  * основного мастера записи с первого шага — он и попадёт в закрытие сделки.
  */
-export const ItemServiceman: React.FC<Props> = ({ row, ctx }) => {
+const PerformerSelect: React.FC<Props> = ({ row, ctx }) => {
   if (row.isProduct) {
     return <Tag color="orange" className={styles.tag}>Товар</Tag>;
   }
@@ -70,3 +71,17 @@ export const ItemServiceman: React.FC<Props> = ({ row, ctx }) => {
     />
   );
 };
+
+/** Под выбором сотрудника у гарантийной услуги — чья это гарантия */
+export const ItemServiceman: React.FC<Props> = ({ row, ctx }) => (
+  <>
+    <PerformerSelect row={row} ctx={ctx} />
+    {row.isWarranty && !row.isProduct && (
+      <WarrantyServicemanSelect
+        value={row.warrantyServiceman}
+        defaultName={ctx.defaultServiceman || row.servicemanName || undefined}
+        onChange={name => ctx.update(row.serviceId, { warrantyServiceman: name })}
+      />
+    )}
+  </>
+);

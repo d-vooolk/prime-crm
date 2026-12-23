@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Deal, RecordItem } from '@/types';
-import { paymentMethodOf } from './paymentMethod';
+import { paymentMethodOf, paymentParts } from './paymentMethod';
 
 const deal = (patch: Partial<Deal> = {}): Deal => ({
   id: 'd1', recordId: 'r1', finalPrice: 100, isPaidByBankTransfer: false,
@@ -42,5 +42,17 @@ describe('paymentMethodOf', () => {
       deal: deal(),
       items: [item({ prepaidAmount: 50, prepaidCurrency: 'USD' as RecordItem['prepaidCurrency'] })],
     })).toBe('CURRENCY');
+  });
+});
+
+describe('paymentParts', () => {
+  it('разбивка при закрытии', () => {
+    expect(paymentParts({ deal: deal({ splitCashAmount: 40, splitCardAmount: 60 }), items: [item()] })).toEqual({ cash: 40, card: 60 });
+  });
+
+  it('предоплата прибавляется к своей части', () => {
+    const items = [item({ prepaidAmount: 30, prepaidByCard: true })];
+    expect(paymentParts({ deal: deal(), items })).toEqual({ cash: 70, card: 30 });
+    expect(paymentParts({ deal: deal({ splitCashAmount: 50, splitCardAmount: 20 }), items })).toEqual({ cash: 50, card: 50 });
   });
 });

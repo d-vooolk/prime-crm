@@ -4,7 +4,7 @@ import { salaryService } from './salary.service';
 import { missedWiki, wikiSectionKey, WikiContribution, WikiSectionState } from './missedWiki.logic';
 
 /** Сотрудники дашборда: не уволены, выполняют работы и не скрыты в настройках */
-async function dashboardEmployees() {
+export async function dashboardEmployees() {
   return prisma.serviceman.findMany({
     where: { isDismissed: false, isPerformer: true, showInDashboard: true },
     select: { id: true, name: true, position: true, photoUrl: true },

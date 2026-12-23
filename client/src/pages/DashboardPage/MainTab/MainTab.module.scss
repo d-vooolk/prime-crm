@@ -17,31 +17,39 @@
 
 // ─── Плитки показателей ─────────────────────────────
 
-.tiles3,
-.tiles4 {
+.tiles4,
+.tiles5 {
   display: grid;
   gap: var(--spacing-md);
 }
 
-.tiles3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tiles4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 
   @include tablet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-// Телефон — после правил колонок, иначе их перебивали четыре колонки и текст обрезался
-.tiles3,
-.tiles4 {
+.tiles5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+
+  @include tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    > :last-child { grid-column: 1 / -1; }
+  }
+}
+
+// Телефон — после правил колонок, иначе их перебивали пять колонок и текст обрезался
+.tiles4,
+.tiles5 {
   @include mobile {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 }
 
-.tiles3 {
+.tiles5 {
   @include mobile {
-    // Третья плитка — во всю ширину, чтобы не оставлять дыру
+    // Пятая плитка — во всю ширину, чтобы не оставлять дыру
     > :last-child { grid-column: 1 / -1; }
   }
 }

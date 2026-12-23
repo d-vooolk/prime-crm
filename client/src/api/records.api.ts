@@ -70,7 +70,7 @@ export interface CreateRecordDto {
   executorSignatoryPositionGenitive?: string;
   executorSignatoryBasis?: string;
   clientSourceId?: string | null;
-  items: Array<{ serviceId: string; price: number; quantity: number; netProfit?: number; servicemanName?: string | null; equipmentId?: string; servicemanSplit?: ServicemanSplitEntry[] | null; side?: ItemSide | null; prepaidAmount?: number; prepaidByCard?: boolean; prepaidCurrency?: ForeignCurrency | null; prepaidCurrencyAmount?: number | null; prepaidRate?: number | null }>;
+  items: Array<{ serviceId: string; price: number; quantity: number; netProfit?: number; servicemanName?: string | null; warrantyServiceman?: string | null; equipmentId?: string; servicemanSplit?: ServicemanSplitEntry[] | null; side?: ItemSide | null; prepaidAmount?: number; prepaidByCard?: boolean; prepaidCurrency?: ForeignCurrency | null; prepaidCurrencyAmount?: number | null; prepaidRate?: number | null }>;
 }
 
 /** Из чего оформлена запись: заявка с сайта или предложение ИИ-бота — закрепляются за ней при создании */

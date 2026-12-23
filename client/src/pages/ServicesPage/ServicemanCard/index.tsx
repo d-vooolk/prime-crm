@@ -6,8 +6,10 @@ import { DeleteOutlined, EditOutlined, MoreOutlined, StopOutlined, UndoOutlined,
 import { Serviceman } from '@/types';
 import { ServicemanBadge } from '@/components/ServicemanBadge';
 import { MessengerLinks } from '@/components/MessengerLinks';
+import { WarrantyStats } from '@/components/WarrantyStats';
+import { useAuthStore } from '@/store/authStore';
 import { formatPrice } from '@/utils/formatters';
-import { UNDISMISSABLE_ROLE } from '@/utils/roles';
+import { hasStaffAndCash, isEmployee, UNDISMISSABLE_ROLE } from '@/utils/roles';
 import { birthdayInfo, formatPhoneMask } from '../servicesPage.utils';
 import styles from './ServicemanCard.module.scss';
 
@@ -47,9 +49,12 @@ export const ServicemanCard: React.FC<Props> = ({
   serviceman: s, canEdit, onClose, onEdit, onDismiss, onRestore, onUnlockLogin, onDelete,
 }) => {
   const { modal } = App.useApp();
+  const user = useAuthStore(st => st.user);
   if (!s) return null;
 
   const protectedRole = s.role === UNDISMISSABLE_ROLE;
+  // Сотрудник видит только свои гарантии; в облегчённом режиме их нет
+  const showWarranties = !!s.isPerformer && hasStaffAndCash(user) && (!isEmployee(user) || user?.name === s.name);
   const bd = birthdayInfo(s.birthday);
   const lockedUntil = s.loginLockedUntil && dayjs(s.loginLockedUntil).isAfter(dayjs()) ? dayjs(s.loginLockedUntil) : null;
 
@@ -146,6 +151,8 @@ export const ServicemanCard: React.FC<Props> = ({
           <Row label="Оклад">{(s.baseSalary ?? 0) > 0 ? formatPrice(s.baseSalary!) : <span className={styles.muted}>—</span>}</Row>
           <Row label="% прибыли">{s.profitPercent > 0 ? `${s.profitPercent}%` : <span className={styles.muted}>—</span>}</Row>
         </Section>
+
+        {showWarranties && <WarrantyStats servicemanName={s.name} />}
 
         <Section title="Личное">
           <Row label="День рождения">

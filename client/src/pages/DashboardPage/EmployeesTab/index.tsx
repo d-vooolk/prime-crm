@@ -7,6 +7,7 @@ import { EmployeeCard } from '../EmployeeCard';
 import { EmployeeModal } from '../EmployeeModal';
 import { LeadersPodium } from '../LeadersPodium';
 import { MissedWikiCard } from '../MissedWikiCard';
+import { WarrantyAntiPodium } from '../WarrantyAntiPodium';
 import styles from './EmployeesTab.module.scss';
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
   onlyName?: string;
 }
 
-/** Вкладка «Сотрудники»: пьедестал лидеров, карточки с заработком и упущенной прибылью за вики */
+/** Вкладка «Сотрудники»: пьедестал лидеров, антирейтинг по гарантиям, карточки с заработком и упущенной прибылью за вики */
 export const EmployeesTab: React.FC<Props> = ({ onlyName }) => {
   const { employees, salaries, histories, failedNames, loading, servicemenError, refetchServicemen } = useEmployeeSalaries(onlyName);
   const { data: missedData } = useMissedWiki();
@@ -87,6 +88,7 @@ export const EmployeesTab: React.FC<Props> = ({ onlyName }) => {
   return (
     <div className={styles.tab}>
       <LeadersPodium />
+      <WarrantyAntiPodium />
       {!loading && failedNames.length > 0 && (
         <Alert
           className={styles.alert}

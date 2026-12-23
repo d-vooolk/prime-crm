@@ -62,7 +62,7 @@ describe('buildRecordPayload', () => {
     expect(payload.serviceman).toBe('Вася');
     expect(new Date(payload.scheduledAt).getHours()).toBe(14);
     expect(payload.items).toEqual([{
-      serviceId: 's1', price: 100, quantity: 2, equipmentId: undefined, side: null,
+      serviceId: 's1', price: 100, quantity: 2, equipmentId: undefined, warrantyServiceman: null, side: null,
       prepaidAmount: 0, prepaidByCard: false, prepaidCurrency: null, prepaidCurrencyAmount: null, prepaidRate: null,
     }]);
   });
@@ -80,5 +80,16 @@ describe('isRescheduled', () => {
   it('закрытая запись или прошедшее время — без SMS', () => {
     expect(isRescheduled({ ...filled, time: '15:00' }, { ...original, status: 'CLOSED' }, now)).toBe(false);
     expect(isRescheduled({ ...filled, time: '15:00' }, original, new Date(2025, 5, 1))).toBe(false);
+  });
+});
+
+describe('гарантийная услуга', () => {
+  const service = { serviceId: 'g1', serviceName: 'Гарантия', categoryName: '', price: 0, quantity: 1, estimatedTime: 0, warrantyServiceman: 'Иван' };
+  const payloadOf = (isWarranty: boolean) =>
+    buildRecordPayload({ ...filled, services: [{ ...service, isWarranty }] }, 'c1').items[0].warrantyServiceman;
+
+  it('«Чья гарантия» уходит на сервер только у гарантийной услуги', () => {
+    expect(payloadOf(true)).toBe('Иван');
+    expect(payloadOf(false)).toBeNull();
   });
 });

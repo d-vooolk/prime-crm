@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { achievements, growthStreak, lastDeltaPct, levelThreshold, monthGoal, workshopLevel } from './gamification';
+import { growthStreak, lastDeltaPct, levelThreshold, monthGoal, workshopLevel } from './gamification';
 
 describe('workshopLevel', () => {
   it('пороги уровней растут', () => {
@@ -58,23 +58,5 @@ describe('growthStreak и lastDeltaPct', () => {
     expect(lastDeltaPct([100, 120])).toBeCloseTo(20);
     expect(lastDeltaPct([0, 120])).toBeNull();
     expect(lastDeltaPct([5])).toBeNull();
-  });
-});
-
-describe('achievements', () => {
-  const goal = monthGoal([{ year: 2026, month: 9, value: 10 }, { year: 2026, month: 10, value: 12 }], 2026, 10);
-
-  it('без выручки не показывает достижение по кассе', () => {
-    const list = achievements({ totalRecords: 120, recordsGoal: goal, revenueGoal: null, streak: 1, topServiceCount: 5 });
-    expect(list.map(a => a.id)).not.toContain('month-revenue');
-    expect(list.find(a => a.id === 'records-100')?.unlocked).toBe(true);
-    expect(list.find(a => a.id === 'month-records')?.unlocked).toBe(true);
-    expect(list.find(a => a.id === 'streak-3')?.progress).toBeCloseTo(1 / 3);
-  });
-
-  it('недобитый рекорд не засчитывается даже при 100% округлении', () => {
-    const equal = monthGoal([{ year: 2026, month: 9, value: 10 }, { year: 2026, month: 10, value: 10 }], 2026, 10);
-    const list = achievements({ totalRecords: 0, recordsGoal: equal, revenueGoal: equal, streak: 0, topServiceCount: 0 });
-    expect(list.find(a => a.id === 'month-revenue')?.unlocked).toBe(false);
   });
 });

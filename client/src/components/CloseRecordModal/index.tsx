@@ -128,6 +128,10 @@ export const CloseRecordModal: React.FC<Props> = ({ record, open, onClose, onSuc
     setItems(prev => prev.map(i => i.itemId === itemId ? { ...i, servicemanName, split: null } : i));
   };
 
+  const updateWarrantyServiceman = (itemId: string, warrantyServiceman: string | null) => {
+    setItems(prev => prev.map(i => i.itemId === itemId ? { ...i, warrantyServiceman } : i));
+  };
+
   const saveSplit = (entries: ItemRow['split']) => {
     setItems(prev => prev.map(i => i.itemId === splitItemId ? { ...i, split: entries, servicemanName: '' } : i));
     setSplitOpen(false);
@@ -172,6 +176,7 @@ export const CloseRecordModal: React.FC<Props> = ({ record, open, onClose, onSuc
           price: i.price,
           quantity: i.quantity,
           servicemanName: i.split?.length ? undefined : i.servicemanName,
+          warrantyServiceman: i.isWarranty ? i.warrantyServiceman : null,
           equipmentId: i.equipmentId,
           servicemanSplit: i.split?.length ? i.split : null,
           side: i.side ?? null,
@@ -336,6 +341,8 @@ export const CloseRecordModal: React.FC<Props> = ({ record, open, onClose, onSuc
               hasEmployees={hasEmployees}
               employeeOptions={employeeOptions}
               onChangeServiceman={updateItemServiceman}
+              mainServiceman={mainServiceman}
+              onChangeWarrantyServiceman={updateWarrantyServiceman}
               onOpenSplit={row => { setSplitItemId(row.itemId); setSplitOpen(true); }}
               onCancelSplit={cancelSplit}
             />

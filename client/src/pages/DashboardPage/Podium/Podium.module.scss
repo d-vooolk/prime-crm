@@ -16,8 +16,9 @@
 
 .head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
 }
@@ -31,10 +32,9 @@
   color: var(--color-accent);
 }
 
-.period {
+.extra {
   font-size: 13px;
   color: var(--color-text-muted);
-  text-transform: capitalize;
 }
 
 .stage {
@@ -172,6 +172,24 @@
   .block { height: 52px; }
 }
 
+// Антирейтинг: те же ступени в красных тонах
+.anti {
+  background:
+    radial-gradient(520px 260px at 50% 110%, color-mix(in srgb, var(--color-error) calc(var(--chart-glow-opacity) * 22%), transparent), transparent 70%),
+    var(--color-surface);
+
+  .kicker { color: var(--color-error); }
+  .crown { color: var(--color-error); filter: drop-shadow(0 0 8px var(--color-error)); animation: none; }
+  .avatar { color: var(--color-on-error); }
+
+  .place1, .place2, .place3 {
+    --place-glow: color-mix(in srgb, var(--place-color) 40%, transparent);
+  }
+  .place1 { --place-color: var(--color-error); }
+  .place2 { --place-color: color-mix(in srgb, var(--color-error) 75%, var(--color-text-muted)); }
+  .place3 { --place-color: color-mix(in srgb, var(--color-error) 50%, var(--color-text-muted)); }
+}
+
 .empty {
   opacity: 0.45;
 
@@ -180,4 +198,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .crown { animation: none; }
+}
+
+.message {
+  padding: 20px 0 32px;
+  text-align: center;
+  color: var(--color-text-muted);
 }

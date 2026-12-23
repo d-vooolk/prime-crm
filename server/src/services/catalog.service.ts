@@ -61,14 +61,14 @@ export const catalogService = {
 
   createService(data: {
     name: string; categoryId: string; standardPrice: number; estimatedTime: number;
-    hasEquipment?: boolean; isProduct?: boolean; bySides?: boolean; defaultSide?: ItemSide; customPercent?: number | null; repairTypeId?: string | null;
+    hasEquipment?: boolean; isProduct?: boolean; isWarranty?: boolean; bySides?: boolean; defaultSide?: ItemSide; customPercent?: number | null; repairTypeId?: string | null;
   }) {
     return prisma.service.create({ data, include: { category: true } });
   },
 
   updateService(id: string, data: Partial<{
     name: string; categoryId: string; standardPrice: number; estimatedTime: number;
-    hasEquipment: boolean; isProduct: boolean; bySides: boolean; defaultSide: ItemSide; customPercent: number | null; repairTypeId: string | null;
+    hasEquipment: boolean; isProduct: boolean; isWarranty: boolean; bySides: boolean; defaultSide: ItemSide; customPercent: number | null; repairTypeId: string | null;
   }>) {
     return prisma.service.update({ where: { id }, data, include: { category: true } });
   },

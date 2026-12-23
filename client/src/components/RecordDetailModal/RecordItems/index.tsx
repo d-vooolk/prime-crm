@@ -3,23 +3,29 @@ import { Descriptions, Divider, Table, Tag, Tooltip } from 'antd';
 import type { Record, RecordItem } from '@/types';
 import { formatDate, formatPrice } from '@/utils/formatters';
 import { TWO_COLUMNS } from '@/config/descriptions';
-import { PAYMENT_METHOD_LABELS, paymentMethodOf } from './paymentMethod';
+import { PAYMENT_METHOD_LABELS, paymentMethodOf, paymentParts } from './paymentMethod';
 import styles from './RecordItems.module.scss';
 import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
   record: Record;
   isEmployee: boolean;
+  /** Способ оплаты закрытой сделки; в облегчённом режиме (после тревожной кнопки) скрыт */
+  showPayment: boolean;
 }
 
 /** Услуги записи с итогом и, если сделка закрыта, её данные */
-export const RecordItems: React.FC<Props> = ({ record: r, isEmployee }) => {
+export const RecordItems: React.FC<Props> = ({ record: r, isEmployee, showPayment }) => {
   const total = r.deal
     ? r.deal.finalPrice
     : r.items.reduce((s, i) => s + i.price * i.quantity, 0);
   const totalPrepaid = r.deal ? 0 : r.items.reduce((s, i) => s + (i.prepaidAmount || 0), 0);
-  const paymentMethod = paymentMethodOf(r);
+  const paymentMethod = showPayment ? paymentMethodOf(r) : null;
+  const parts = paymentMethod === 'SPLIT' ? paymentParts(r) : null;
   const payment = paymentMethod && PAYMENT_METHOD_LABELS[paymentMethod];
+
+  // Кому засчитается гарантия — как на сервере (warranty.logic.ts)
+  const warrantyOwner = (row: RecordItem) => row.warrantyServiceman || r.serviceman || row.servicemanName;
 
   const columns = [
     {
@@ -30,6 +36,9 @@ export const RecordItems: React.FC<Props> = ({ record: r, isEmployee }) => {
         return (
           <div>
             <div>{nameWithSide(row.service.name, row.side)}</div>
+            {row.service.isWarranty && warrantyOwner(row) && (
+              <div className={styles.warrantyOwner}>Гарантия за работу: {warrantyOwner(row)}</div>
+            )}
             {!isEmployee && paid > 0 && (
               <Tag color={paid >= rowTotal ? 'success' : 'processing'} className={styles.prepaidTag}>
                 {paid >= rowTotal ? 'Оплачено' : `Предоплата ${formatPrice(paid)}`}
@@ -82,11 +91,17 @@ export const RecordItems: React.FC<Props> = ({ record: r, isEmployee }) => {
               </>
             )}
             <div className={styles.grandTotalRow}>
-              {/* Способ оплаты закрытой сделки: Н / Б / Р / В */}
+              {/* Способ оплаты закрытой сделки: Н / Б / Р / В, у раздельной — суммы частей */}
               {payment && (
                 <Tooltip title={payment.title}>
                   <span className={styles.paymentBadge} aria-label={payment.title}>{payment.letter}</span>
                 </Tooltip>
+              )}
+              {parts && (
+                <div className={styles.paymentParts}>
+                  <span>Наличными {formatPrice(parts.cash)}</span>
+                  <span>Безнал {formatPrice(parts.card)}</span>
+                </div>
               )}
               <div className={styles.grandTotal}>
                 {r.deal ? 'Итого: ' : 'Предв. итого: '}{formatPrice(total)}

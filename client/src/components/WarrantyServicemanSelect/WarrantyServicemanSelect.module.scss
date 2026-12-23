@@ -1,0 +1,15 @@
+.field {
+  display: block;
+  margin-top: 6px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.select:global(.ant-select) {
+  width: 100%;
+}

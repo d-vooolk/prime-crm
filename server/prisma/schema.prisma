@@ -403,6 +403,9 @@ model RecordItem {
   quantity              Int         @default(1)
   netProfit             Decimal?    @db.Decimal(14, 2)
   servicemanName        String?
+  // Чья гарантия у гарантийной услуги (Service.isWarranty): кто делал авто. Гарантию мог сделать другой
+  // (servicemanName). null — основной сотрудник записи
+  warrantyServiceman    String?
   // Разделение заработка: [{ name, amount, side? }], side (LEFT/RIGHT) — при разделении пары по сторонам
   servicemanSplit       Json?
   // Проценты сотрудников позиции на момент закрытия сделки: [{ name, percent }]. ЗП считается по ним —
@@ -423,10 +426,12 @@ model RecordItem {
   service               Service     @relation(fields: [serviceId], references: [id])
   equipment             Equipment?  @relation(fields: [equipmentId], references: [id])
   servicemanRef         Serviceman? @relation("RecordItemServiceman", fields: [servicemanName], references: [name], onUpdate: Cascade, onDelete: Restrict)
+  warrantyServicemanRef Serviceman? @relation("RecordItemWarrantyServiceman", fields: [warrantyServiceman], references: [name], onUpdate: Cascade, onDelete: Restrict)
 
   @@index([recordId])
   @@index([serviceId])
   @@index([servicemanName])
+  @@index([warrantyServiceman])
 }
 
 model Service {
@@ -448,6 +453,9 @@ model Service {
   repairTypeId             String?
   // Не предлагать в «Открытых возможностях» карточки записи (Настройки → Открытые возможности)
   excludeFromOpportunities Boolean      @default(false)
+  // Гарантийная работа: закрытая запись с ней — гарантийный возврат, засчитывается исполнителю
+  // (accounting/warranty.logic.ts)
+  isWarranty               Boolean      @default(false)
   // Раздел вики, который мастер заполняет после такой работы (Настройки → Упущенная прибыль).
   // Нет раздела — после работы заполнять в вики нечего (полировка, оклейка)
   wikiSectionId            String?
@@ -597,6 +605,7 @@ model Serviceman {
   recordsAsServiceman   Record[]                @relation("RecordServiceman")
   recordsAsReceptionist Record[]                @relation("RecordReceptionist")
   recordItems           RecordItem[]            @relation("RecordItemServiceman")
+  warrantyItems         RecordItem[]            @relation("RecordItemWarrantyServiceman")
   salaryPayments        EmployeeSalaryPayment[]
   salaryAdjustments     SalaryAdjustment[]
   founderSalaries       FounderSalary[]
