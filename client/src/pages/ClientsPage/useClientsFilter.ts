@@ -18,17 +18,29 @@ export function useDebounced<T>(value: T, delay = DEBOUNCE_MS): T {
   return debounced;
 }
 
+interface SavedFilters {
+  phone?: string; name?: string; plate?: string;
+  brandId?: string; modelId?: string; generationId?: string; serviceId?: string;
+  period?: [Dayjs, Dayjs] | null;
+}
+/** Фильтры переживают уход в другой раздел: вернулись — список тот же. До перезагрузки или выхода из аккаунта */
+let saved: SavedFilters = {};
+window.addEventListener('prime-crm:logout', () => { saved = {}; });
+
 /** Состояние фильтров списка клиентов и собранный из него запрос к серверу */
 export function useClientsFilter() {
-  const [phone, setPhone] = useState('');
-  const [name, setName] = useState('');
-  const [plate, setPlate] = useState('');
-  const [brandId, setBrandIdRaw] = useState<string | undefined>();
-  const [modelId, setModelIdRaw] = useState<string | undefined>();
-  const [generationId, setGenerationId] = useState<string | undefined>();
+  const [phone, setPhone] = useState(saved.phone ?? '');
+  const [name, setName] = useState(saved.name ?? '');
+  const [plate, setPlate] = useState(saved.plate ?? '');
+  const [brandId, setBrandIdRaw] = useState(saved.brandId);
+  const [modelId, setModelIdRaw] = useState(saved.modelId);
+  const [generationId, setGenerationId] = useState(saved.generationId);
   // Услуга и период: клиенты, которым делали услугу в эти даты
-  const [serviceId, setServiceId] = useState<string | undefined>();
-  const [period, setPeriod] = useState<[Dayjs, Dayjs] | null>(null);
+  const [serviceId, setServiceId] = useState(saved.serviceId);
+  const [period, setPeriod] = useState<[Dayjs, Dayjs] | null>(saved.period ?? null);
+  useEffect(() => {
+    saved = { phone, name, plate, brandId, modelId, generationId, serviceId, period };
+  }, [phone, name, plate, brandId, modelId, generationId, serviceId, period]);
 
   const debouncedName = useDebounced(name.trim());
   const debouncedPlate = useDebounced(plate.trim());

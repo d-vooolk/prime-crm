@@ -53,6 +53,9 @@ const LITE_HIDDEN_SECTIONS = [
   'aid',
 ];
 
+/** Формы прямо на странице, с кнопкой «Сохранить»: уйти от несохранённого — только с вопросом (utils/backClose) */
+const FORM_SECTIONS = ['company', 'sms', 'templates', 'ai', 'telephony'];
+
 /**
  * Старые адреса: справочник был одной вкладкой со своими подвкладками (?tab=directory&sub=stock)
  */
@@ -182,6 +185,10 @@ export const SettingsPage: React.FC = () => {
     else setSearchParams({}, { replace: true });
   };
 
+  const content = active && (
+    <div data-unsaved-guard={FORM_SECTIONS.includes(active.key) || undefined}>{active.children}</div>
+  );
+
   const menu = (
     <nav className={styles.menu}>
       {groups.map(group => (
@@ -224,7 +231,7 @@ export const SettingsPage: React.FC = () => {
         ) : (
           <h1 className={styles.title}>Настройки</h1>
         )}
-        {active.children}
+        {content}
       </div>
     );
   }
@@ -234,7 +241,7 @@ export const SettingsPage: React.FC = () => {
       <h1 className={styles.title}>Настройки</h1>
       <div className={cn(styles.layout, { [styles.layoutWithMenu]: withMenu })}>
         {withMenu && <aside className={styles.aside}>{menu}</aside>}
-        <div className={styles.content}>{active?.children}</div>
+        <div className={styles.content}>{content}</div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { registerServiceWorker } from '@/pwa';
 import { useUiStore } from '@/store/uiStore';
 import { applyUiScale } from '@/utils/uiScale';
 import { installImagePreviewSwipe } from '@/utils/imagePreviewSwipe';
+import { installBackClose } from '@/utils/backClose';
 
 // Масштаб — до первой отрисовки, чтобы интерфейс не прыгал. Окно перенесли на другой
 // монитор — «Авто» пересчитывается по его ширине
@@ -13,6 +14,8 @@ window.addEventListener('resize', () => applyUiScale(useUiStore.getState().uiSca
 
 // Просмотр фото: свайп вверх/вниз закрывает, влево/вправо листает
 installImagePreviewSwipe();
+// «Назад» закрывает верхнее окно. Обязательно до роутера: свои шаги истории от него прячем
+installBackClose();
 
 const container = document.getElementById('root')!;
 const root = createRoot(container);

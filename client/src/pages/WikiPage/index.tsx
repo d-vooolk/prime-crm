@@ -47,7 +47,9 @@ export const WikiPage: React.FC = () => {
     if (key.modelId) next.set('model', key.modelId);
     if (key.generationId) next.set('generation', key.generationId);
     if (key.generationId && section) next.set('section', section);
-    setParams(next, { replace: true });
+    // Открыли карточку — новый шаг истории: «Назад» вернёт к выбору авто, а не уведёт из вики
+    const opened = !!key.generationId && (key.generationId !== generationId || key.modelId !== modelId);
+    setParams(next, { replace: !opened });
   };
 
   const setTab = (key: string) => {
@@ -87,7 +89,7 @@ export const WikiPage: React.FC = () => {
       {
         key: 'review',
         label: <Badge count={pendingCount} size="small" offset={[8, -2]}>Проверка правок</Badge>,
-        children: <WikiReviewTab bonusAmount={bonusAmount} onOpenCar={selectCar} />,
+        children: <div data-unsaved-guard><WikiReviewTab bonusAmount={bonusAmount} onOpenCar={selectCar} /></div>,
       },
       {
         key: 'settings',

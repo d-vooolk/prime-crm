@@ -11,6 +11,7 @@ import { recordsApi, RecordOrigin } from '@/api/records.api';
 import { clientsApi } from '@/api/clients.api';
 import { useNotify } from '@/hooks/useNotify';
 import { Record as CrmRecord } from '@/types';
+import { UNSAVED_CLASS } from '@/utils/unsavedInput';
 import { resetViewportShift } from '@/utils/iosViewport';
 import styles from './RecordModal.module.scss';
 
@@ -156,6 +157,8 @@ export const RecordModal: React.FC<Props> = ({
     <Modal
       open={open}
       onCancel={handleClose}
+      // Поля прошлых шагов с экрана ушли, а введённое в них — нет: «Назад» сначала спросит
+      wrapClassName={step > 0 ? UNSAVED_CLASS : undefined}
       maskClosable={false}
       keyboard={false}
       title={editRecord ? 'Редактировать запись' : 'Новая запись'}

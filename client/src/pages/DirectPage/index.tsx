@@ -93,11 +93,19 @@ const DialogItem: React.FC<{ dialog: IgDialog; active: boolean; onClick: () => v
   </button>
 );
 
+/** Недописанные ответы: вышли из диалога свайпом — текст ждёт. Только в памяти, до выхода из аккаунта */
+const unsentText = new Map<string, string>();
+window.addEventListener('prime-crm:logout', () => unsentText.clear());
+
 const Chat: React.FC<{ igUserId: string; onBack: () => void }> = ({ igUserId, onBack }) => {
   const notify = useNotify();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch } = useInstagramDialog(igUserId);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => unsentText.get(igUserId) ?? '');
+  useEffect(() => {
+    if (text) unsentText.set(igUserId, text);
+    else unsentText.delete(igUserId);
+  }, [igUserId, text]);
   const [pending, setPending] = useState<PendingMessage[]>([]);
   // Отправка по очереди: сообщения (и части черновика) уходят клиенту в том порядке, в каком их отправили
   const queueRef = useRef<Promise<void>>(Promise.resolve());

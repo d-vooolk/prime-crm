@@ -235,3 +235,9 @@ h1, h2, h3, h4 {
 }
 
 .print-only { display: none; }
+
+// Окно закрыли свайпом «Назад» (utils/backClose): iPhone уже показал страницу без него,
+// своя анимация закрытия была бы вторым разом
+[data-back-closing] {
+  visibility: hidden !important;
+}

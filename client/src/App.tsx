@@ -15,6 +15,7 @@ import { useUiStore } from '@/store/uiStore';
 import { useAuthStore } from '@/store/authStore';
 import { useAuthSync } from '@/hooks/useAuthSync';
 import { PwaUpdateNotice } from '@/components/PwaUpdateNotice';
+import { BackGuard } from '@/components/BackGuard';
 import { PrintBlockedNotice } from '@/components/PrintBlockedNotice';
 import { queryClient } from '@/lib/queryClient';
 import { canSeeAi, canSeeBookings, canSeeCalls, canSeeContacts, canSeeDirect, canSeeMail, canSeeNotes, canSeePath, canSeeSiteLeads, canSeeTasks } from '@/utils/roles';
@@ -64,6 +65,7 @@ const App: React.FC = () => {
           <QueryErrorReporter />
           <PwaUpdateNotice />
           <PrintBlockedNotice />
+          <BackGuard />
           <ErrorBoundary>
             <BrowserRouter>
               <Suspense fallback={<PageLoader />}>

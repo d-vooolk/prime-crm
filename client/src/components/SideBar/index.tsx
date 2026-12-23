@@ -230,6 +230,7 @@ export const SideBar: React.FC = () => {
       <div
         className={cn(styles.moreOverlay, { [styles.moreOverlayOpen]: moreOpen })}
         onClick={() => setMoreOpen(false)}
+        data-back-close={moreOpen || undefined}
         aria-hidden
       />
       <div className={cn(styles.moreSheet, { [styles.moreSheetOpen]: moreOpen })} aria-hidden={!moreOpen}>

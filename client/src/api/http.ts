@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { returnToOwnAccount } from '@/utils/switchUser';
+import { markInputSaved } from '@/utils/unsavedInput';
 
 const http = axios.create({
   baseURL: '/api',
@@ -19,7 +20,12 @@ http.interceptors.request.use((config) => {
 });
 
 http.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // Сохранили — введённое больше не считается несохранённым. Загрузка файла и правка текста нейросетью формы не сохраняют
+    const { method, data, url } = res.config;
+    if (method && method !== 'get' && !(data instanceof FormData) && !url?.includes('polish')) markInputSaved();
+    return res;
+  },
   (err) => {
     // Отменённый запрос пробрасываем как есть — вызывающий код отличает его через isAbortError
     if (axios.isCancel(err)) return Promise.reject(err);
