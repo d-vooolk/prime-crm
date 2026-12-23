@@ -8,9 +8,13 @@ import { Request, Response } from 'express';
  * (все роли, работает и в облегчённом режиме) — каждый отдаёт только свои типы событий. Шина в памяти: сервер один.
  * Само событие без данных — права проверяет обычный запрос, который страница сделает в ответ
  */
-export type LiveEvent = { type: 'instagram'; igUserId: string } | { type: 'booking' } | { type: 'records' };
+export type LiveEvent = { type: 'instagram'; igUserId: string } | { type: 'booking' } | { type: 'records' }
+  /** Звонок начался, принят или закончился — карточка звонка. saved — изменилась и история («Звонки», счётчик) */
+  | { type: 'call'; saved?: boolean }
+  /** Виртуальную АТС включили или выключили — страницы перечитывают пользователя */
+  | { type: 'telephony' };
 
-const DIRECT_EVENTS: readonly LiveEvent['type'][] = ['instagram', 'booking'];
+const DIRECT_EVENTS: readonly LiveEvent['type'][] = ['instagram', 'booking', 'call', 'telephony'];
 export const RECORDS_EVENTS: readonly LiveEvent['type'][] = ['records'];
 
 const bus = new EventEmitter();

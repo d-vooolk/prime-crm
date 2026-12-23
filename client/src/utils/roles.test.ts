@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ROLES, canDeleteRecord, canEditNote, canEditServicemanRole, canEditTransactions, canEditCapital, canSeeCapital,
+  ROLES, canDeleteRecord, canManageTelephony, canEditNote, canEditServicemanRole, canEditTransactions, canEditCapital, canSeeCapital,
   canSeeCashflow, canSeeDebts, canSeeIncomeRs, canSeeOpportunities, canSeePath, canSeeSalary, getAssignableRoles,
   getRoleLevel, getUserLevel, hasStaffAndCash, isEmployee, isWikiReviewer,
 } from './roles';
@@ -141,5 +141,19 @@ describe('облегчённый режим (после тревожной кн�
     expect(hasStaffAndCash(u(ROLES.MANAGER))).toBe(true);
     expect(canSeeOpportunities(lite(ROLES.MANAGER))).toBe(false);
     expect(canSeeOpportunities(u(ROLES.MANAGER))).toBe(true);
+  });
+});
+
+describe('виртуальная АТС', () => {
+  const on = (role: string, extra = {}) => ({ role, telephony: true, ...extra });
+  it('звонки — менеджер и выше и только пока АТС включена', () => {
+    expect(canSeePath(on(ROLES.MANAGER), '/calls')).toBe(true);
+    expect(canSeePath({ role: ROLES.CREATOR }, '/calls')).toBe(false);
+    expect(canSeePath(on(ROLES.EMPLOYEE), '/calls')).toBe(false);
+    expect(canSeePath(on(ROLES.CREATOR, { lite: true }), '/calls')).toBe(false);
+  });
+  it('включает только Создатель', () => {
+    expect(canManageTelephony({ role: ROLES.CREATOR })).toBe(true);
+    expect(canManageTelephony({ role: ROLES.DIRECTOR })).toBe(false);
   });
 });

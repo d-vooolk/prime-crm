@@ -119,6 +119,7 @@ model ClientSource {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   records   Record[]
+  telephonyNumbers TelephonyNumber[]
 }
 
 enum RecordMediaType {
@@ -580,6 +581,9 @@ model Serviceman {
   inSalaryFund          Boolean                 @default(true)
   // Значок рядом с ФИО в списках выбора исполнителя (сотрудник, администратор, другое)
   badge                 ServicemanBadge?
+  // Логин в виртуальной АТС (Настройки → «Виртуальная АТС»): чей телефон звонит и от кого звонок по клику.
+  // Не уникальный: у нескольких сотрудников может быть один общий логин
+  pbxLogin              String?
   profitPercent         Float                   @default(0)
   birthday              DateTime?
   createdAt             DateTime                @default(now())
@@ -1440,4 +1444,99 @@ model MailSyncState {
   updatedAt   DateTime @updatedAt
 
   @@id([account, mailbox])
+}
+
+// ─── Виртуальная АТС МТС (services/telephony) ───────────────────────
+
+// Подключение и настройки, одна строка. Ключи наружу не отдаются (только последние символы apiKey)
+model TelephonySettings {
+  id                  String    @id @default(cuid())
+  // Выключено — раздела «Звонки», карточки входящего и кнопок звонка нет ни у кого
+  enabled             Boolean   @default(false)
+  enabledAt           DateTime?
+  // Адрес АТС без https:// и ключ для запросов к ней
+  domain              String?
+  apiKey              String?
+  // Ключ, которым АТС подписывает запросы к нам (crm_token) — создаёт CRM
+  crmToken            String?
+  // С какой роли доступны записи разговоров и их разбор
+  recordingsRole      String    @default("Директор")
+  incomingPush        Boolean   @default(true)
+  // Отвечать АТС, что за клиента отвечает приёмщик его последней записи
+  routeToReceptionist Boolean   @default(false)
+  // Разбор разговоров нейросетью (запись уходит в OpenRouter)
+  aiEnabled           Boolean   @default(false)
+  lastSyncAt          DateTime?
+  lastSyncError       String?
+  lastWebhookAt       DateTime?
+}
+
+// Наши номера в АТС: источник клиента и маршрут для нерабочих дней
+model TelephonyNumber {
+  telnum           String        @id
+  name             String?
+  clientSourceId   String?
+  clientSource     ClientSource? @relation(fields: [clientSourceId], references: [id], onDelete: SetNull)
+  // Дополнительный маршрут номера, куда добавляются нерабочие дни из «Согласования»; null — не добавлять
+  closedDayRouteId String?
+  // Какие дни добавила CRM («ГГГГ-ММ-ДД»): чужие особенные дни она не удаляет
+  syncedDays       String[]      @default([])
+  // В какой маршрут они добавлены: выбрали другой — из прежнего удаляются
+  syncedRouteId    String?
+}
+
+enum CallDirection {
+  IN
+  OUT
+}
+
+enum CallStatus {
+  SUCCESS
+  MISSED
+  CANCEL
+  BUSY
+  NOT_AVAILABLE
+  NOT_ALLOWED
+  NOT_FOUND
+}
+
+enum CallAiStatus {
+  PENDING
+  DONE
+  ERROR
+}
+
+// Состоявшийся или пропущенный звонок. Клиент ищется по номеру при чтении: его могут завести позже звонка
+model PhoneCall {
+  id            String        @id @default(cuid())
+  callId        String        @unique
+  direction     CallDirection
+  status        CallStatus
+  // Только цифры (375291234567); пусто — номер скрыт
+  phone         String
+  // Наш номер, на который звонили
+  pbxNumber     String?
+  userLogin     String?
+  userName      String?
+  groupName     String?
+  startedAt     DateTime
+  waitSec       Int           @default(0)
+  durationSec   Int           @default(0)
+  recordUrl     String?
+  rating        Int?
+  campaign      String?
+  // Пропущенный разобран кнопкой, без звонка
+  handledAt     DateTime?
+  handledByName String?
+  aiStatus      CallAiStatus?
+  aiSummary     String?
+  aiNextStep    String?
+  aiTranscript  String?
+  aiCost        Float?
+  // Сколько раз пробовали разобрать: сбой нейросети или запись ещё не готова — повторяем
+  aiAttempts    Int           @default(0)
+  createdAt     DateTime      @default(now())
+
+  @@index([startedAt])
+  @@index([phone, startedAt])
 }

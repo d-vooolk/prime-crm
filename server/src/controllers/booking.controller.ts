@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { bookingService } from '../services/booking.service';
+import { telephonyService } from '../services/telephony.service';
+import { logger } from '../utils/logger';
 import { CLOSED_DAY_RE } from '../services/booking.logic';
 import { parse, optionalText, id, positiveMoney } from '../middleware/validate';
 
@@ -46,6 +48,9 @@ export const bookingController = {
   },
 
   async updateSettings(req: Request, res: Response) {
-    res.json({ data: await bookingService.updateSettings(parse(settingsSchema, req.body)) });
+    const data = parse(settingsSchema, req.body);
+    res.json({ data: await bookingService.updateSettings(data) });
+    // Нерабочие дни — и в график номеров виртуальной АТС, если она включена
+    if (data.closedDays) telephonyService.syncClosedDays().catch(err => logger.warn('АТС: нерабочие дни не обновились', { err }));
   },
 };

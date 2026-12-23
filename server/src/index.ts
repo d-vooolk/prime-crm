@@ -25,6 +25,8 @@ import { sendDueNoteReminders } from './services/noteReminders';
 import { UPLOADS_DIR, ensureUploadDirs, isMailAttachmentPath } from './utils/uploads';
 import { mailService } from './services/mail.service';
 import { instagramAiService } from './services/instagramAi.service';
+import { telephonyService } from './services/telephony.service';
+import { callAnalysisService } from './services/callAnalysis.service';
 import { draftDelayedService } from './services/draftDelayed.service';
 import { resumePanicUploads } from './services/panic.service';
 import { assertEnv, env } from './config/env';
@@ -95,6 +97,15 @@ app.use('/zapis', publicPageRouter);
 
 app.use(errorHandler);
 
+/** Звонки: сверка истории с АТС, затем разбор новых разговоров (если включён) */
+async function syncTelephony() {
+  try {
+    await telephonyService.sync();
+  } finally {
+    await callAnalysisService.runPending();
+  }
+}
+
 /** Фоновая задача: ошибка пишется в лог, но не роняет процесс */
 async function runSafely(name: string, task: () => Promise<unknown>) {
   try {
@@ -136,6 +147,11 @@ app.listen(env.port, async () => {
   void runSafely('ответы нейросети после перезапуска', () => instagramAiService.recover());
   void runSafely('отложенные части черновиков', () => draftDelayedService.recover());
   void runSafely('баланс sms.by', () => smsService.runBalanceCheck());
+  void runSafely('история звонков', async () => {
+    await callAnalysisService.recover();
+    await syncTelephony();
+  });
+  void runSafely('нерабочие дни в АТС', () => telephonyService.syncClosedDays());
 });
 
 // Проверка напоминаний каждые 5 минут
@@ -146,6 +162,9 @@ setInterval(() => void runSafely('SMS-запросы отзыва', () => smsSer
 setInterval(() => void runSafely('баланс sms.by', () => smsService.runBalanceCheck()), 60 * 60 * 1000);
 // Напоминания заметок пушем — проверка каждую минуту
 setInterval(() => void runSafely('напоминания заметок', () => sendDueNoteReminders()), 60 * 1000);
+// Виртуальная АТС: звонки, которые не дошли вебхуком, — каждые 10 минут; нерабочие дни — раз в сутки
+setInterval(() => void runSafely('история звонков', syncTelephony), 10 * 60 * 1000);
+setInterval(() => void runSafely('нерабочие дни в АТС', () => telephonyService.syncClosedDays()), 24 * 60 * 60 * 1000);
 // Фото и видео записей хранятся год — раз в сутки удаляем просроченные
 setInterval(() => void runSafely('очистка старых медиа записей', () => recordMediaService.deleteExpired()), 24 * 60 * 60 * 1000);
 

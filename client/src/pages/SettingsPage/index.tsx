@@ -2,14 +2,14 @@ import React from 'react';
 import { Badge, Button, Card, Grid } from 'antd';
 import {
   AlertOutlined, AppstoreOutlined, ArrowLeftOutlined, BankOutlined, BulbOutlined, CarOutlined,
-  ContactsOutlined, FallOutlined, FileTextOutlined, InboxOutlined, MessageOutlined, RightOutlined,
+  ContactsOutlined, FallOutlined, FileTextOutlined, InboxOutlined, MessageOutlined, PhoneOutlined, RightOutlined,
   RiseOutlined, RobotOutlined, SettingOutlined, ShareAltOutlined, SolutionOutlined, TeamOutlined, ToolOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import cn from 'classnames';
 import { useAuthStore } from '@/store/authStore';
-import { canSeeAi, isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
+import { canManageTelephony, canSeeAi, isEmployee, isLite, isManagerOrAbove } from '@/utils/roles';
 import { useStockLowCount } from '@/hooks/useStock';
 import { useAiQuestionsCount } from '@/hooks/useInstagram';
 import { CarCatalogEditor } from '@/components/CarCatalogEditor';
@@ -27,6 +27,7 @@ import { BasicTab } from './BasicTab';
 import { CompanyTab } from './CompanyTab';
 import { AidProtocolTab } from './AidProtocolTab';
 import { SmsTab } from './SmsTab';
+import { TelephonyTab } from './TelephonyTab';
 import { TemplatesTab } from './TemplatesTab';
 import { OpportunitiesTab } from './OpportunitiesTab';
 import { MissedProfitTab } from './MissedProfitTab';
@@ -141,6 +142,10 @@ export const SettingsPage: React.FC = () => {
             key: 'ai', label: 'Нейросеть', icon: <RobotOutlined />, group: 'Руководителям',
             badge: aiQuestionsCount, children: <AiPage />,
           }]
+          : []),
+        // Подключение и выключатель АТС — только Создатель
+        ...(canManageTelephony(user)
+          ? [{ key: 'telephony', label: 'Виртуальная АТС', icon: <PhoneOutlined />, group: 'Руководителям', children: <TelephonyTab /> }]
           : []),
         { key: 'opportunities', label: 'Открытые возможности', icon: <RiseOutlined />, group: 'Руководителям', children: <OpportunitiesTab /> },
         { key: 'missedProfit', label: 'Упущенная прибыль', icon: <FallOutlined />, group: 'Руководителям', children: <MissedProfitTab /> },

@@ -18,6 +18,7 @@ import bookingRouter from './booking.routes';
 import contactsRouter from './contacts.routes';
 import tasksRouter from './tasks.routes';
 import instagramRouter from './instagram.routes';
+import telephonyRouter from './telephony.routes';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { hiddenInLiteMode } from '../utils/liteMode';
 
@@ -49,5 +50,7 @@ router.use('/contacts', contactsRouter);
 router.use('/tasks', tasksRouter);
 // Переписка в Instagram — клиентские данные, в облегчённом режиме раздела нет
 router.use('/instagram', hiddenInLiteMode, instagramRouter);
+// Звонки клиентов (виртуальная АТС) — в облегчённом режиме раздела нет
+router.use('/telephony', hiddenInLiteMode, telephonyRouter);
 
 export default router;

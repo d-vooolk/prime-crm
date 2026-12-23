@@ -55,7 +55,9 @@ registerRoute(
     && !url.pathname.startsWith('/api/push/')
     // Потоки событий («Директ», расписание) бесконечные — мимо service worker, напрямую в сеть
     && url.pathname !== '/api/instagram/events'
-    && url.pathname !== '/api/records/events',
+    && url.pathname !== '/api/records/events'
+    // Записи разговоров на устройстве не остаются, а звонок «сейчас» из кеша — неправда
+    && !/^\/api\/telephony\/(active$|calls\/[^/]+\/recording$)/.test(url.pathname),
   new NetworkFirst({
     cacheName: API_CACHE,
     // Без таймаута: сохранённое показываем только когда сети нет совсем, а не когда сервер

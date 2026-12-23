@@ -13,6 +13,8 @@ import { hiddenInLiteMode } from '../utils/liteMode';
 import { logger } from '../utils/logger';
 import { parseWebhook, verifySignature } from '../services/instagram.logic';
 import { instagramService } from '../services/instagram.service';
+import { telephonyController } from '../controllers/telephony.controller';
+import { telephonyService } from '../services/telephony.service';
 
 const router = Router();
 
@@ -129,6 +131,19 @@ router.post('/instagram/webhook', (req: Request, res: Response) => {
   }
   instagramService.saveEvents(events)
     .catch(err => logger.error('instagram: не удалось сохранить сообщения', { err }));
+});
+
+// Виртуальная АТС МТС: события звонков, история, имя клиента и оценка. Ключ АТС передаёт в теле
+// (crm_token) — его создаёт CRM и показывает в Настройках → «Виртуальная АТС»
+router.post('/mts/webhook', hiddenInLiteMode, async (req: Request, res: Response) => {
+  const expected = await telephonyService.crmToken();
+  const given = typeof req.body?.crm_token === 'string' ? req.body.crm_token : '';
+  if (!expected || !safeEqual(given, expected)) {
+    logger.warn('АТС: неверный ключ в запросе');
+    res.status(401).json({ error: 'Invalid token' });
+    return;
+  }
+  await telephonyController.webhook(req, res);
 });
 
 export default router;

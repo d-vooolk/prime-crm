@@ -5,6 +5,7 @@ import { ClientWithRecords, Record as CrmRecord, RecordItem } from '@/types';
 import { formatDate, formatTime, formatPrice } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
 import { MessengerLinks } from '@/components/MessengerLinks';
+import { ClientCalls } from '@/components/CallsList/ClientCalls';
 import styles from './ClientHistoryDrawer.module.scss';
 import { nameWithSide } from '@/utils/itemSide';
 
@@ -296,6 +297,8 @@ export const ClientHistoryDrawer: React.FC<Props> = ({
               </div>
             </>
           )}
+
+          <ClientCalls key={client.id} phone={client.phone} className={styles.divider} />
 
           <Divider orientation="left" className={styles.divider}>История визитов</Divider>
           {records.length === 0 ? (

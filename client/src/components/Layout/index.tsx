@@ -12,6 +12,7 @@ import { useWikiPendingCount } from '@/hooks/useWikiPendingCount';
 import { useAppResumeRefresh } from '@/hooks/useAppResume';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 import { useInstagramLive } from '@/hooks/useInstagramLive';
+import { CallPopup } from '@/components/CallPopup';
 import { PushPrompt } from '@/components/PushPrompt';
 import { autoEnablePush } from '@/pwa';
 import { useAuthStore } from '@/store/authStore';
@@ -69,6 +70,10 @@ export const Layout: React.FC = () => {
           </ErrorBoundary>
         </div>
       </main>
+      {/* Сбой карточки звонка не должен закрыть всю CRM */}
+      <ErrorBoundary resetKey={pathname} silent>
+        <CallPopup />
+      </ErrorBoundary>
     </div>
   );
 };

@@ -8,8 +8,9 @@ import { AppDeviceSettings } from '@/components/AppDeviceSettings';
 import { BottomNavSettings } from './BottomNavSettings';
 import { UiScaleSettings } from './UiScaleSettings';
 import { InstagramSettings } from './InstagramSettings';
+import { CallsSettings } from './CallsSettings';
 import { SwitchUserModal } from './SwitchUserModal';
-import { canSeeDirect, isCreatorOrAbove } from '@/utils/roles';
+import { canSeeCalls, canSeeDirect, isCreatorOrAbove } from '@/utils/roles';
 import { returnToOwnAccount } from '@/utils/switchUser';
 import styles from './BasicTab.module.scss';
 
@@ -44,6 +45,7 @@ export const BasicTab: React.FC = () => {
       {isMobile ? <BottomNavSettings /> : <UiScaleSettings />}
       <AppDeviceSettings />
       {canSeeDirect(user) && <InstagramSettings />}
+      {canSeeCalls(user) && <CallsSettings />}
       <div className={styles.footer}>
         <Popconfirm title="Выйти из системы?" onConfirm={handleLogout} okText="Выйти" cancelText="Отмена">
           <Button danger icon={<LogoutOutlined />}>Выйти из системы</Button>

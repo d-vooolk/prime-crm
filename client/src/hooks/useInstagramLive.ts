@@ -4,6 +4,8 @@ import { useAuthStore } from '@/store/authStore';
 import { parseSse } from '@/utils/sse';
 import { instagramKeys } from './useInstagram';
 import { bookingKeys } from './useBooking';
+import { telephonyKeys } from './useTelephony';
+import { authApi } from '@/api/auth.api';
 
 const RETRY_MIN_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
@@ -11,7 +13,7 @@ const RETRY_MAX_MS = 30_000;
 const HIDDEN_RECONNECT_MS = 5_000;
 
 /**
- * Мгновенное обновление «Директа» и «Согласования»: сервер присылает событие (server/src/utils/liveEvents.ts),
+ * Мгновенное обновление «Директа», «Согласования» и звонков: сервер присылает событие (server/src/utils/liveEvents.ts),
  * как только в диалоге или в записях на согласование что-то изменилось, — списки, диалог и счётчики в меню
  * перечитываются сразу, а не по опросу.
  * fetch, а не EventSource: нужен заголовок Authorization. Обрыв — переподключение с паузой; после
@@ -30,7 +32,15 @@ export function useInstagramLive(enabled: boolean) {
     let skipWait = false;
     let hiddenAt: number | null = null;
 
+    /** АТС включили или выключили — меню и кнопки зависят от пользователя */
+    const refreshUser = () => authApi.me()
+      .then(user => { if (!stopped && useAuthStore.getState().token === token) useAuthStore.getState().setUser(user); })
+      // Намеренно молча: останется сохранённый пользователь
+      .catch(() => undefined);
+
     const refreshAll = () => {
+      void refreshUser();
+      qc.invalidateQueries({ queryKey: telephonyKeys.live });
       qc.invalidateQueries({ queryKey: instagramKeys.dialogs });
       qc.invalidateQueries({ queryKey: instagramKeys.unreadCount });
       qc.invalidateQueries({ queryKey: ['instagram', 'dialog'] });
@@ -39,9 +49,18 @@ export function useInstagramLive(enabled: boolean) {
 
     const onEvent = (raw: string) => {
       try {
-        const event = JSON.parse(raw) as { type?: string; igUserId?: string };
+        const event = JSON.parse(raw) as { type?: string; igUserId?: string; saved?: boolean };
         if (event.type === 'booking') {
           qc.invalidateQueries({ queryKey: bookingKeys.all });
+          return;
+        }
+        if (event.type === 'call') {
+          // Пока звонок только идёт, меняется одна карточка; история и счётчик — когда он сохранён
+          qc.invalidateQueries({ queryKey: event.saved ? telephonyKeys.live : telephonyKeys.active });
+          return;
+        }
+        if (event.type === 'telephony') {
+          void refreshUser();
           return;
         }
         if (event.type !== 'instagram' || !event.igUserId) return;

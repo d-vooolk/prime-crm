@@ -10,6 +10,7 @@ import { RECORD_MEDIA_DIR, SITE_LEAD_MEDIA_DIR, UPLOADS_DIR, WIKI_MEDIA_DIR } fr
 import { createPanicEncryptStream, parseHexKey, verifyPanicPin } from '../utils/panicCrypto';
 import { PanicPinGuard } from '../utils/panicPinGuard';
 import { revokeAllSessions } from '../utils/sessionRevocation';
+import { telephonyService } from './telephony.service';
 import { enableLiteMode, markLiteModeOn } from '../utils/liteMode';
 import { startOfDay } from '../utils/date';
 import { isRecordRetained, LITE_MODE_ROLES } from './liteMode.logic';
@@ -53,6 +54,8 @@ export const PANIC_WIPE_TABLES = [
   'InstagramMessage', 'InstagramContact', 'InstagramAiLog',
   // Вопросы нейросети на разбор — ссылаются на диалоги клиентов
   'AiQuestion',
+  // Звонки (номера, записи и разбор разговоров) и подключение к АТС с ключами
+  'PhoneCall', 'TelephonyNumber', 'TelephonySettings',
   // Вики (файлы — в uploads)
   'WikiRevision', 'WikiProduct', 'WikiMedia', 'WikiEntrySection', 'WikiEntry', 'WikiSettings',
 ] as const;
@@ -125,7 +128,7 @@ export async function wipeForLiteMode(tx: DbClient, now: Date): Promise<FilesToR
   await tx.$executeRaw`UPDATE "Record" SET "receptionist" = NULL WHERE "receptionist" = ANY(${removedNames}::text[])`;
   await tx.$executeRaw`UPDATE "RecordItem" SET "servicemanName" = NULL WHERE "servicemanName" = ANY(${removedNames}::text[])`;
   await tx.$executeRaw`DELETE FROM "Serviceman" WHERE "id" = ANY(${removedIds}::text[])`;
-  await tx.$executeRaw`UPDATE "Serviceman" SET "isPerformer" = false, "isReceptionist" = false, "isDefault" = false`;
+  await tx.$executeRaw`UPDATE "Serviceman" SET "isPerformer" = false, "isReceptionist" = false, "isDefault" = false, "pbxLogin" = NULL`;
 
   // Клиенты и машины — только те, что в оставленных записях
   await tx.$executeRaw`DELETE FROM "Car" WHERE "id" NOT IN (SELECT "carId" FROM "Record")`;
@@ -353,6 +356,8 @@ export const panicService = {
     const step = async (name: string, fn: () => Promise<unknown>) => {
       try { await fn(); } catch (err) { logger.error(`panic: ${name}`, { err }); }
     };
+    // Звонки и ключи АТС в памяти; звонок, записанный во время очистки
+    await step('звонки в памяти', () => telephonyService.forgetAll());
     // Старые версии удалённых строк физически убираются с диска
     for (const table of VACUUM_TABLES) {
       await step(`VACUUM ${table}`, () => prisma.$executeRawUnsafe(`VACUUM FULL "${table}"`));

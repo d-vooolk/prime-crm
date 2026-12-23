@@ -19,6 +19,8 @@ export interface PushPayload {
   url?: string;
   /** Уведомления с одинаковым tag заменяют друг друга, а не копятся */
   tag?: string;
+  /** Сколько секунд пуш ещё имеет смысл доставлять (звонок — минуту); по умолчанию 12 часов */
+  ttl?: number;
 }
 
 let configured: boolean | null = null;
@@ -54,7 +56,7 @@ export const pushService = {
   },
 
   /** Отправка на все устройства пользователей. Ошибки не пробрасываются — пуш не должен ломать основное действие */
-  async sendToUsers(userIds: string[], payload: PushPayload) {
+  async sendToUsers(userIds: string[], { ttl, ...payload }: PushPayload) {
     if (!userIds.length || !ensureConfigured()) return;
     const subs = await prisma.pushSubscription.findMany({ where: { userId: { in: [...new Set(userIds)] } } });
     if (!subs.length) return;
@@ -65,7 +67,7 @@ export const pushService = {
     const body = JSON.stringify({ ...payload, url, id });
     await Promise.all(subs.map(async (s) => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: 60 * 60 * 12 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body, { TTL: ttl ?? 60 * 60 * 12 });
       } catch (err) {
         const status = (err as { statusCode?: number }).statusCode;
         // Подписка больше не существует (удалили приложение, отозвали разрешение)

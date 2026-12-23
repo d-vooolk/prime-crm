@@ -6,6 +6,8 @@ interface Props {
   children: React.ReactNode;
   /** При смене ключа (например, адреса страницы) ошибка сбрасывается — можно уйти в другой раздел */
   resetKey?: string;
+  /** Без заглушки: для карточек поверх страницы, без которых можно работать */
+  silent?: boolean;
 }
 
 interface State {
@@ -32,6 +34,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.silent) return null;
     return (
       <div className={styles.root}>
         <Result

@@ -1,11 +1,30 @@
 import React from 'react';
 import { Tooltip } from 'antd';
 import { messengerPhone, telegramHref, viberHref } from '@/utils/messengers';
+import { PhoneOutlined } from '@ant-design/icons';
+import cn from 'classnames';
+import { useAuthStore } from '@/store/authStore';
+import { useMakeCall } from '@/hooks/useTelephony';
+import { canSeeCalls } from '@/utils/roles';
 import styles from './MessengerLinks.module.scss';
 
 interface Props {
   phone: string | null | undefined;
+  /** false — рядом уже есть своя кнопка «Позвонить» */
+  withCall?: boolean;
 }
+
+/** Звонок через АТС — только пока она включена */
+const CallLink: React.FC<{ phone: string }> = ({ phone }) => {
+  const { call, calling } = useMakeCall();
+  return (
+    <Tooltip title="Позвонить через АТС" trigger="hover">
+      <button type="button" className={cn(styles.link, styles.call)} disabled={calling} onClick={() => call(phone)} aria-label="Позвонить через АТС">
+        <PhoneOutlined />
+      </button>
+    </Tooltip>
+  );
+};
 
 /** Бумажный самолётик Telegram */
 const TelegramGlyph: React.FC = () => (
@@ -22,15 +41,17 @@ const ViberGlyph: React.FC = () => (
 );
 
 /**
- * Иконки Telegram и Viber рядом с телефоном клиента — открывают чат с этим номером.
+ * Иконки рядом с телефоном клиента: Telegram и Viber открывают чат, трубка звонит через АТС (если включена).
  * Без обводки, цветом текста темы. На телефоне кнопки крупнее (под палец), подсказки только на компьютере.
  * Клик не всплывает: иконки стоят и в строках/карточках, которые сами открываются по клику.
  */
-export const MessengerLinks: React.FC<Props> = ({ phone }) => {
+export const MessengerLinks: React.FC<Props> = ({ phone, withCall = true }) => {
+  const callsOn = canSeeCalls(useAuthStore(s => s.user));
   const digits = messengerPhone(phone);
   if (!digits) return null;
   return (
     <span className={styles.links} onClick={e => e.stopPropagation()}>
+      {callsOn && withCall && <CallLink phone={digits} />}
       <Tooltip title="Написать в Telegram" trigger="hover">
         {/* Новая вкладка: в установленном приложении ссылка не уводит окно CRM */}
         <a

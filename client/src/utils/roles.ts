@@ -28,6 +28,8 @@ export interface RoleSubject {
   isMaster?: boolean;
   /** Облегчённый режим после тревожной кнопки (AuthUser.lite) */
   lite?: boolean;
+  /** Включена виртуальная АТС (AuthUser.telephony) */
+  telephony?: boolean;
 }
 
 type Subject = RoleSubject | null | undefined;
@@ -108,6 +110,12 @@ export const canSeeDirect = (u: Subject) => !isLite(u) && isManagerOrAbove(u);
 /** «Нейросеть» в настройках (настройки бота, вопросы на разбор, прайс стёкол) — те же, кто видит «Директ» */
 export const canSeeAi = canSeeDirect;
 
+// ─── Звонки (виртуальная АТС) ──────────────────────
+/** Раздел, карточка звонка и кнопки — пока АТС включена, менеджер и выше (routes/telephony.routes.ts) */
+export const canSeeCalls = (u: Subject) => !!u?.telephony && !isLite(u) && isManagerOrAbove(u);
+/** Подключить, включить и выключить АТС может только Создатель */
+export const canManageTelephony = (u: Subject) => !isLite(u) && isCreatorOrAbove(u);
+
 // ─── Задания и контакты ────────────────────────────
 /**
  * Задания друг другу — у всех. Кому можно поставить, решает сервер (tasks.service assigneeRolesFor):
@@ -130,6 +138,7 @@ export const canSeePath = (u: Subject, path: string) => {
   if (path === '/leads') return canSeeSiteLeads(u);
   if (path === '/bookings') return canSeeBookings(u);
   if (path === '/direct') return canSeeDirect(u);
+  if (path === '/calls') return canSeeCalls(u);
   if (path === '/tasks') return canSeeTasks(u);
   if (path === '/contacts') return canSeeContacts(u);
   return !isEmployee(u) || EMPLOYEE_ALLOWED_PATHS.includes(path);

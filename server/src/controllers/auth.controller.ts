@@ -7,6 +7,7 @@ import { parse } from '../middleware/validate';
 import { env } from '../config/env';
 import type { AuthPayload } from '../middleware/auth.middleware';
 import { isLiteMode } from '../utils/liteMode';
+import { telephonyService } from '../services/telephony.service';
 import { phoneLoginService } from '../services/phoneLogin.service';
 import { impersonationService } from '../services/impersonation.service';
 
@@ -34,14 +35,15 @@ export const authController = {
     const data = parse(verifySchema, req.body);
     const { account } = await phoneLoginService.verify(data.phone, data.code, req.ip || 'unknown');
     const lite = await isLiteMode();
+    const telephony = await telephonyService.isEnabled();
     if (account.kind === 'master') {
-      res.json({ data: { token: signToken(MASTER_USER), user: { ...MASTER_USER, lite } } });
+      res.json({ data: { token: signToken(MASTER_USER), user: { ...MASTER_USER, lite, telephony } } });
       return;
     }
     const s = account.serviceman;
     const token = signToken({ id: s.id, email: s.email ?? '', name: s.name, role: s.role || undefined, isMaster: false });
     res.json({
-      data: { token, user: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite } },
+      data: { token, user: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite, telephony } },
     });
   },
 
@@ -57,26 +59,28 @@ export const authController = {
     res.json({
       data: {
         token,
-        user: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite: await isLiteMode(), impersonatedBy },
+        user: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite: await isLiteMode(), telephony: await telephonyService.isEnabled(), impersonatedBy },
       },
     });
   },
 
   /**
    * Актуальные данные пользователя из базы — клиент обновляет по ним роль и имя.
-   * lite — облегчённый режим после тревожной кнопки: клиент прячет скрытые разделы
+   * lite — облегчённый режим после тревожной кнопки: клиент прячет скрытые разделы.
+   * telephony — включена виртуальная АТС: раздел «Звонки» и кнопки звонка
    */
   async me(req: Request, res: Response) {
     const user = req.user!;
     const lite = await isLiteMode();
+    const telephony = await telephonyService.isEnabled();
     if (user.isMaster) {
-      res.json({ data: { ...MASTER_USER, lite } });
+      res.json({ data: { ...MASTER_USER, lite, telephony } });
       return;
     }
     const s = await prisma.serviceman.findUnique({ where: { id: user.id } });
     if (!s) throw new AppError('Пользователь не найден', 401);
     res.json({
-      data: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite, impersonatedBy: user.impersonatedBy },
+      data: { id: s.id, name: s.name, email: s.email ?? '', role: s.role, isMaster: false, lite, telephony, impersonatedBy: user.impersonatedBy },
     });
   },
 };
