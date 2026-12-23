@@ -56,7 +56,7 @@ const sectionFieldSchema = z.object({ sectionId: sectionIdSchema });
 
 export const wikiVdfController = {
   async entries(_req: Request, res: Response) {
-    res.json({ data: await wikiService.listEntries({ hideAi: true }) });
+    res.json({ data: await wikiService.listEntries() });
   },
 
   async sections(_req: Request, res: Response) {

@@ -276,28 +276,31 @@ export const wikiService = {
   },
 
   /**
-   * Заполненные карточки — для списка «что уже есть в вики», недавно изменённые сверху.
-   * hideAi — для оптовиков vdf.by: карточка только с разделом «Для нейросети» для них пустая
+   * Заполненные карточки — для списка «что уже есть в вики» и зелёных пометок, недавно изменённые сверху.
+   * Заполнена — есть текст, файлы или товары. Раздел «Для нейросети» не считается:
+   * это заметки для бота, а не информация для мастеров
    */
-  async listEntries(opts: { hideAi?: boolean } = {}) {
+  async listEntries() {
+    const published = { revisionId: null, OR: [{ sectionId: null }, { section: { forAi: false } }] };
     const entries = await prisma.wikiEntry.findMany({
       orderBy: [{ updatedAt: 'desc' }, { markName: 'asc' }, { modelName: 'asc' }],
       select: {
         id: true, markId: true, modelId: true, generationId: true,
         markName: true, modelName: true, generationName: true,
         updatedAt: true, updatedByName: true,
-        _count: { select: { media: { where: { revisionId: null } } } },
+        _count: { select: { media: { where: published }, products: { where: published } } },
         content: true,
-        sections: { select: { content: true, section: { select: { forAi: true } } } },
+        sections: { where: { section: { forAi: false } }, select: { content: true } },
       },
     });
     return entries
       .map(({ content, sections, _count, ...e }) => ({
         ...e,
         mediaCount: _count.media,
-        hasText: !!content.trim() || sections.some(s => !(opts.hideAi && s.section.forAi) && s.content.trim()),
+        hasText: !!content.trim() || sections.some(s => s.content.trim()),
+        productCount: _count.products,
       }))
-      .filter(e => e.hasText || e.mediaCount > 0);
+      .filter(e => e.hasText || e.mediaCount > 0 || e.productCount > 0);
   },
 
   /** baseContent — текст, с которого автор начал править: раздел с тех пор изменили — 409, чужое не затираем */

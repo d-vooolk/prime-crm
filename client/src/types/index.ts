@@ -572,6 +572,7 @@ export interface WikiEntrySummary extends WikiKey {
   updatedAt: string;
   updatedByName?: string | null;
   mediaCount: number;
+  productCount: number;
   hasText: boolean;
 }
 
