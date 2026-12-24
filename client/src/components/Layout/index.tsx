@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { SideBar } from '@/components/SideBar';
 import { BirthdayBanner } from '@/components/BirthdayBanner';
@@ -13,6 +13,7 @@ import { useAppResumeRefresh } from '@/hooks/useAppResume';
 import { useNotificationNavigation } from '@/hooks/useNotificationNavigation';
 import { useInstagramLive } from '@/hooks/useInstagramLive';
 import { CallPopup } from '@/components/CallPopup';
+import { PullToRefresh } from '@/components/PullToRefresh';
 import { PushPrompt } from '@/components/PushPrompt';
 import { autoEnablePush } from '@/pwa';
 import { useAuthStore } from '@/store/authStore';
@@ -37,6 +38,7 @@ function useResetDocumentScroll() {
 export const Layout: React.FC = () => {
   const { pathname } = useLocation();
   const user = useAuthStore(s => s.user);
+  const pageRef = useRef<HTMLDivElement>(null);
   useNotesNotifications(canSeeNotes(user));
   useWikiPendingCount();
   useResetDocumentScroll();
@@ -61,7 +63,8 @@ export const Layout: React.FC = () => {
         <OfflineBanner />
         <PushPrompt />
         <BirthdayBanner />
-        <div className={styles.pageContent} data-page-scroll>
+        <PullToRefresh containerRef={pageRef} />
+        <div ref={pageRef} className={styles.pageContent} data-page-scroll>
           {/* Своя граница ошибок и Suspense у контента: меню остаётся на месте, а при переходе в другой раздел ошибка сбрасывается */}
           <ErrorBoundary resetKey={pathname}>
             <Suspense fallback={<PageLoader />}>

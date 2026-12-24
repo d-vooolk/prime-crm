@@ -734,7 +734,15 @@ export interface SourceStatsRow {
   newClients: number;
 }
 
+/** Гарантии за период: по гарантийной услуге или источнику «Гарантия», без отменённых */
+export interface WarrantyBreakdown {
+  count: number;
+  closed: number;
+  active: number;
+}
+
 export interface SourceStats {
+  warranties: WarrantyBreakdown;
   from: string;
   to: string;
   sources: SourceStatsRow[];

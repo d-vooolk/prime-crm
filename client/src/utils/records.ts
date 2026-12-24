@@ -25,13 +25,18 @@ export function recordStage(r: Pick<Record, 'status' | 'readyAt'>): RecordStage 
   return r.status === 'ACTIVE' && r.readyAt ? 'READY' : r.status;
 }
 
-const DAY_ORDER: globalThis.Record<Record['status'], number> = { ACTIVE: 0, CLOSED: 1, CANCELLED: 2 };
+const STAGE_ORDER: globalThis.Record<RecordStage, number> = { ACTIVE: 0, READY: 1, CLOSED: 2, CANCELLED: 3 };
 
-/** Столбец дня в расписании: активные, под ними закрытые, в самом низу отменённые; внутри — по времени записи */
-export function sortDayRecords<T extends Pick<Record, 'status' | 'scheduledAt'>>(records: T[]): T[] {
+/** Столбец дня в расписании: активные, готовые к выдаче, закрытые, в самом низу отменённые; внутри — по времени записи */
+export function sortDayRecords<T extends Pick<Record, 'status' | 'scheduledAt' | 'readyAt'>>(records: T[]): T[] {
   return [...records].sort((a, b) =>
-    DAY_ORDER[a.status] - DAY_ORDER[b.status]
+    STAGE_ORDER[recordStage(a)] - STAGE_ORDER[recordStage(b)]
     || new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+}
+
+/** Столбец «Незавершённые»: готовые к выдаче — под активными, внутри — порядок сервера (новые сверху) */
+export function sortIncomplete<T extends Pick<Record, 'status' | 'readyAt'>>(records: T[]): T[] {
+  return [...records].sort((a, b) => STAGE_ORDER[recordStage(a)] - STAGE_ORDER[recordStage(b)]);
 }
 
 /** Сумма столбца расписания: остаток к оплате по активным записям, кроме тех, у кого включено «Скрыть сумму» */

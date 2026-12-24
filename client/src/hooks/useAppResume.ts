@@ -15,7 +15,8 @@ const listeners = new Set<() => void>();
 let hiddenAt: number | null = null;
 let started = false;
 
-function emit() {
+/** Перечитать данные страниц, как при возврате в приложение */
+export function emitAppResume() {
   listeners.forEach(listener => listener());
 }
 
@@ -30,9 +31,9 @@ function start() {
     }
     const resumed = isLongEnoughHidden(hiddenAt, Date.now());
     hiddenAt = null;
-    if (resumed) emit();
+    if (resumed) emitAppResume();
   });
-  window.addEventListener('online', emit);
+  window.addEventListener('online', emitAppResume);
 }
 
 /** Вызвать callback при возврате в приложение. Сам callback может меняться между рендерами */

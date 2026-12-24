@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Form, Select, DatePicker, Row, Col } from 'antd';
+import { Form, Select, Row, Col } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { ClientSource, Serviceman } from '@/types';
 import { useClientSources, useServicemen } from '@/hooks/useReferenceData';
@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { hasStaffAndCash } from '@/utils/roles';
 import { DEFAULT_WARRANTY, WARRANTY_OPTIONS } from '@/utils/print/warranty';
 import { RecordFormData } from '../../types';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { renderServicemanOption, servicemanLabelRender, toServicemanOption } from '@/components/ServicemanBadge';
 import styles from './ScheduleFields.module.scss';
 

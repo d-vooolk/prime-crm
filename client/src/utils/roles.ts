@@ -81,7 +81,6 @@ export const hasStaffAndCash = (u: Subject) => !isLite(u);
 export const canDeleteRecord = (u: Subject) => !!u?.isMaster || u?.role === ROLES.CREATOR;
 
 // ─── Заметки ───────────────────────────────────────
-export const isNotesCreator = isCreatorOrAbove;
 export const canSeeNotes = isCreatorOrAbove;
 /** Править заметку: Создатель/мастер, автор заметки или любой руководитель */
 export const canEditNote = (u: (RoleSubject & { id?: string }) | null | undefined, authorId?: string | null) =>

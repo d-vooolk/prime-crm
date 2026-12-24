@@ -11,6 +11,7 @@ import { wikiApi } from '@/api/wiki.api';
 import { WikiKey, WikiReviewNote, WikiRevision } from '@/types';
 import { useWikiStore } from '@/store/wikiStore';
 import { useNotify } from '@/hooks/useNotify';
+import { useOnPullRefresh } from '@/utils/pullRefresh';
 import { formatPrice } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
 import { WikiPhotoGallery } from './WikiPhotoGallery';
@@ -407,6 +408,7 @@ export const WikiReviewTab: React.FC<Props> = ({ bonusAmount, onOpenCar }) => {
   }, [status, refreshPendingCount]);
 
   useEffect(load, [load]);
+  useOnPullRefresh(load);
 
   return (
     <div className={styles.section}>

@@ -1,6 +1,8 @@
 import { prisma } from '../prisma/client';
 import { parseDay, nextDay } from '../utils/date';
 import { revenueOperations } from './accounting/stats.service';
+import { warrantyService } from './accounting/warranty.service';
+import { firstVisitTimes } from './firstVisits';
 
 type Period = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
@@ -159,7 +161,8 @@ export const analyticsService = {
    * Каналы привлечения за период [from; to] (даты записи, включительно).
    * По каждому источнику: записи, отмены, закрытые сделки, конверсия, выручка, средний чек,
    * клиенты и новые клиенты (у кого это первая запись вообще). Плюс помесячная динамика и
-   * расходы на рекламу за период (категории затрат со словом «реклам») — для цены нового клиента.
+   * расходы на рекламу за период (категории затрат со словом «реклам») — для цены нового клиента,
+   * и гарантии периода по тому же правилу, что в статистике сотрудников (warranty.service).
    */
   async getSourceStats(fromStr: string, toStr: string) {
     const from = parseDay(fromStr);
@@ -174,11 +177,7 @@ export const analyticsService = {
     });
 
     // Первая запись каждого клиента из периода — по всей истории, а не только внутри периода
-    const clientIds = [...new Set(records.map(r => r.clientId))];
-    const firstRecords = clientIds.length
-      ? await prisma.record.groupBy({ by: ['clientId'], where: { clientId: { in: clientIds }, importKey: null }, _min: { scheduledAt: true } })
-      : [];
-    const firstVisit = new Map(firstRecords.map(f => [f.clientId, f._min.scheduledAt?.getTime()]));
+    const firstVisit = await firstVisitTimes(records.map(r => r.clientId));
 
     type Row = {
       source: string; records: number; cancelled: number; closed: number; revenue: number;
@@ -247,6 +246,7 @@ export const analyticsService = {
     const newClientsTotal = sources.reduce((s, r) => s + r.newClients, 0);
 
     return {
+      warranties: await warrantyService.breakdown(from, to),
       from: fromStr,
       to: toStr,
       sources,

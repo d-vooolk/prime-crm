@@ -1,4 +1,5 @@
 @use 'theme';
+@use 'calendar';
 @use 'variables' as *;
 
 // Montserrat — фирменный шрифт prime-auto.by (те же файлы, что у страницы записи для клиента)
@@ -171,12 +172,6 @@ h1, h2, h3, h4 {
 }
 
 .ant-steps-item-process > .ant-steps-item-container > .ant-steps-item-icon > .ant-steps-icon {
-  color: var(--color-on-accent) !important;
-}
-
-.ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner,
-.ant-picker-cell-in-view.ant-picker-cell-range-start .ant-picker-cell-inner,
-.ant-picker-cell-in-view.ant-picker-cell-range-end .ant-picker-cell-inner {
   color: var(--color-on-accent) !important;
 }
 

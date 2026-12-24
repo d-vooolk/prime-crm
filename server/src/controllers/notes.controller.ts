@@ -9,22 +9,14 @@ function isCreator(req: Request): boolean {
 
 export const notesController = {
   async getAll(req: Request, res: Response) {
-    const requesterId = req.user!.id;
-    const canViewAll = isCreator(req);
-    const targetId = (canViewAll && req.query.servicemanId)
-      ? String(req.query.servicemanId)
-      : requesterId;
     const archive = req.query.archive === 'true';
-    const notes = await notesService.getAll(targetId, archive);
+    const notes = await notesService.getAll(req.user!.id, archive);
     res.json({ data: notes });
   },
 
   async create(req: Request, res: Response) {
-    const requesterId = req.user!.id;
-    const creator = isCreator(req);
-    const { text, date, allDay, time, repeat, project, servicemanId } = req.body;
-    const targetServicemanId = (creator && servicemanId) ? servicemanId : requesterId;
-    const note = await notesService.create(targetServicemanId, {
+    const { text, date, allDay, time, repeat, project } = req.body;
+    const note = await notesService.create(req.user!.id, {
       text,
       date: date ?? null,
       allDay: allDay ?? true,

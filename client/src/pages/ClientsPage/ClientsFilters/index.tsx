@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AutoComplete, Badge, Button, DatePicker, Input, Select } from 'antd';
+import { AutoComplete, Badge, Button, Input, Select } from 'antd';
 import {
   SearchOutlined, PhoneOutlined, CarOutlined, FilterOutlined, CloseOutlined,
 } from '@ant-design/icons';
@@ -7,6 +7,7 @@ import MaskedInput from 'antd-mask-input';
 import { clientsApi } from '@/api/clients.api';
 import type { Client } from '@/types';
 import { useCarBrands, useServiceCategories } from '@/hooks/useReferenceData';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { getPeriodPresets, yearsLabel } from '../clientsHelpers';
 import { useCarModelOptions } from '../useCarModelOptions';
 import type { ClientsFilterState } from '../useClientsFilter';
@@ -97,7 +98,6 @@ export const ClientsFilters: React.FC<Props> = ({ f, isMobile, onSelectClient })
         format="DD.MM.YYYY"
         presets={periodPresets}
         placeholder={['Период с', 'по']}
-        inputReadOnly={isMobile}
         className={styles.field}
       />
     </>

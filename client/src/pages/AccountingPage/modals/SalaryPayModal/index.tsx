@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, DatePicker, Form, InputNumber, Modal, Select, Switch } from 'antd';
+import { Button, Form, InputNumber, Modal, Select, Switch } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { accountingApi, SalaryData } from '@/api/accounting.api';
 import { formatPrice } from '@/utils/formatters';
 import { roundSalaryAmount, SALARY_ROUND_STEP } from '@/utils/salary';
 import { useNotify } from '@/hooks/useNotify';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useInvalidateAccounting } from '../../hooks/useAccountingData';
 import { personOptions, usePersons } from '../../hooks/usePersons';
 import { cashAfterCardChange, parseAmount } from '../../utils';

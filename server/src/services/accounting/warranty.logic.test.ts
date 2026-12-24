@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { warrantyMonths, warrantyRange, warrantyRating, warrantyServicemen } from './warranty.logic';
+import { warrantyBreakdown, warrantyMonths, warrantyRange, warrantyRating, warrantyServicemen } from './warranty.logic';
 
 const service = { customPercent: null };
 const item = (servicemanName: string | null, warrantyServiceman: string | null = null, servicemanSplit: unknown = null) =>
   ({ servicemanName, warrantyServiceman, servicemanSplit, netProfit: 0, service });
-const visit = (date: string, ...servicemen: string[]) => ({ closedAt: new Date(date), servicemen });
+const visit = (date: string, ...servicemen: string[]) => ({ date: new Date(date), closed: true, servicemen });
 
 describe('warrantyServicemen', () => {
   it('гарантию сделал другой — засчитывается указанному в «Чья гарантия»', () => {
@@ -36,6 +36,19 @@ describe('warrantyRating', () => {
   });
 });
 
+describe('warrantyBreakdown', () => {
+  it('закрытые и в работе; конец периода не входит', () => {
+    const visits = [
+      visit('2026-12-01T00:00', 'Иван'),
+      { ...visit('2026-12-24T10:00'), closed: false },
+      visit('2026-12-31T23:00', 'Пётр'),
+      visit('2027-01-01T00:00', 'Иван'), visit('2026-11-30T23:59', 'Иван'),
+    ];
+    expect(warrantyBreakdown(visits, new Date(2026, 11, 1), new Date(2027, 0, 1)))
+      .toEqual({ count: 3, closed: 2, active: 1 });
+  });
+});
+
 describe('warrantyMonths', () => {
   it('заполняет пустые месяцы через границу года', () => {
     expect(warrantyMonths([visit('2025-11-13T10:00', 'Иван'), visit('2025-11-20T10:00', 'Иван')], new Date('2026-01-05T10:00'))).toEqual([
@@ -49,6 +62,11 @@ describe('warrantyMonths', () => {
 });
 
 describe('warrantyRange', () => {
+  it('неделя в воскресенье — с понедельника по это воскресенье', () => {
+    const { from, to } = warrantyRange('week', new Date(2026, 11, 27, 15));
+    expect([from, to]).toEqual([new Date(2026, 11, 21), new Date(2026, 11, 28)]);
+  });
+
   it('прошлый месяц в январе — декабрь прошлого года', () => {
     const { from, to } = warrantyRange('prevMonth', new Date(2026, 0, 10));
     expect([from, to]).toEqual([new Date(2025, 11, 1), new Date(2026, 0, 1)]);

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { DatePicker, Empty, Spin, Table } from 'antd';
+import { Empty, Spin, Table } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { LoadError } from '@/components/Shared/LoadError';
 import { useCallsAnalytics } from '@/hooks/useTelephony';
 import { formatCallDuration } from '@/utils/calls';
@@ -22,7 +23,6 @@ export const CallsAnalytics: React.FC = () => {
         value={period}
         allowClear={false}
         format="DD.MM.YYYY"
-        inputReadOnly
         onChange={v => { if (v?.[0] && v[1]) setPeriod([v[0], v[1]]); }}
         presets={[
           { label: 'Сегодня', value: [dayjs(), dayjs()] },

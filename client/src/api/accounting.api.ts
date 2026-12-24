@@ -1,6 +1,6 @@
 import type { Period } from './analytics.api';
 import http from './http';
-import { CashTransaction, CapitalTransaction, Currency, CurrencyRates } from '@/types';
+import { CashTransaction, CapitalTransaction, Currency, CurrencyRates, WarrantyBreakdown } from '@/types';
 
 export interface CashMonthData {
   income: CashTransaction[];
@@ -345,7 +345,7 @@ export type WarrantyPeriod = 'month' | 'prevMonth' | 'quarter' | 'year' | 'all';
 
 export interface WarrantyMonth { year: number; month: number; count: number }
 
-export interface WarrantySummary { count: number; months: WarrantyMonth[] }
+export interface WarrantySummary extends WarrantyBreakdown { months: WarrantyMonth[] }
 
 export interface WarrantyAntiLeader { name: string; place: number; count: number }
 

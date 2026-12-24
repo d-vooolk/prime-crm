@@ -88,13 +88,21 @@ export function useEmployeeSalaries(onlyName?: string) {
   const [salaries, setSalaries] = useState<Record<string, SalaryData>>({});
   const [histories, setHistories] = useState<Record<string, SalaryHistoryItem[]>>({});
   const [loading, setLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  // Фоновое обновление: карточки остаются на месте, пока грузятся свежие цифры
+  const silentRef = useRef(false);
+  useOnAppResume(() => {
+    silentRef.current = true;
+    setReloadKey(k => k + 1);
+  });
   // Сотрудники, по которым не удалось загрузить зарплату
   const [failedNames, setFailedNames] = useState<string[]>([]);
 
   useEffect(() => {
     if (!employees.length) return;
     let cancelled = false;
-    setLoading(true);
+    if (!silentRef.current) setLoading(true);
+    silentRef.current = false;
     // Тот же расчётный период, что и в бухгалтерии: с 25-го числа идёт следующий месяц
     const current = effectiveSalaryMonth();
     const year = current.year();
@@ -122,7 +130,7 @@ export function useEmployeeSalaries(onlyName?: string) {
     });
 
     return () => { cancelled = true; };
-  }, [employees]);
+  }, [employees, reloadKey]);
 
   return {
     employees,

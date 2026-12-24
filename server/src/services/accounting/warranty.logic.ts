@@ -1,15 +1,23 @@
 import { dealServicemen } from './salaryCalc';
 
 /**
- * Гарантийные возвраты — закрытые записи с гарантийной услугой (Service.isWarranty).
+ * Гарантии — неотменённые записи с гарантийной услугой (Service.isWarranty) или с источником «Гарантия».
  * Засчитываются тому, кто делал автомобиль, даже если саму гарантию сделал другой.
  */
 export interface WarrantyVisit {
-  closedAt: Date;
+  /** Дата закрытия, а пока запись активна — дата записи */
+  date: Date;
+  closed: boolean;
   servicemen: string[];
 }
 
-export type WarrantyPeriod = 'month' | 'prevMonth' | 'quarter' | 'year' | 'all';
+export interface WarrantyBreakdown {
+  count: number;
+  closed: number;
+  active: number;
+}
+
+export type WarrantyPeriod = 'day' | 'week' | 'month' | 'prevMonth' | 'quarter' | 'year' | 'all';
 
 export interface MonthCount { year: number; month: number; count: number }
 
@@ -31,13 +39,25 @@ export function warrantyServicemen(
 export function warrantyRange(period: WarrantyPeriod, now: Date): { from: Date; to: Date } {
   const y = now.getFullYear();
   const m = now.getMonth();
+  const d = now.getDate();
+  // Неделя — с понедельника (getDay() у воскресенья — 0)
+  const monday = d - ((now.getDay() + 6) % 7);
   switch (period) {
+    case 'day': return { from: new Date(y, m, d), to: new Date(y, m, d + 1) };
+    case 'week': return { from: new Date(y, m, monday), to: new Date(y, m, monday + 7) };
     case 'month': return { from: new Date(y, m, 1), to: new Date(y, m + 1, 1) };
     case 'prevMonth': return { from: new Date(y, m - 1, 1), to: new Date(y, m, 1) };
     case 'quarter': return { from: new Date(y, Math.floor(m / 3) * 3, 1), to: new Date(y, Math.floor(m / 3) * 3 + 3, 1) };
     case 'year': return { from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1) };
     case 'all': return { from: new Date(0), to: new Date(y + 1, 0, 1) };
   }
+}
+
+/** Сколько гарантий в периоде [from; to): закрытые и в работе */
+export function warrantyBreakdown(visits: WarrantyVisit[], from: Date, to: Date): WarrantyBreakdown {
+  const inPeriod = visits.filter(v => v.date >= from && v.date < to);
+  const closed = inPeriod.filter(v => v.closed).length;
+  return { count: inPeriod.length, closed, active: inPeriod.length - closed };
 }
 
 /** Антирейтинг: у кого больше гарантий; поровну — выше тот, к кому вернулись позже. Без гарантий в список не попадают */
@@ -48,7 +68,7 @@ export function warrantyRating(visits: WarrantyVisit[], names: string[]): { name
     for (const name of v.servicemen) {
       if (!allowed.has(name)) continue;
       const s = stats.get(name) ?? { count: 0, last: 0 };
-      stats.set(name, { count: s.count + 1, last: Math.max(s.last, v.closedAt.getTime()) });
+      stats.set(name, { count: s.count + 1, last: Math.max(s.last, v.date.getTime()) });
     }
   }
   return [...stats]
@@ -61,7 +81,7 @@ export function warrantyMonths(visits: WarrantyVisit[], now: Date): MonthCount[]
   if (!visits.length) return [];
   const index = (d: Date) => d.getFullYear() * 12 + d.getMonth();
   const counts = new Map<number, number>();
-  for (const v of visits) counts.set(index(v.closedAt), (counts.get(index(v.closedAt)) ?? 0) + 1);
+  for (const v of visits) counts.set(index(v.date), (counts.get(index(v.date)) ?? 0) + 1);
   const months: MonthCount[] = [];
   const last = Math.max(index(now), ...counts.keys());
   for (let i = Math.min(...counts.keys()); i <= last; i++) {

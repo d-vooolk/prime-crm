@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Button, Checkbox, DatePicker, Tag } from 'antd';
+import { Button, Checkbox, Tag } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { bookingApi } from '@/api/booking.api';
 import { useBookingSettings, useInvalidateBooking } from '@/hooks/useBooking';
 import { useNotify } from '@/hooks/useNotify';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { actualClosedDays, closedDayLabel, closedDayValue } from '../closedDays.utils';
 import styles from './ClosedDays.module.scss';
 

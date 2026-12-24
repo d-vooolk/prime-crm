@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Col, DatePicker, Empty, Row, Statistic, Table, Tooltip as AntTooltip } from 'antd';
+import { Card, Col, Empty, Row, Statistic, Table, Tooltip as AntTooltip } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import dayjs, { Dayjs } from 'dayjs';
 import { analyticsApi } from '@/api/analytics.api';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { LoadError } from '@/components/Shared/LoadError';
 import { useCssVars } from '@/hooks/useCssVars';
 import type { SourceStatsRow } from '@/types';
@@ -120,6 +121,25 @@ export const SourcesTab: React.FC<Props> = ({ canSeeRevenue }) => {
         </Col>
       </Row>
 
+      <Card
+        size="small"
+        loading={isLoading}
+        title={(
+          <span>
+            Гарантии за период{' '}
+            <AntTooltip title="Записи с гарантийной услугой или источником «Гарантия», без отменённых. Так же считает статистика сотрудников: закрытые — по дате закрытия, активные — по дате записи">
+              <QuestionCircleOutlined />
+            </AntTooltip>
+          </span>
+        )}
+      >
+        <div className={styles.warranties}>
+          <Statistic title="Всего" value={data?.warranties.count ?? 0} />
+          <Statistic title="Закрыто" value={data?.warranties.closed ?? 0} />
+          <Statistic title="В работе" value={data?.warranties.active ?? 0} />
+        </div>
+      </Card>
+
       <Card size="small" title="Записи по месяцам и каналам" className={styles.card}>
         {chartData.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет записей за период" />
@@ -157,8 +177,13 @@ export const SourcesTab: React.FC<Props> = ({ canSeeRevenue }) => {
               </span>
             ),
           },
-          { title: 'Записей', dataIndex: 'records', key: 'records', width: 90, sorter: (a, b) => a.records - b.records },
-          { title: 'Новых клиентов', dataIndex: 'newClients', key: 'newClients', width: 130, sorter: (a, b) => a.newClients - b.newClients },
+          {
+            title: <AntTooltip title="Все записи канала, вместе с отменёнными">Записей</AntTooltip>, dataIndex: 'records', key: 'records', width: 90, sorter: (a, b) => a.records - b.records,
+          },
+          {
+            title: <AntTooltip title="Клиенты, у которых это первая запись — с учётом визитов из старой программы">Новых клиентов</AntTooltip>,
+            dataIndex: 'newClients', key: 'newClients', width: 130, sorter: (a, b) => a.newClients - b.newClients,
+          },
           { title: 'Закрыто', dataIndex: 'closed', key: 'closed', width: 90 },
           { title: 'Отменено', dataIndex: 'cancelled', key: 'cancelled', width: 100 },
           {

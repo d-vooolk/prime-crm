@@ -29,10 +29,9 @@ export interface NoteFormValues {
 
 /**
  * Форма → тело запроса. Время и повтор имеют смысл только при заданной дате,
- * время — только если заметка не на весь день. servicemanId — когда Создатель
- * пишет заметку сотруднику.
+ * время — только если заметка не на весь день.
  */
-export function buildNotePayload(values: NoteFormValues, servicemanId?: string | null): NotePayload {
+export function buildNotePayload(values: NoteFormValues): NotePayload {
   const hasDate = !!values.date;
   const isAllDay = values.allDay ?? true;
   return {
@@ -42,6 +41,5 @@ export function buildNotePayload(values: NoteFormValues, servicemanId?: string |
     time: hasDate && !isAllDay && values.time ? values.time.format('HH:mm') : null,
     repeat: hasDate && values.hasRepeat && values.repeat ? values.repeat : null,
     project: values.project ?? 'CRM',
-    ...(servicemanId ? { servicemanId } : {}),
   };
 }

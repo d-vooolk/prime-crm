@@ -94,10 +94,6 @@ export const EmployeeModal: React.FC<Props> = ({ employee, salary, history, miss
             </Col>
           </Row>
 
-          {missed && missed.items.length > 0 && (
-            <MissedWikiCard amount={missed.amount} bonus={missed.bonus} items={missed.items} />
-          )}
-
           <WarrantyStats servicemanName={employee.name} />
 
           {history.length > 1 ? (
@@ -125,6 +121,10 @@ export const EmployeeModal: React.FC<Props> = ({ employee, salary, history, miss
             </Card>
           ) : (
             <div className={styles.noChart}>Недостаточно данных для графика</div>
+          )}
+
+          {missed && missed.items.length > 0 && (
+            <MissedWikiCard amount={missed.amount} bonus={missed.bonus} items={missed.items} />
           )}
         </div>
       )}

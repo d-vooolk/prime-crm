@@ -1,8 +1,9 @@
 import React from 'react';
-import { DatePicker, Table } from 'antd';
+import { Table } from 'antd';
 import { Dayjs } from 'dayjs';
 import { CashTransaction } from '@/types';
 import { formatPrice } from '@/utils/formatters';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useCashMonth } from '../../hooks/useAccountingData';
 import { useTransactionActions } from '../../hooks/useTransactionActions';
 import { incomeRsColumns } from '../../columns/cashColumns';

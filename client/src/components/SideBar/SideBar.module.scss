@@ -43,73 +43,62 @@
   flex-shrink: 0;
   border-bottom: 1px solid var(--color-sidebar-border);
 
+  // Меню графитовое в обеих темах — цвета свои, форма дней общая (styles/_calendar.scss)
   :global {
-    .ant-picker-calendar {
-      background: transparent !important;
-      padding: 0 4px 4px;
-    }
-    .ant-picker-calendar-full .ant-picker-panel {
-      background: transparent !important;
-    }
-    .ant-picker-panel {
-      background: transparent !important;
-    }
-    .ant-picker-body {
-      background: transparent !important;
-    }
-    .ant-picker-content {
-      background: transparent !important;
-    }
-    .ant-picker-cell {
-      background: transparent !important;
-    }
-    .ant-picker-cell-in-view .ant-picker-cell-inner {
-      color: rgba(255, 255, 255, 0.75) !important;
-    }
-    .ant-picker-cell .ant-picker-cell-inner {
-      color: rgba(255, 255, 255, 0.3) !important;
-    }
-    .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner::before {
-      border-color: var(--color-brand) !important;
-    }
-    .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner {
-      background: var(--color-brand) !important;
-      color: var(--color-on-accent) !important;
-      font-weight: 700;
-      box-shadow: 0 0 14px var(--color-brand-glow);
-    }
-    .ant-picker-cell:hover .ant-picker-cell-inner {
-      background: rgba(255, 255, 255, 0.1) !important;
-      color: #fff !important;
-    }
-    .ant-picker-content th {
-      color: rgba(255, 255, 255, 0.4) !important;
-      font-size: 11px;
-    }
-    .ant-picker-calendar-full .ant-picker-panel .ant-picker-cell-inner {
-      position: relative;
-      padding: 0;
-      height: 28px;
-      line-height: 28px;
-      font-size: 13px;
-      border-radius: 8px;
-      text-align: center;
-    }
-    .ant-picker-calendar-full .ant-picker-panel .ant-picker-body {
-      padding: 4px 0;
-    }
-    .ant-picker-calendar-full .ant-picker-panel .ant-picker-content {
-      height: auto;
-    }
-    .ant-picker-calendar-full .ant-picker-panel .ant-picker-content th {
-      padding: 0 0 4px;
+    .ant-picker-calendar.ant-picker-calendar-mini {
+      padding: 0 8px 6px;
+      background: transparent;
+
+      .ant-picker-panel {
+        border-top: 0;
+        background: transparent;
+      }
+
+      .ant-picker-body { padding: 4px 0; }
+      .ant-picker-content { height: auto; }
+
+      .ant-picker-content th {
+        padding-bottom: 4px;
+        color: rgba(255, 255, 255, 0.4);
+      }
+
+      .ant-picker-cell {
+        padding: 2px 0;
+        color: rgba(255, 255, 255, 0.22);
+
+        &::before { display: none; }
+      }
+
+      .ant-picker-cell-inner {
+        position: relative;
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
+        line-height: 32px;
+        font-size: 13px;
+      }
+
+      .ant-picker-calendar-date-content { height: 0; }
+
+      .ant-picker-cell-in-view { color: rgba(255, 255, 255, 0.85); }
+
+      .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner {
+        color: var(--color-brand);
+
+        &::before { border-color: rgba(162, 219, 0, 0.45) !important; }
+      }
+
+      .ant-picker-cell:not(.ant-picker-cell-selected):hover .ant-picker-cell-inner {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+      }
     }
   }
 }
 
 .calendarDot {
   position: absolute;
-  bottom: 2px;
+  bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
   width: 4px;
@@ -118,19 +107,22 @@
   background: var(--color-brand);
   pointer-events: none;
   display: block;
+
+  // На салатовом выбранном дне салатовая точка не видна
+  :global(.ant-picker-cell-selected) & { background: var(--color-on-accent); }
 }
 
 .calendarHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 4px 4px;
+  padding: 12px 4px 6px;
 }
 
 .calendarTitle {
   font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
   color: #fff;
   text-transform: capitalize;
   flex: 1;
@@ -141,26 +133,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   border: none;
   background: rgba(255, 255, 255, 0.08);
   color: rgba(255, 255, 255, 0.7);
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
   font-size: 12px;
   transition: var(--transition);
   flex-shrink: 0;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.16);
-    color: #fff;
+    background: var(--color-brand-soft);
+    color: var(--color-brand);
   }
 }
 
 .todayBtn {
   padding: 0 8px 10px;
-  margin-top: -4px;
 
   // Кнопка на графитовом меню в обеих темах
   :global(.ant-btn) {

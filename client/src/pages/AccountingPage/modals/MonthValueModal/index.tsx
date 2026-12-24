@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { DatePicker, InputNumber, Modal } from 'antd';
+import { InputNumber, Modal } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { useNotify } from '@/hooks/useNotify';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { monthKey, parseAmount } from '../../utils';
 import styles from './MonthValueModal.module.scss';
 

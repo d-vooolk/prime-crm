@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, Spin, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import cn from 'classnames';
@@ -7,6 +7,7 @@ import { wikiApi } from '@/api/wiki.api';
 import { WikiEntry, WikiKey } from '@/types';
 import { useNotify } from '@/hooks/useNotify';
 import { useMissedWiki } from '@/hooks/useMissedWiki';
+import { useOnPullRefresh } from '@/utils/pullRefresh';
 import { useWikiSections } from '@/hooks/useWikiSections';
 import { WikiSectionPanel, sectionContent, sectionMedia, wikiKeyString } from './WikiSectionPanel';
 import { orderSections } from './sectionOrder';
@@ -70,6 +71,20 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
 
   const { markId, modelId, generationId } = carKey;
 
+  // Потянули вниз — карточка перечитывается, раздел открывается заново: недописанный текст вернёт черновик
+  const [version, setVersion] = useState(0);
+  const carKeyRef = useRef('');
+  carKeyRef.current = `${markId}/${modelId}/${generationId}`;
+  useOnPullRefresh(() => {
+    wikiApi.getEntry({ markId, modelId, generationId })
+      .then(data => {
+        if (carKeyRef.current !== `${markId}/${modelId}/${generationId}`) return;
+        setEntry(data);
+        setVersion(v => v + 1);
+      })
+      .catch(e => notify.error(e));
+  });
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -91,7 +106,7 @@ export const WikiCarCard: React.FC<Props> = ({ carKey, title, sectionId, onSecti
 
   const panel = (id: string | null, placeholder: string) => (
     <WikiSectionPanel
-      key={`${wikiKeyString(carKey)}/${id ?? GENERAL}`}
+      key={`${wikiKeyString(carKey)}/${id ?? GENERAL}/${version}`}
       carKey={carKey}
       sectionId={id}
       entry={entry}

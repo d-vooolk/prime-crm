@@ -2,8 +2,13 @@ import axios from 'axios';
 import { useAuthStore } from '@/store/authStore';
 import { returnToOwnAccount } from '@/utils/switchUser';
 import { markInputSaved } from '@/utils/unsavedInput';
+import { createRestartable } from '@/utils/restartable';
+
+/** Запросы страниц: зависшие можно оборвать и отправить заново (utils/pullRefresh.ts) */
+export const pageRequests = createRestartable(axios.getAdapter(axios.defaults.adapter));
 
 const http = axios.create({
+  adapter: pageRequests.adapter,
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
 });

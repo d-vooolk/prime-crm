@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import { accountingApi } from '@/api/accounting.api';
 import { CapitalTransaction } from '@/types';
 import { useNotify } from '@/hooks/useNotify';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useInvalidateAccounting } from '../../hooks/useAccountingData';
 import { personOptions, usePersons } from '../../hooks/usePersons';
 import { parseAmount } from '../../utils';

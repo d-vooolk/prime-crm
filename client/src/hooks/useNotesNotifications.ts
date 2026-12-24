@@ -56,7 +56,7 @@ export function useNotesNotifications(enabled: boolean) {
 
     const fetchNotes = async () => {
       try {
-        notesRef.current = await notesApi.getAll(undefined, false);
+        notesRef.current = await notesApi.getAll();
       } catch {
         // Намеренно молча: фоновый опрос раз в 5 минут, ошибку увидят на странице заметок
       }

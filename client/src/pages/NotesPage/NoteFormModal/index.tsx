@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { DatePicker, Form, Input, Modal, Segmented, Select, Switch, TimePicker } from 'antd';
+import { Form, Input, Modal, Segmented, Select, Switch } from 'antd';
 import dayjs from 'dayjs';
 import type { Note } from '@/types';
+import { DatePicker, TimePicker } from '@/components/Shared/DatePicker';
 import { NOTE_PROJECTS, PROJECT_LABEL, type NoteFormValues } from '../notesHelpers';
 import styles from './NoteFormModal.module.scss';
 

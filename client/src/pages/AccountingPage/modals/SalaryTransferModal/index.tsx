@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Button, DatePicker, Modal, Space } from 'antd';
+import { Button, Modal, Space } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { recordsApi } from '@/api/records.api';
 import { accountingApi } from '@/api/accounting.api';
 import { useNotify } from '@/hooks/useNotify';
 import { effectiveSalaryMonth, SALARY_PERIOD_START_DAY } from '@/utils/salary';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useInvalidateAccounting } from '../../hooks/useAccountingData';
 import styles from './SalaryTransferModal.module.scss';
 

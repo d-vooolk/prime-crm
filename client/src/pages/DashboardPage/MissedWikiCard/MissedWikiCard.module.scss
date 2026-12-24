@@ -1,7 +1,6 @@
 @use '@/styles/variables' as *;
 
 .card {
-  height: 100%;
   padding: 18px;
   border-radius: var(--border-radius-lg);
   border: 1px solid var(--color-error-border);
@@ -16,7 +15,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
 }
 
 .icon {
@@ -32,10 +37,21 @@
 }
 
 .headText {
+  flex: 1;
   min-width: 0;
 }
 
+.toggle {
+  flex: none;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  transition: transform 0.2s ease;
+}
+
+.toggleOpen { transform: rotate(180deg); }
+
 .kicker {
+  display: block;
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 700;
@@ -45,6 +61,7 @@
 }
 
 .amount {
+  display: block;
   font-family: var(--font-display);
   font-size: 24px;
   font-weight: 800;
@@ -53,6 +70,7 @@
 }
 
 .muted {
+  margin-top: 8px;
   font-size: 13px;
   color: var(--color-text-secondary);
 }

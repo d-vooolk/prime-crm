@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { DatePicker, Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
+import { Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import MaskedInput from 'antd-mask-input';
 import { servicesApi } from '@/api/services.api';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateReference } from '@/hooks/useReferenceData';
 import { Serviceman, ServicemanBadgeType } from '@/types';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { SERVICEMAN_BADGES, ServicemanBadge } from '@/components/ServicemanBadge';
 import { buildServicemanPayload, isPartialPhone, ServicemanFormValues, servicemanToFormValues } from '../servicesPage.utils';
 import styles from './ServicemanModal.module.scss';

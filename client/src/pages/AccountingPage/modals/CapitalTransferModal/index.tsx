@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, DatePicker, Input, InputNumber, Modal, Segmented, Select } from 'antd';
+import { Alert, Input, InputNumber, Modal, Segmented, Select } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { accountingApi } from '@/api/accounting.api';
 import { Currency } from '@/types';
 import { formatMoney, roundMoney } from '@/utils/formatters';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { RateField, useCurrencyRates } from '@/components/CurrencyConverter';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateAccounting } from '../../hooks/useAccountingData';

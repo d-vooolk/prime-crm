@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Col, DatePicker, Empty, Grid, Row, Segmented, Statistic, Table, Tag } from 'antd';
+import { Alert, Button, Card, Col, Empty, Grid, Row, Segmented, Statistic, Table, Tag } from 'antd';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import dayjs, { Dayjs } from 'dayjs';
 import { expensesApi, ExpenseAnalytics, ExpenseAnalyticsGroup, ExpenseAnalyticsItem } from '@/api/expenses.api';
+import { useOnAppResume } from '@/hooks/useAppResume';
 import { formatPrice } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import {
   ChartSeries, ChartRow, SYSTEM_GROUP_KEYS, buildChartData, buildSeries, buildSlotMap, countElapsedMonths, parseExcluded,
 } from './utils';
@@ -65,6 +67,7 @@ export const ExpensesTab: React.FC = () => {
   }, [from, to, reloadKey]);
 
   const reload = useCallback(() => setReloadKey(k => k + 1), []);
+  useOnAppResume(reload);
 
   useEffect(() => {
     localStorage.setItem(EXCLUDED_STORAGE_KEY, JSON.stringify(excluded));

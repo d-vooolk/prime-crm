@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Alert, Button, DatePicker } from 'antd';
+import { Alert, Button } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useSearchParams } from 'react-router-dom';
@@ -7,9 +7,10 @@ import 'dayjs/locale/ru';
 import { recordsApi } from '@/api/records.api';
 import { Record } from '@/types';
 import { formatPrice } from '@/utils/formatters';
-import { openSum, sortDayRecords } from '@/utils/records';
+import { openSum, sortDayRecords, sortIncomplete } from '@/utils/records';
 import { getErrorMessage, isAbortError } from '@/utils/errors';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { LowStockBanner } from '@/components/LowStockBanner';
 import { RecordCard } from '@/components/RecordCard';
 import { RecordModal } from '@/components/RecordModal';
@@ -57,7 +58,7 @@ export const SchedulePage: React.FC = () => {
       ]);
       setLoadError(null);
       setTodayRecords(sortDayRecords(today));
-      setIncompleteRecords(incomplete);
+      setIncompleteRecords(sortIncomplete(incomplete));
       // Обновляем открытую карточку, если она есть
       setSelectedRecord(prev => {
         if (!prev) return null;
@@ -170,7 +171,6 @@ export const SchedulePage: React.FC = () => {
             onChange={(d: Dayjs | null) => d && setSelectedDate(d.format('YYYY-MM-DD'))}
             format="DD MMMM YYYY"
             allowClear={false}
-            inputReadOnly
             className={styles.mobilePicker}
             onOpenChange={open => {
               if (!open) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Record } from '@/types';
-import { openSum, recordStage, recordUnpaid, sortDayRecords } from './records';
+import { openSum, recordStage, recordUnpaid, sortDayRecords, sortIncomplete } from './records';
 
 const rec = (items: Array<{ price: number; quantity: number; prepaidAmount?: number }>, finalPrice?: number) =>
   ({ items, deal: finalPrice === undefined ? null : { finalPrice } } as unknown as Record);
@@ -24,8 +24,8 @@ describe('recordUnpaid', () => {
 });
 
 describe('sortDayRecords', () => {
-  const rec = (id: string, status: 'ACTIVE' | 'CLOSED' | 'CANCELLED', time: string) =>
-    ({ id, status, scheduledAt: `2026-12-22T${time}:00.000Z` });
+  const rec = (id: string, status: 'ACTIVE' | 'CLOSED' | 'CANCELLED', time: string, readyAt: string | null = null) =>
+    ({ id, status, readyAt, scheduledAt: `2026-12-22T${time}:00.000Z` });
 
   it('активные по времени, затем закрытые, отменённые — последними', () => {
     const list = [
@@ -33,6 +33,22 @@ describe('sortDayRecords', () => {
       rec('закрыта 1', 'CLOSED', '09:00'), rec('активна 1', 'ACTIVE', '10:00'),
     ];
     expect(sortDayRecords(list).map(r => r.id)).toEqual(['активна 1', 'активна 2', 'закрыта 1', 'закрыта 2', 'отменена']);
+  });
+});
+
+describe('готовые к выдаче', () => {
+  const rec = (id: string, status: 'ACTIVE' | 'CLOSED', readyAt: string | null = null) =>
+    ({ id, status, readyAt, scheduledAt: '2026-12-22T10:00:00.000Z' });
+  const ready = '2026-12-22T12:00:00.000Z';
+
+  it('в столбце дня — после активных и до закрытых', () => {
+    const list = [rec('закрыта', 'CLOSED', ready), rec('готова', 'ACTIVE', ready), rec('активна', 'ACTIVE')];
+    expect(sortDayRecords(list).map(r => r.id)).toEqual(['активна', 'готова', 'закрыта']);
+  });
+
+  it('в незавершённых — под активными, остальной порядок не меняется', () => {
+    const list = [rec('готова 1', 'ACTIVE', ready), rec('а', 'ACTIVE'), rec('готова 2', 'ACTIVE', ready), rec('б', 'ACTIVE')];
+    expect(sortIncomplete(list).map(r => r.id)).toEqual(['а', 'б', 'готова 1', 'готова 2']);
   });
 });
 

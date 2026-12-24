@@ -52,6 +52,9 @@
 
   @include mobile {
     display: flex !important;
+    // Дата целиком, а не «24 декабря 202…»
+    flex: 1;
+    min-width: 0;
   }
 }
 
@@ -63,14 +66,16 @@
 
 .pickerDot {
   position: absolute;
-  bottom: -1px;
+  bottom: 3px;
   left: 50%;
   transform: translateX(-50%);
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--color-success);
+  background: var(--color-brand);
   pointer-events: none;
+
+  :global(.ant-picker-cell-selected) & { background: var(--color-on-accent); }
 }
 
 // ─── Columns layout ────────────────────────────────

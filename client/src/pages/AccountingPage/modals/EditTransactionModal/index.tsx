@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import { accountingApi } from '@/api/accounting.api';
 import { CashTransaction } from '@/types';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { ExpenseCategoryInput } from '@/components/ExpenseCategoryInput';
 import { canHaveExpenseCategory } from '@/utils/expenses';
 import { useNotify } from '@/hooks/useNotify';

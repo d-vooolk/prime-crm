@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
+import { Button, Form, Input, InputNumber, Modal, Select, Switch } from 'antd';
 import { BankOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { accountingApi } from '@/api/accounting.api';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { ExpenseCategoryInput } from '@/components/ExpenseCategoryInput';
 import { useNotify } from '@/hooks/useNotify';
 import { useInvalidateReference } from '@/hooks/useReferenceData';

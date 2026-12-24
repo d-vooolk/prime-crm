@@ -77,7 +77,7 @@ export const EmployeesTab: React.FC<Props> = ({ onlyName }) => {
           );
         })}
         {ownMissed && (
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={24}>
             <MissedWikiCard amount={ownMissed.amount} bonus={ownMissed.bonus} items={ownMissed.items} />
           </Col>
         )}

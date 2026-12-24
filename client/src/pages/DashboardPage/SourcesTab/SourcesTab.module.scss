@@ -16,6 +16,12 @@
   color: var(--color-text-secondary);
 }
 
+.warranties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--spacing-sm) var(--spacing-md);
+}
+
 .card {
   min-width: 0;
 }

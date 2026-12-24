@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Alert, Button, Select, Empty, Spin } from 'antd';
+import { Alert, Button, Empty, Spin } from 'antd';
 import { PlusOutlined, InboxOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Note, NoteProject } from '@/types';
 import { notesApi } from '@/api/notes.api';
 import { useAuthStore } from '@/store/authStore';
-import { useAllServicemen } from '@/hooks/useReferenceData';
 import { useNotify } from '@/hooks/useNotify';
 import { useOnAppResume } from '@/hooks/useAppResume';
 import { getErrorMessage } from '@/utils/errors';
-import { canEditNote, isNotesCreator } from '@/utils/roles';
+import { canEditNote } from '@/utils/roles';
 import cn from 'classnames';
 import { buildNotePayload, NOTE_PROJECTS, NoteFormValues, PROJECT_LABEL } from './notesHelpers';
 import { NoteCard } from './NoteCard';
@@ -24,29 +23,22 @@ const PROJECT_COLUMN_CLASS: Record<NoteProject, string> = {
 export const NotesPage: React.FC = () => {
   const { user } = useAuthStore();
   const notify = useNotify();
-  const isCreator = isNotesCreator(user);
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showArchive, setShowArchive] = useState(false);
-  const [viewingId, setViewingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [saving, setSaving] = useState(false);
-  // Номер последнего запроса: при быстром переключении сотрудника/архива старый ответ игнорируем
+  // Номер последнего запроса: при быстром переключении архива старый ответ игнорируем
   const requestIdRef = useRef(0);
-
-  // Список сотрудников нужен только Создателю — выбирать, чьи заметки смотреть
-  const { data: allServicemen = [] } = useAllServicemen({ enabled: isCreator });
-  const servicemen = isCreator ? allServicemen.filter(s => !s.isDismissed) : [];
 
   const loadNotes = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setLoading(true);
     try {
-      const target = isCreator && viewingId ? viewingId : undefined;
-      const data = await notesApi.getAll(target, showArchive);
+      const data = await notesApi.getAll(showArchive);
       if (requestId !== requestIdRef.current) return;
       setNotes(data);
       setLoadError(null);
@@ -56,7 +48,7 @@ export const NotesPage: React.FC = () => {
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [isCreator, viewingId, showArchive]);
+  }, [showArchive]);
 
   useEffect(() => { loadNotes(); }, [loadNotes]);
   useOnAppResume(loadNotes);
@@ -81,7 +73,7 @@ export const NotesPage: React.FC = () => {
   const handleSave = async (values: NoteFormValues) => {
     setSaving(true);
     try {
-      const payload = buildNotePayload(values, isCreator ? viewingId : null);
+      const payload = buildNotePayload(values);
       if (editingNote) {
         await notesApi.update(editingNote.id, payload);
         notify.toast.success('Заметка обновлена');
@@ -119,20 +111,6 @@ export const NotesPage: React.FC = () => {
           )}
         </div>
       </div>
-
-      {isCreator && (
-        <div className={styles.employeeRow}>
-          <Select
-            placeholder="Мои заметки"
-            value={viewingId ?? undefined}
-            onChange={v => setViewingId(v ?? null)}
-            allowClear
-            onClear={() => setViewingId(null)}
-            className={styles.employeeSelect}
-            options={servicemen.map(s => ({ value: s.id, label: s.name }))}
-          />
-        </div>
-      )}
 
       {loadError ? (
         <Alert

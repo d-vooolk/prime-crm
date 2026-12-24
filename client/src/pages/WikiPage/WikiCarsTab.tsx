@@ -7,6 +7,7 @@ import { wikiApi } from '@/api/wiki.api';
 import { CarModel, CarGeneration, WikiEntrySummary, WikiKey } from '@/types';
 import { useCarBrands } from '@/hooks/useReferenceData';
 import { useNotify } from '@/hooks/useNotify';
+import { useOnPullRefresh } from '@/utils/pullRefresh';
 import { getErrorMessage, isAbortError } from '@/utils/errors';
 import { WikiCarCard } from './WikiCarCard';
 import styles from './WikiPage.module.scss';
@@ -43,6 +44,7 @@ export const WikiCarsTab: React.FC<Props> = ({ markId, modelId, generationId, se
   useEffect(() => {
     loadEntries();
   }, [loadEntries]);
+  useOnPullRefresh(loadEntries);
 
   // Запросы моделей/поколений отменяются при смене выбора — поздний ответ не подменит список
   useEffect(() => {

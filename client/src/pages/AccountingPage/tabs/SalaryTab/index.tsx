@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, DatePicker, Empty, Select, Tag } from 'antd';
+import { Button, Empty, Select, Tag } from 'antd';
 import { MinusOutlined, PlusOutlined, WalletOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { SalaryRecord } from '@/api/accounting.api';
@@ -8,6 +8,7 @@ import { formatPrice } from '@/utils/formatters';
 import { effectiveSalaryMonth, hasSalary } from '@/utils/salary';
 import { isEmployee } from '@/utils/roles';
 import { useAllServicemen } from '@/hooks/useReferenceData';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useSalary, useSalaryHistory } from '../../hooks/useAccountingData';
 import { LoadErrorAlert } from '../../parts/LoadErrorAlert';
 import { SalaryPayModal } from '../../modals/SalaryPayModal';

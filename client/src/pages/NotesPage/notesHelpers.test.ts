@@ -26,9 +26,4 @@ describe('buildNotePayload', () => {
     expect(buildNotePayload({ text: 'd', date: dayjs(), hasRepeat: false, repeat: 'WEEKLY' }).repeat).toBeNull();
     expect(buildNotePayload({ text: 'd', date: dayjs(), hasRepeat: true, repeat: 'WEEKLY' }).repeat).toBe('WEEKLY');
   });
-
-  it('servicemanId добавляется только если передан', () => {
-    expect(buildNotePayload({ text: 'e' })).not.toHaveProperty('servicemanId');
-    expect(buildNotePayload({ text: 'e' }, 's1').servicemanId).toBe('s1');
-  });
 });

@@ -1,0 +1,223 @@
+// Календари и выбор дат во всём приложении: выпадающие панели antd и календарь в меню.
+// Как остальная CRM: Montserrat, скруглённые дни, салатовый выбранный день со свечением.
+@use 'variables' as *;
+
+// ─── Общее для панелей и календаря в меню ─────────
+.ant-picker-dropdown,
+.ant-picker-calendar {
+  .ant-picker-content th {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .ant-picker-cell .ant-picker-cell-inner {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    border-radius: 10px;
+  }
+
+  // Сегодня — рамка, выбранный день — заливка
+  .ant-picker-cell-in-view.ant-picker-cell-today .ant-picker-cell-inner {
+    color: var(--color-accent);
+
+    &::before {
+      border: 1.5px solid var(--color-accent-border) !important;
+      border-radius: 10px !important;
+    }
+  }
+
+  .ant-picker-cell-in-view.ant-picker-cell-selected .ant-picker-cell-inner,
+  .ant-picker-cell-in-view.ant-picker-cell-range-start .ant-picker-cell-inner,
+  .ant-picker-cell-in-view.ant-picker-cell-range-end .ant-picker-cell-inner {
+    font-weight: 800;
+    color: var(--color-on-accent) !important;
+    background: var(--color-brand) !important;
+    box-shadow: 0 0 14px var(--color-brand-glow);
+  }
+}
+
+// ─── Выпадающая панель ────────────────────────────
+.ant-picker-dropdown {
+  .ant-picker-panel-container {
+    border: 1px solid var(--color-border);
+    border-radius: 18px;
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .ant-picker-range-arrow { display: none; }
+
+  .ant-picker-header {
+    align-items: center;
+    padding: 8px 10px 4px;
+    border-bottom: 0;
+
+    // Стрелки — кнопки, как в меню
+    > button {
+      width: 32px;
+      min-width: 32px;
+      height: 32px;
+      line-height: 32px;
+      padding: 0;
+      border-radius: 10px;
+      color: var(--color-text-secondary);
+      transition: var(--transition);
+
+      &:hover {
+        color: var(--color-accent);
+        background: var(--color-accent-bg);
+      }
+    }
+  }
+
+  .ant-picker-header-view {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 32px;
+
+    // «дек. 2026» — с заглавной
+    button {
+      font-family: inherit;
+      font-weight: 700;
+
+      &:first-letter { text-transform: uppercase; }
+      &:hover { color: var(--color-accent); }
+    }
+  }
+
+  // Дни: крупнее, чтобы попадать пальцем
+  .ant-picker-date-panel {
+    .ant-picker-body { padding: 4px 12px 10px; }
+    .ant-picker-content { height: auto; }
+    .ant-picker-content th { height: 28px; }
+
+    .ant-picker-cell-inner {
+      min-width: 32px;
+      height: 32px;
+      line-height: 32px;
+    }
+
+    .ant-picker-cell::before { height: 32px; }
+  }
+
+  // Месяцы, кварталы и годы
+  .ant-picker-month-panel,
+  .ant-picker-quarter-panel,
+  .ant-picker-year-panel,
+  .ant-picker-decade-panel {
+    .ant-picker-cell-inner {
+      height: 36px;
+      line-height: 36px;
+
+      &:first-letter { text-transform: uppercase; }
+    }
+
+    .ant-picker-cell::before { height: 36px; }
+  }
+
+  .ant-picker-cell:not(.ant-picker-cell-disabled):hover .ant-picker-cell-inner {
+    background: var(--color-accent-bg);
+  }
+
+  // «Сегодня» — кнопкой во всю ширину
+  .ant-picker-footer { border-top: 0; }
+
+  .ant-picker-ranges {
+    padding: 0 12px 12px;
+    line-height: 34px;
+  }
+
+  .ant-picker-footer .ant-picker-now { width: 100%; }
+
+  .ant-picker-now-btn,
+  .ant-picker-today-btn {
+    display: block;
+    border-radius: 10px;
+    border: 1px solid var(--color-accent-border);
+    background: var(--color-accent-bg);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--color-accent);
+    transition: var(--transition);
+
+    &:hover {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+  }
+
+  // Готовые периоды
+  .ant-picker-presets ul {
+    padding: 10px;
+    border-inline-end-color: var(--color-border);
+
+    li {
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+
+      &:hover {
+        color: var(--color-accent);
+        background: var(--color-accent-bg);
+      }
+    }
+  }
+
+  // Время
+  .ant-picker-time-panel-column > li.ant-picker-time-panel-cell .ant-picker-time-panel-cell-inner {
+    font-family: var(--font-display);
+    font-weight: 600;
+    border-radius: 10px;
+  }
+
+  .ant-picker-time-panel-column > li.ant-picker-time-panel-cell-selected .ant-picker-time-panel-cell-inner {
+    font-weight: 800;
+    color: var(--color-on-accent);
+    background: var(--color-brand);
+  }
+
+  // Период на телефоне: месяцы друг под другом, готовые периоды — строкой сверху
+  @include mobile {
+    .ant-picker-panel-layout {
+      flex-direction: column;
+      // Поле обычно вверху экрана — панель под ним видна целиком и листается сама
+      max-height: min(60dvh, 540px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+
+      > * { flex: none; }
+    }
+
+    .ant-picker-panels { flex-direction: column; }
+
+    .ant-picker-presets {
+      min-width: 0;
+      max-width: 280px;
+
+      ul {
+        display: flex;
+        gap: 6px;
+        max-width: none;
+        // antd держит список нулевой высоты и растягивает по соседним панелям
+        height: auto !important;
+        overflow: auto hidden !important;
+        border-inline-end: 0 !important;
+
+        li {
+          flex: none;
+          margin: 0 !important;
+          background: var(--color-surface-2);
+        }
+      }
+    }
+  }
+}

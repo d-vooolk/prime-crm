@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Button, Card, DatePicker, Segmented, Statistic, Table } from 'antd';
+import { Button, Card, Segmented, Statistic, Table } from 'antd';
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons';
 import cn from 'classnames';
 import { Dayjs } from 'dayjs';
 import { CashTransaction } from '@/types';
 import { formatPrice } from '@/utils/formatters';
+import { DatePicker } from '@/components/Shared/DatePicker';
 import { useCashBalance, useCashMonth, useSalaryFund } from '../../hooks/useAccountingData';
 import { useTransactionActions } from '../../hooks/useTransactionActions';
 import { usePersons } from '../../hooks/usePersons';

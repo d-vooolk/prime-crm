@@ -8,13 +8,12 @@ export interface NotePayload {
   time?: string | null;
   repeat?: NoteRepeat | null;
   project: NoteProject;
-  servicemanId?: string;
 }
 
 export const notesApi = {
-  getAll: (servicemanId?: string, archive = false) =>
+  getAll: (archive = false) =>
     http.get<{ data: Note[] }>('/notes', {
-      params: { ...(servicemanId ? { servicemanId } : {}), archive },
+      params: { archive },
     }).then(r => r.data.data),
 
   create: (data: NotePayload) =>
