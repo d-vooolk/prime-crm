@@ -1,0 +1,6 @@
+// Составной селектор — чтобы перебить размеры antd
+.field:global(.ant-select) {
+  width: 100%;
+  min-width: 170px;
+  max-width: 260px;
+}

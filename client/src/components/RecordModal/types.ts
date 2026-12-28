@@ -3,6 +3,8 @@ import { ServicemanOption } from '@/components/ServicemanBadge';
 import type { ItemSide } from '@/utils/itemSide';
 
 export interface SelectedService {
+  /** Различает позиции: одна услуга может стоять в записи дважды. У сохранённой — id позиции */
+  key: string;
   serviceId: string;
   serviceName: string;
   categoryName: string;
@@ -11,6 +13,8 @@ export interface SelectedService {
   estimatedTime: number;
   hasEquipment?: boolean;
   equipmentId?: string;
+  /** Модуль закрытой сделки и его цена при закрытии: прибыль считается от неё, а не от нынешней */
+  savedEquipment?: { id: string; cost: number };
   prepaidAmount?: number;
   prepaidByCard?: boolean;
   /** Предоплата в валюте: prepaidAmount — её эквивалент в BYN */
@@ -119,11 +123,11 @@ export const emptyFormData: RecordFormData = {
 
 /** Действия над позицией услуги — для строк списка услуг */
 export interface ServiceRowContext {
-  update: (serviceId: string, patch: Partial<SelectedService>) => void;
-  remove: (serviceId: string) => void;
+  update: (key: string, patch: Partial<SelectedService>) => void;
+  remove: (key: string) => void;
   openPrepay: (row: SelectedService) => void;
   openSplit: (row: SelectedService) => void;
-  cancelSplit: (serviceId: string) => void;
+  cancelSplit: (key: string) => void;
   equipmentOptions: { value: string; label: string }[];
   employeeOptions: ServicemanOption[];
   /** Основной сотрудник записи — подставляется, пока сотрудник по услуге не выбран */
@@ -131,4 +135,6 @@ export interface ServiceRowContext {
   prepaymentLocked?: boolean;
   /** Закрытая сделка: сторона не обязательна */
   sidesOptional?: boolean;
+  /** Чистая прибыль позиции — в окне сделки показывается под названием */
+  profitOf?: (row: SelectedService) => number;
 }

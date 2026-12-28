@@ -35,7 +35,7 @@ export const SplitButton: React.FC<Props> = ({ row, ctx }) => {
  * Выбор сотрудника по услуге. Пока сотрудник не выбран явно, показываем
  * основного мастера записи с первого шага — он и попадёт в закрытие сделки.
  */
-const PerformerSelect: React.FC<Props> = ({ row, ctx }) => {
+export const PerformerSelect: React.FC<Props & { invalid?: boolean }> = ({ row, ctx, invalid }) => {
   if (row.isProduct) {
     return <Tag color="orange" className={styles.tag}>Товар</Tag>;
   }
@@ -48,7 +48,7 @@ const PerformerSelect: React.FC<Props> = ({ row, ctx }) => {
             {split.map(splitEntryName).join(', ')}
           </Tag>
         </Tooltip>
-        <Button type="text" size="small" className={styles.cancelSplit} onClick={() => ctx.cancelSplit(row.serviceId)}>
+        <Button type="text" size="small" className={styles.cancelSplit} onClick={() => ctx.cancelSplit(row.key)}>
           ✕
         </Button>
       </div>
@@ -58,9 +58,10 @@ const PerformerSelect: React.FC<Props> = ({ row, ctx }) => {
     <Select
       size="small"
       className={styles.select}
+      status={invalid ? 'error' : undefined}
       value={row.servicemanName || ctx.defaultServiceman || undefined}
       placeholder="Сотрудник"
-      onChange={(v?: string) => ctx.update(row.serviceId, { servicemanName: v ?? null, servicemanSplit: null })}
+      onChange={(v?: string) => ctx.update(row.key, { servicemanName: v ?? null, servicemanSplit: null })}
       options={ctx.employeeOptions}
       optionRender={renderServicemanOption}
       labelRender={servicemanLabelRender(ctx.employeeOptions)}
@@ -80,7 +81,7 @@ export const ItemServiceman: React.FC<Props> = ({ row, ctx }) => (
       <WarrantyServicemanSelect
         value={row.warrantyServiceman}
         defaultName={ctx.defaultServiceman || row.servicemanName || undefined}
-        onChange={name => ctx.update(row.serviceId, { warrantyServiceman: name })}
+        onChange={name => ctx.update(row.key, { warrantyServiceman: name })}
       />
     )}
   </>

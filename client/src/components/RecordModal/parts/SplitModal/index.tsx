@@ -17,7 +17,7 @@ interface Props {
   netProfit: number;
   defaultServiceman: string;
   employeeOptions: ServicemanOption[];
-  onSave: (serviceId: string, entries: ServicemanSplitEntry[]) => void;
+  onSave: (key: string, entries: ServicemanSplitEntry[]) => void;
   onCancel: () => void;
 }
 
@@ -53,7 +53,7 @@ export const SplitModal: React.FC<Props> = ({ item, netProfit, defaultServiceman
       );
       return;
     }
-    onSave(item.serviceId, result.entries);
+    onSave(item.key, result.entries);
   };
 
   return (

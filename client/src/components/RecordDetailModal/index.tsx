@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Grid } from 'antd';
 import { Record as CrmRecord } from '@/types';
-import { CloseRecordModal } from '../CloseRecordModal';
 import { RecordModal } from '../RecordModal';
 import { ClientHistoryDrawer } from '../ClientHistoryDrawer';
 import { recordsApi } from '@/api/records.api';
@@ -49,8 +48,8 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
   const isEmployee = isEmployeeRole(user);
   const canDelete = canDeleteRecord(user);
   const [localRecord, setLocalRecord] = useState(record);
-  const [closeModalOpen, setCloseModalOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
+  const [form, setForm] = useState<'edit' | 'close' | null>(null);
+  const [formLoading, setFormLoading] = useState(false);
   const [smsSending, setSmsSending] = useState<SmsKind | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
@@ -63,17 +62,6 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
       setLocalRecord(record);
     }
   }, [open, record?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSavedClosed = async () => {
-    if (!record) return;
-    try {
-      const fresh = await recordsApi.getById(record.id);
-      setLocalRecord(fresh);
-      setCloseModalOpen(true);
-    } catch (e) {
-      notify.error(e, 'Не удалось обновить данные записи');
-    }
-  };
 
   if (!record) return null;
 
@@ -150,25 +138,31 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
     }
   };
 
-  const handleOpenCloseModal = () => {
-    const missingEquipment = r.items.filter(i => i.service.hasEquipment && !i.equipmentId);
-    if (missingEquipment.length > 0) {
-      notify.warning(
-        'Необходимо выбрать оборудование',
-        `Укажите Bi-Led модуль для: ${missingEquipment.map(i => i.service.name).join(', ')}`,
-      );
-      return;
+  // Окно — со свежими данными: карточка могла быть открыта давно, и запись за это время правили.
+  // Не загрузились (нет сети) — с тем, что есть
+  const openForm = async (mode: 'edit' | 'close') => {
+    if (formLoading) return;
+    setFormLoading(true);
+    try {
+      setLocalRecord(await recordsApi.getById(r.id));
+    } catch {
+      // Устаревшее не сохранится молча: сервер сверяет услуги записи
+    } finally {
+      setFormLoading(false);
     }
-    const missingSide = r.items.filter(i => i.service.bySides && !i.side);
-    if (missingSide.length > 0) {
-      notify.warning(
-        'Необходимо указать сторону',
-        `Выберите лево / право / пару в записи для: ${missingSide.map(i => i.service.name).join(', ')}`,
-      );
-      return;
-    }
-    setCloseModalOpen(true);
+    setForm(mode);
   };
+
+  // Основной сотрудник и модули, если пусты, выбираются прямо в карточке; заполненное — только в «Редактировать»
+  const fillDetails = async (patch: Parameters<typeof recordsApi.fillDetails>[1]) => {
+    try {
+      setLocalRecord(await recordsApi.fillDetails(r.id, patch));
+      onRefresh();
+    } catch (e) {
+      notify.error(e, 'Не удалось сохранить');
+    }
+  };
+  const onFill = !isEmployee && r.status === 'ACTIVE' ? fillDetails : undefined;
 
   // Без поколения открываем вики с выбранной моделью
   const openWiki = () => {
@@ -213,9 +207,9 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
             canDelete={canDelete}
             smsSending={smsSending}
             printing={print.printing}
-            onEdit={() => setEditOpen(true)}
+            onEdit={() => { void openForm('edit'); }}
             onCancel={openCancelFlow}
-            onCloseDeal={handleOpenCloseModal}
+            onCloseDeal={() => { void openForm('close'); }}
             onRestore={handleRestore}
             onDelete={handleDelete}
             onSendSms={handleSendSms}
@@ -235,13 +229,14 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
           isEmployee={isEmployee}
           onOpenHistory={() => setHistoryOpen(true)}
           onOpenWiki={openWiki}
+          onFill={isLite(user) ? undefined : onFill}
         />
         {/* Недостатки — между фото/видео авто и услугами */}
         <DefectsEditor
           record={r}
           onSaved={fresh => { setLocalRecord(fresh); onRefresh(); }}
         />
-        <RecordItems record={r} isEmployee={isEmployee} showPayment={!isLite(user)} />
+        <RecordItems record={r} isEmployee={isEmployee} showPayment={!isLite(user)} onFill={onFill} />
         {/* Допродажи — только руководителям и пока запись в работе */}
         {canSeeOpportunities(user) && r.status === 'ACTIVE' && <RecordOpportunities record={r} />}
         {/* Страница для клиента — под допродажами; сотрудникам данные клиента не показываем */}
@@ -249,18 +244,11 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
       </Modal>
 
       <RecordModal
-        open={editOpen}
-        onClose={() => setEditOpen(false)}
+        open={form !== null}
+        onClose={() => setForm(null)}
         onSuccess={() => { onRefresh(); onClose(); }}
         editRecord={r}
-        onSavedClosed={r.status === 'CLOSED' ? handleSavedClosed : undefined}
-      />
-
-      <CloseRecordModal
-        record={r}
-        open={closeModalOpen}
-        onClose={() => setCloseModalOpen(false)}
-        onSuccess={() => { onRefresh(); onClose(); }}
+        closing={form === 'close'}
       />
 
       {/* Без onSelectRecord — подробности раскрываются внутри панели,

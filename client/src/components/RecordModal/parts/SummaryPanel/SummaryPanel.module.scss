@@ -70,6 +70,25 @@
   font-size: 12px;
 }
 
+.payment {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.missing {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-error);
+  font-family: var(--font-family);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .actions {
   display: flex;
   flex-direction: column;

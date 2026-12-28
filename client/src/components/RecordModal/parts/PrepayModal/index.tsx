@@ -13,7 +13,7 @@ import styles from './PrepayModal.module.scss';
 interface Props {
   /** Позиция, по которой вносят предоплату; null — окно закрыто */
   item: SelectedService | null;
-  onSave: (serviceId: string, prepaid: PrepaidFields) => void;
+  onSave: (key: string, prepaid: PrepaidFields) => void;
   onCancel: () => void;
 }
 
@@ -47,7 +47,7 @@ export const PrepayModal: React.FC<Props> = ({ item, onSave, onCancel }) => {
       notify.warning('Укажите курс валюты');
       return;
     }
-    onSave(item.serviceId, prepaid);
+    onSave(item.key, prepaid);
   };
 
   return (

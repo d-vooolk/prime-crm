@@ -51,6 +51,7 @@ export function recordToFormData(record: CrmRecord): RecordFormData {
     executorSignatoryPositionGenitive: record.executorSignatoryPositionGenitive || '',
     executorSignatoryBasis: record.executorSignatoryBasis || '',
     services: record.items.map(item => ({
+      key: item.id,
       serviceId: item.serviceId,
       serviceName: item.service.name,
       categoryName: item.service.category?.name || '',
@@ -59,6 +60,9 @@ export function recordToFormData(record: CrmRecord): RecordFormData {
       estimatedTime: item.service.estimatedTime,
       hasEquipment: item.service.hasEquipment ?? false,
       equipmentId: item.equipmentId ?? undefined,
+      ...(item.equipmentId && item.equipmentCost != null && {
+        savedEquipment: { id: item.equipmentId, cost: item.equipmentCost },
+      }),
       prepaidAmount: item.prepaidAmount ?? 0,
       prepaidByCard: item.prepaidByCard ?? false,
       prepaidCurrency: item.prepaidCurrency ?? null,
@@ -119,7 +123,7 @@ export type FormField =
 /** Незаполненные поля: подпись под полем */
 export type FormErrors = Partial<Record<FormField, string>>;
 
-const FIELD_NAMES: Record<FormField, string> = {
+export const FIELD_NAMES: Record<FormField, string> = {
   clientPhone: 'телефон', clientName: 'ФИО', carBrandId: 'марка', carModelId: 'модель', carGenerationId: 'поколение',
   carYear: 'год', date: 'дата', time: 'время', legalWarranty: 'гарантия на работу', services: 'услуги', sides: 'сторона услуги',
 };
@@ -234,4 +238,16 @@ export function buildRecordPayload(data: RecordFormData, clientId: string): Crea
       ...servicemanAssignment(s),
     })),
   };
+}
+
+/**
+ * Только изменённое по сравнению с сохранённой записью: то, что за это время поправил
+ * другой сотрудник (примечание, дату), не перезаписывается прежним
+ */
+export function recordChanges(data: RecordFormData, record: CrmRecord): Partial<CreateRecordDto> {
+  const next = buildRecordPayload(data, record.clientId);
+  const saved = buildRecordPayload(recordToFormData(record), record.clientId);
+  const changed = (Object.keys(next) as (keyof CreateRecordDto)[])
+    .filter(key => JSON.stringify(next[key]) !== JSON.stringify(saved[key]));
+  return Object.fromEntries(changed.map(key => [key, next[key]]));
 }

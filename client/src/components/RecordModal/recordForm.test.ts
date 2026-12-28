@@ -4,7 +4,7 @@ import { emptyFormData, RecordFormData, SelectedService } from './types';
 import { buildRecordPayload, carToPreselect, errorNames, formErrors, isRescheduled, scheduledAtIso, servicemanAssignment } from './recordForm';
 
 const item = (over: Partial<SelectedService> = {}): SelectedService => ({
-  serviceId: 's1', serviceName: 'Услуга', categoryName: 'Кат', price: 100, quantity: 1, estimatedTime: 30, ...over,
+  key: 'k1', serviceId: 's1', serviceName: 'Услуга', categoryName: 'Кат', price: 100, quantity: 1, estimatedTime: 30, ...over,
 });
 
 const filled: RecordFormData = {
@@ -91,7 +91,7 @@ describe('isRescheduled', () => {
 });
 
 describe('гарантийная услуга', () => {
-  const service = { serviceId: 'g1', serviceName: 'Гарантия', categoryName: '', price: 0, quantity: 1, estimatedTime: 0, warrantyServiceman: 'Иван' };
+  const service = { key: 'k1', serviceId: 'g1', serviceName: 'Гарантия', categoryName: '', price: 0, quantity: 1, estimatedTime: 0, warrantyServiceman: 'Иван' };
   const payloadOf = (isWarranty: boolean) =>
     buildRecordPayload({ ...filled, services: [{ ...service, isWarranty }] }, 'c1').items[0].warrantyServiceman;
 

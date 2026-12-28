@@ -88,6 +88,10 @@ export interface CloseDealDto {
   splitCashAmount?: number;
   splitCardAmount?: number;
   currencyPayments?: CurrencyPart[];
+  /** Правки записи из окна сделки — сохраняются вместе с закрытием */
+  changes?: Partial<CreateRecordDto>;
+  /** Позиции, с которых начали: изменил другой сотрудник — 409 */
+  itemIds?: string[];
 }
 
 export const recordsApi = {
@@ -165,6 +169,10 @@ export const recordsApi = {
   /** «Готов к выдаче»: авто сделано, ждём клиента */
   setReady: (id: string, ready: boolean) =>
     http.patch<{ data: Record }>(`/records/${id}/ready`, { ready }).then(r => r.data.data),
+
+  /** Дозаполнить в карточке активной записи: основной сотрудник и модули услуг, пока они пусты */
+  fillDetails: (id: string, data: { serviceman?: string; items?: { id: string; equipmentId: string }[] }) =>
+    http.patch<{ data: Record }>(`/records/${id}/details`, data).then(r => r.data.data),
 
   /** Перенос доли сотрудника в расчёт ЗП другого месяца; null — сбросить */
   setSalaryMonth: (id: string, servicemanName: string, salaryMonth: { year: number; month: number } | null) =>

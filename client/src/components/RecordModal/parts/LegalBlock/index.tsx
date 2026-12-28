@@ -17,10 +17,12 @@ interface Props {
   data: RecordFormData;
   errors: FormErrors;
   onChange: (data: Partial<RecordFormData>) => void;
+  /** Окно сделки: гарантия — в данных сделки */
+  hideWarranty?: boolean;
 }
 
 /** Юрлицо: главное для договора; остальные реквизиты — в отдельном окне, у знакомой организации подставятся сами */
-export const LegalBlock: React.FC<Props> = ({ data, errors, onChange }) => {
+export const LegalBlock: React.FC<Props> = ({ data, errors, onChange, hideWarranty = false }) => {
   const notify = useNotify();
   const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -96,14 +98,16 @@ export const LegalBlock: React.FC<Props> = ({ data, errors, onChange }) => {
           />
         </Field>
         {/* На модули — гарантия производителя из справочника оборудования */}
-        <Field label="Гарантия на работу" required error={errors.legalWarranty}>
-          <Select
-            value={data.legalWarranty || undefined}
-            onChange={v => onChange({ legalWarranty: v })}
-            placeholder="Выберите срок"
-            options={WARRANTY_OPTIONS}
-          />
-        </Field>
+        {!hideWarranty && (
+          <Field label="Гарантия на работу" required error={errors.legalWarranty}>
+            <Select
+              value={data.legalWarranty || undefined}
+              onChange={v => onChange({ legalWarranty: v })}
+              placeholder="Выберите срок"
+              options={WARRANTY_OPTIONS}
+            />
+          </Field>
+        )}
       </Fields>
       {missing.length > 0 && (
         <div className={styles.missing}>Для договора и счёта не заполнено: {missing.join(', ')}</div>

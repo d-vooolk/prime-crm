@@ -1,6 +1,6 @@
 import { initialSide, isPairPriced, quantityForSide, sideForQuantity } from '@/utils/itemSide';
 import type { Category, Equipment, ForeignCurrency, Currency, Service, ServicemanSplitEntry, CarGeneration } from '@/types';
-import { toByn } from '@/utils/formatters';
+import { roundMoney, toByn } from '@/utils/formatters';
 import type { SelectedService } from './types';
 
 // ─── Авто ──────────────────────────────────────────
@@ -90,12 +90,12 @@ export function patchItem(row: SelectedService, patch: Partial<SelectedService>)
 
 /** Добавить услугу в запись; повторный выбор той же услуги увеличивает количество */
 export function addService(services: SelectedService[], service: Service, categoryName: string): SelectedService[] {
-  if (services.some(s => s.serviceId === service.id)) {
-    return services.map(s => (s.serviceId === service.id ? patchItem(s, { quantity: s.quantity + 1 }) : s));
-  }
+  const same = services.find(s => s.serviceId === service.id);
+  if (same) return services.map(s => (s === same ? patchItem(s, { quantity: s.quantity + 1 }) : s));
   return [
     ...services,
     {
+      key: `new-${service.id}`,
       serviceId: service.id,
       serviceName: service.name,
       categoryName,
@@ -124,15 +124,24 @@ export function sortCategoriesByUsage(categories: Category[]): Category[] {
 }
 
 /**
- * Чистая прибыль по позиции — из неё делится сумма между сотрудниками
- * (так же, как считает модалка закрытия сделки).
+ * Чистая прибыль по позиции — из неё делится сумма между сотрудниками. У закрытой сделки модуль —
+ * по цене на день закрытия (так же считает сервер, settleDealItems)
  */
 export function itemNetProfit(row: SelectedService, equipment: Equipment[]): number {
   if (row.isProduct) return 0;
-  const retailPrice = row.hasEquipment
-    ? (equipment.find(e => e.id === row.equipmentId)?.retailPrice ?? 0)
-    : 0;
-  return row.price * row.quantity - retailPrice;
+  const cost = row.savedEquipment && row.savedEquipment.id === row.equipmentId
+    ? row.savedEquipment.cost
+    : equipment.find(e => e.id === row.equipmentId)?.retailPrice ?? 0;
+  return roundMoney(row.price * row.quantity - (row.hasEquipment ? cost : 0));
+}
+
+/**
+ * Сменился основной сотрудник: вслед за ним меняются услуги, где явно стоял прежний. Услуги без
+ * сотрудника и так наследуют основного; выбранные другие, разделённые и товары не трогаются
+ */
+export function withMainServiceman(services: SelectedService[], prev: string, next: string): SelectedService[] {
+  if (!next || !prev || next === prev) return services;
+  return services.map(s => (!s.isProduct && !hasSplit(s) && s.servicemanName === prev ? { ...s, servicemanName: next } : s));
 }
 
 /** Работа разделена минимум между двумя сотрудниками */

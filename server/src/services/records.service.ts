@@ -29,7 +29,8 @@ import type { AuthPayload } from '../middleware/auth.middleware';
 const RECORD_INCLUDE = {
   client: true,
   car: true,
-  items: { include: { service: { include: { category: true } }, equipment: true } },
+  // id растут по порядку добавления: без сортировки изменённая позиция уезжала бы в конец списка
+  items: { orderBy: { id: 'asc' as const }, include: { service: { include: { category: true } }, equipment: true } },
   deal: { include: { equipment: { include: { equipment: true } } } },
   smsLogs: { orderBy: { sentAt: 'asc' as const } },
   clientSource: { select: { id: true, name: true } },
@@ -213,6 +214,10 @@ export interface CloseDealDto {
   splitCardAmount?: number;
   /** Часть остатка, оплаченная валютой: [{ currency, amount, rate }] */
   currencyPayments?: unknown;
+  /** Правки записи из окна сделки: сохраняются вместе с закрытием, одной транзакцией */
+  changes?: Partial<CreateRecordDto>;
+  /** Позиции, с которых начали: услуги за это время поменял другой сотрудник — 409 */
+  itemIds?: string[];
 }
 
 /**
@@ -222,6 +227,120 @@ export interface CloseDealDto {
 function assertNotImported(record: { importKey: string | null }) {
   if (record.importKey) throw new AppError('Запись перенесена из старой программы и не изменяется', 400);
 }
+
+type FullRecord = Awaited<ReturnType<typeof recordsService.findById>>;
+
+/** Активную запись переносят на другое время */
+const isRescheduled = (record: FullRecord, data: Partial<CreateRecordDto>) => !!data.scheduledAt
+  && record.status === 'ACTIVE' && minuteOf(new Date(data.scheduledAt)) !== minuteOf(record.scheduledAt);
+
+/** Поля самой записи (без машины и позиций) из присланных правок */
+async function recordFieldsOf(record: FullRecord, data: Partial<CreateRecordDto>) {
+  const updateData: Record<string, unknown> = {};
+  if (data.scheduledAt) updateData.scheduledAt = new Date(data.scheduledAt);
+  if (isRescheduled(record, data)) updateData.scheduledChangedAt = new Date();
+  if (data.serviceman !== undefined) updateData.serviceman = data.serviceman || null;
+  if (data.receptionist !== undefined) updateData.receptionist = data.receptionist || null;
+  if (data.notes !== undefined) updateData.notes = data.notes;
+  if (data.clientSourceId !== undefined) {
+    if (data.clientSourceId) await clientSourcesService.assertExists(data.clientSourceId);
+    updateData.clientSourceId = data.clientSourceId;
+  }
+
+  // Legal entity fields
+  if (data.isLegalEntity !== undefined) updateData.isLegalEntity = data.isLegalEntity;
+  const legalFields = [
+    'legalCompanyName', 'legalAddress', 'legalActualAddress', 'legalPostalAddress',
+    'legalBankDetails', 'legalBic', 'legalUnp', 'legalOkpo', 'legalPhone', 'legalEmail',
+    'legalRepresentativePosition', 'legalRepresentativePositionGenitive',
+    'legalRepresentative', 'legalRepresentativeGenitive', 'legalBasis', 'legalVin', 'legalEndDate', 'legalWarranty',
+    'executorSignatoryName', 'executorSignatoryNameGenitive',
+    'executorSignatoryPosition', 'executorSignatoryPositionGenitive', 'executorSignatoryBasis',
+  ] as const;
+  for (const field of legalFields) {
+    if (field in data) updateData[field] = (data as Record<string, unknown>)[field] ?? null;
+  }
+  return updateData;
+}
+
+/** Сохранить правки записи: поля, машину, позиции и предоплату. Итоги закрытой сделки считает вызывающий */
+async function saveChanges(
+  tx: DbClient, record: FullRecord, data: Partial<CreateRecordDto>, updateData: Record<string, unknown>,
+) {
+  const { id } = record;
+  if (data.car) {
+    const car = data.car;
+    const existingCar = record.car;
+    const sameModel = car.brandId === existingCar.brandId && car.modelId === existingCar.modelId && car.year === existingCar.year;
+    const plate = normalizePlate(car.plateNumber ?? '');
+    const oldPlate = normalizePlate(existingCar.plateNumber ?? '');
+    // Другой номер у машины с другими визитами — это другая такая же машина, а не исправление
+    // номера: иначе он сменился бы и в старых записях. Визит один — номер просто исправляется
+    // В окне записи выбрали другую машину клиента (автопарк: та же модель и год) — это не правка номера
+    const pickedAnother = !!car.id && car.id !== existingCar.id;
+    const anotherCar = !sameModel || pickedAnother || (!!plate && !!oldPlate && plate !== oldPlate
+      && (await tx.record.count({ where: { carId: existingCar.id, id: { not: id } } })) > 0);
+    if (anotherCar) {
+      updateData.carId = (await resolveCar(tx, record.clientId, car)).id;
+    } else {
+      const carUp = existingCarUpdate(car, { clearEmpty: true });
+      if (Object.keys(carUp).length > 0) {
+        await tx.car.update({ where: { id: existingCar.id }, data: carUp });
+      }
+    }
+  }
+
+  if (data.items) {
+    // Позиции пересоздаются целиком, а модалка редактирования записи не передаёт
+    // назначения сотрудников (они задаются только при закрытии сделки). Если их не
+    // перенести со старых позиций, закрытая работа исчезнет из зарплаты сотрудника.
+    const unmatchedOld = [...record.items];
+    const takeOldItem = (serviceId: string) => {
+      const idx = unmatchedOld.findIndex(i => i.serviceId === serviceId);
+      return idx === -1 ? undefined : unmatchedOld.splice(idx, 1)[0];
+    };
+
+    const itemsCreate = data.items.map((item) => {
+      // Назначение считается заданным, если пришло хотя бы одно из двух полей
+      const hasAssignment = item.servicemanName !== undefined || item.servicemanSplit !== undefined;
+      const old = hasAssignment && item.warrantyServiceman !== undefined ? undefined : takeOldItem(item.serviceId);
+      const servicemanName = hasAssignment ? item.servicemanName : (old?.servicemanName ?? undefined);
+      const servicemanSplit = hasAssignment
+        ? item.servicemanSplit
+        : ((old?.servicemanSplit as Array<{ name: string; amount: number }> | null) ?? undefined);
+
+      return {
+        serviceId: item.serviceId,
+        price: item.price,
+        quantity: item.quantity,
+        netProfit: item.netProfit,
+        servicemanName: servicemanSplit?.length ? null : (servicemanName || null),
+        warrantyServiceman: (item.warrantyServiceman !== undefined ? item.warrantyServiceman : old?.warrantyServiceman) || null,
+        servicemanSplit: servicemanSplit?.length
+          ? (servicemanSplit as Prisma.InputJsonValue)
+          : undefined,
+        side: item.side ?? null,
+        equipmentId: item.equipmentId,
+        ...prepaidFields(item),
+      };
+    });
+
+    await tx.recordItem.deleteMany({ where: { recordId: id } });
+    await tx.record.update({ where: { id }, data: { ...updateData, items: { create: itemsCreate } } });
+  } else if (Object.keys(updateData).length > 0) {
+    await tx.record.update({ where: { id }, data: updateData });
+  }
+
+  if (record.status === 'ACTIVE' && data.items) {
+    await recordsService.syncPrepaymentTransactions(
+      tx, id, record.client.name, record.client.phone, carInfoOf(record.car), data.items,
+    );
+  }
+}
+
+/** Другие позиции, чем те, с которых начали: их пересохранил кто-то ещё */
+const itemsChanged = (record: Pick<FullRecord, 'items'>, itemIds: string[]) =>
+  record.items.length !== itemIds.length || record.items.some(i => !itemIds.includes(i.id));
 
 export const recordsService = {
   async findByDate(date: string) {
@@ -380,104 +499,11 @@ export const recordsService = {
   async update(id: string, data: Partial<CreateRecordDto>, opts: { notifyReschedule?: boolean } = {}) {
     const record = await recordsService.findById(id);
     assertNotImported(record);
-
-    const updateData: Record<string, unknown> = {};
-    const newTime = data.scheduledAt ? new Date(data.scheduledAt) : null;
-    const rescheduled = newTime != null && record.status === 'ACTIVE' && minuteOf(newTime) !== minuteOf(record.scheduledAt);
-    if (newTime) updateData.scheduledAt = newTime;
-    if (rescheduled) updateData.scheduledChangedAt = new Date();
-    if (data.serviceman !== undefined) updateData.serviceman = data.serviceman || null;
-    if (data.receptionist !== undefined) updateData.receptionist = data.receptionist || null;
-    if (data.notes !== undefined) updateData.notes = data.notes;
-    if (data.clientSourceId !== undefined) {
-      if (data.clientSourceId) await clientSourcesService.assertExists(data.clientSourceId);
-      updateData.clientSourceId = data.clientSourceId;
-    }
-
-    // Legal entity fields
-    if (data.isLegalEntity !== undefined) updateData.isLegalEntity = data.isLegalEntity;
-    const legalFields = [
-      'legalCompanyName', 'legalAddress', 'legalActualAddress', 'legalPostalAddress',
-      'legalBankDetails', 'legalBic', 'legalUnp', 'legalOkpo', 'legalPhone', 'legalEmail',
-      'legalRepresentativePosition', 'legalRepresentativePositionGenitive',
-      'legalRepresentative', 'legalRepresentativeGenitive', 'legalBasis', 'legalVin', 'legalEndDate', 'legalWarranty',
-      'executorSignatoryName', 'executorSignatoryNameGenitive',
-      'executorSignatoryPosition', 'executorSignatoryPositionGenitive', 'executorSignatoryBasis',
-    ] as const;
-    for (const field of legalFields) {
-      if (field in data) updateData[field] = (data as Record<string, unknown>)[field] ?? null;
-    }
+    const updateData = await recordFieldsOf(record, data);
 
     // Машина, позиции, предоплата и пересчёт закрытой сделки — одной транзакцией
     await prisma.$transaction(async (tx) => {
-      if (data.car) {
-        const car = data.car;
-        const existingCar = record.car;
-        const sameModel = car.brandId === existingCar.brandId && car.modelId === existingCar.modelId && car.year === existingCar.year;
-        const plate = normalizePlate(car.plateNumber ?? '');
-        const oldPlate = normalizePlate(existingCar.plateNumber ?? '');
-        // Другой номер у машины с другими визитами — это другая такая же машина, а не исправление
-        // номера: иначе он сменился бы и в старых записях. Визит один — номер просто исправляется
-        // В окне записи выбрали другую машину клиента (автопарк: та же модель и год) — это не правка номера
-        const pickedAnother = !!car.id && car.id !== existingCar.id;
-        const anotherCar = !sameModel || pickedAnother || (!!plate && !!oldPlate && plate !== oldPlate
-          && (await tx.record.count({ where: { carId: existingCar.id, id: { not: id } } })) > 0);
-        if (anotherCar) {
-          updateData.carId = (await resolveCar(tx, record.clientId, car)).id;
-        } else {
-          const carUp = existingCarUpdate(car, { clearEmpty: true });
-          if (Object.keys(carUp).length > 0) {
-            await tx.car.update({ where: { id: existingCar.id }, data: carUp });
-          }
-        }
-      }
-
-      if (data.items) {
-        // Позиции пересоздаются целиком, а модалка редактирования записи не передаёт
-        // назначения сотрудников (они задаются только при закрытии сделки). Если их не
-        // перенести со старых позиций, закрытая работа исчезнет из зарплаты сотрудника.
-        const unmatchedOld = [...record.items];
-        const takeOldItem = (serviceId: string) => {
-          const idx = unmatchedOld.findIndex(i => i.serviceId === serviceId);
-          return idx === -1 ? undefined : unmatchedOld.splice(idx, 1)[0];
-        };
-
-        const itemsCreate = data.items.map((item) => {
-          // Назначение считается заданным, если пришло хотя бы одно из двух полей
-          const hasAssignment = item.servicemanName !== undefined || item.servicemanSplit !== undefined;
-          const old = hasAssignment && item.warrantyServiceman !== undefined ? undefined : takeOldItem(item.serviceId);
-          const servicemanName = hasAssignment ? item.servicemanName : (old?.servicemanName ?? undefined);
-          const servicemanSplit = hasAssignment
-            ? item.servicemanSplit
-            : ((old?.servicemanSplit as Array<{ name: string; amount: number }> | null) ?? undefined);
-
-          return {
-            serviceId: item.serviceId,
-            price: item.price,
-            quantity: item.quantity,
-            netProfit: item.netProfit,
-            servicemanName: servicemanSplit?.length ? null : (servicemanName || null),
-            warrantyServiceman: (item.warrantyServiceman !== undefined ? item.warrantyServiceman : old?.warrantyServiceman) || null,
-            servicemanSplit: servicemanSplit?.length
-              ? (servicemanSplit as Prisma.InputJsonValue)
-              : undefined,
-            side: item.side ?? null,
-            equipmentId: item.equipmentId,
-            ...prepaidFields(item),
-          };
-        });
-
-        await tx.recordItem.deleteMany({ where: { recordId: id } });
-        await tx.record.update({ where: { id }, data: { ...updateData, items: { create: itemsCreate } } });
-      } else if (Object.keys(updateData).length > 0) {
-        await tx.record.update({ where: { id }, data: updateData });
-      }
-
-      if (record.status === 'ACTIVE' && data.items) {
-        await recordsService.syncPrepaymentTransactions(
-          tx, id, record.client.name, record.client.phone, carInfoOf(record.car), data.items,
-        );
-      }
+      await saveChanges(tx, record, data, updateData);
 
       if (record.status === 'CLOSED' && data.items) {
         await settleDealItems(tx, id, record.items);
@@ -503,7 +529,8 @@ export const recordsService = {
       }
     });
 
-    if (rescheduled && opts.notifyReschedule && newTime.getTime() > Date.now()) sendSmsInBackground(id, 'RESCHEDULED');
+    const upcoming = data.scheduledAt && new Date(data.scheduledAt).getTime() > Date.now();
+    if (opts.notifyReschedule && upcoming && isRescheduled(record, data)) sendSmsInBackground(id, 'RESCHEDULED');
     return recordsService.findById(id);
   },
 
@@ -517,16 +544,34 @@ export const recordsService = {
     const currencyParts = parseCurrencyParts(data.currencyPayments);
     const currencyPayments = currencyParts.length ? (currencyParts as unknown as Prisma.InputJsonValue) : Prisma.DbNull;
 
+    if (data.itemIds && itemsChanged(record, data.itemIds)) {
+      throw new AppError('Услуги записи изменил другой сотрудник — откройте сделку заново', 409);
+    }
+    const changes = data.changes ?? {};
+    const updateData = await recordFieldsOf(record, changes);
+    // Правки из окна сделки и сама сделка — одной транзакцией; сумма сделки — сумма её позиций
+    const applyChanges = async (tx: DbClient) => {
+      await saveChanges(tx, record, changes, updateData);
+      const current = await tx.record.findUniqueOrThrow({ where: { id }, include: RECORD_INCLUDE });
+      const total = current.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      if (Math.abs(total - finalPrice) >= 0.01) {
+        throw new AppError('Сумма сделки не сходится с услугами записи — откройте сделку заново', 409);
+      }
+      return current;
+    };
+
     if (record.status === 'CLOSED') {
       await prisma.$transaction(async (tx) => {
+        const current = await applyChanges(tx);
+        if (changes.items) await settleDealItems(tx, id, record.items);
         if (defects !== undefined) await tx.record.update({ where: { id }, data: { defects: defects.trim() || null } });
         await tx.deal.update({
           where: { recordId: id },
           // Форма закрытия присылает всё состояние: пустые поля очищаем, а не оставляем прежними
-          data: { finalPrice, recommendations: recommendations || null, warranty, isPaidByBankTransfer, splitCashAmount: isSplit ? splitCashAmount : null, splitCardAmount: isSplit ? splitCardAmount : null, currencyPayments },
+          data: { finalPrice, recommendations: recommendations || null, warranty: warranty || null, isPaidByBankTransfer, splitCashAmount: isSplit ? splitCashAmount : null, splitCardAmount: isSplit ? splitCardAmount : null, currencyPayments },
         });
         // Пересоздаём только закрывающие транзакции, предоплату не трогаем. Дата — день закрытия, а не правки
-        await recordsService.syncClosingTransactions(tx, record, {
+        await recordsService.syncClosingTransactions(tx, current, {
           finalPrice,
           isPaidByBankTransfer,
           splitCashAmount: isSplit ? splitCashAmount : undefined,
@@ -538,28 +583,30 @@ export const recordsService = {
       return recordsService.findById(id);
     }
 
-    // Источник клиента нужен для статистики каналов привлечения: без него сделку не закрыть.
-    // Модалка закрытия сохраняет его в запись перед закрытием. В облегчённом режиме источников нет
     const lite = await isLiteMode();
-    if (!record.clientSourceId && !lite) throw new AppError('Укажите источник клиента', 400);
-
-    // Для услуг с оборудованием оборудование должно быть выбрано
-    const missingEquipment = record.items.filter(item => item.service.hasEquipment && !item.equipmentId);
-    if (missingEquipment.length > 0) {
-      const names = missingEquipment.map(i => i.service.name).join(', ');
-      throw new AppError(`Укажите оборудование для услуг: ${names}`, 400);
-    }
-
-    // У услуг «по сторонам» сторона обязательна — она пишется в акте
-    const missingSide = record.items.filter(item => item.service.bySides && !item.side);
-    if (missingSide.length > 0) {
-      const names = missingSide.map(i => i.service.name).join(', ');
-      throw new AppError(`Укажите сторону (лево / право / пара) для услуг: ${names}`, 400);
-    }
-
     // Прибыль позиций, сделка, статус и приходы в кассе — одной транзакцией:
     // сбой посередине не оставит закрытую запись без денег в кассе
     await prisma.$transaction(async (tx) => {
+      const current = await applyChanges(tx);
+
+      // Источник клиента нужен для статистики каналов привлечения: без него сделку не закрыть.
+      // В облегчённом режиме источников нет
+      if (!current.clientSourceId && !lite) throw new AppError('Укажите источник клиента', 400);
+
+      // Для услуг с оборудованием оборудование должно быть выбрано
+      const missingEquipment = current.items.filter(item => item.service.hasEquipment && !item.equipmentId);
+      if (missingEquipment.length > 0) {
+        const names = missingEquipment.map(i => i.service.name).join(', ');
+        throw new AppError(`Укажите оборудование для услуг: ${names}`, 400);
+      }
+
+      // У услуг «по сторонам» сторона обязательна — она пишется в акте
+      const missingSide = current.items.filter(item => item.service.bySides && !item.side);
+      if (missingSide.length > 0) {
+        const names = missingSide.map(i => i.service.name).join(', ');
+        throw new AppError(`Укажите сторону (лево / право / пара) для услуг: ${names}`, 400);
+      }
+
       await tx.deal.create({
         data: {
           recordId: id,
@@ -578,7 +625,7 @@ export const recordsService = {
         where: { id },
         data: { status: 'CLOSED', ...(defects !== undefined && { defects: defects.trim() || null }) },
       });
-      await recordsService.syncClosingTransactions(tx, record, {
+      await recordsService.syncClosingTransactions(tx, current, {
         finalPrice,
         isPaidByBankTransfer,
         splitCashAmount: isSplit ? splitCashAmount : undefined,
@@ -623,6 +670,43 @@ export const recordsService = {
       data: { readyAt: ready ? new Date() : null },
     });
     if (count === 0) throw new AppError('Запись уже закрыта или отменена — обновите страницу', 409);
+    return recordsService.findById(id);
+  },
+
+  /**
+   * Дозаполнить активную запись прямо в карточке: основной сотрудник и модули услуг. Только пустое —
+   * уже заполненное меняют в окне записи («Редактировать»)
+   */
+  async fillDetails(id: string, data: { serviceman?: string; items?: Array<{ id: string; equipmentId: string }> }) {
+    const record = await recordsService.findById(id);
+    assertNotImported(record);
+    if (record.status !== 'ACTIVE') throw new AppError('Запись уже закрыта или отменена — обновите страницу', 409);
+    const { serviceman, items = [] } = data;
+    if (serviceman && !await prisma.serviceman.findUnique({ where: { name: serviceman }, select: { id: true } })) {
+      throw new AppError('Сотрудник не найден', 404);
+    }
+    const equipmentIds = [...new Set(items.map(i => i.equipmentId))];
+    if (await prisma.equipment.count({ where: { id: { in: equipmentIds } } }) !== equipmentIds.length) {
+      throw new AppError('Модуль не найден — обновите страницу', 404);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // Условие «ещё пусто» — в самом запросе: второй сотрудник не перезапишет выбранное первым
+      const taken = new AppError('Поле уже заполнил другой сотрудник — обновите страницу', 409);
+      if (serviceman) {
+        const { count } = await tx.record.updateMany({
+          where: { id, status: 'ACTIVE', OR: [{ serviceman: null }, { serviceman: '' }] }, data: { serviceman },
+        });
+        if (count === 0) throw taken;
+      }
+      for (const item of items) {
+        const { count } = await tx.recordItem.updateMany({
+          where: { id: item.id, recordId: id, equipmentId: null, service: { hasEquipment: true }, record: { status: 'ACTIVE' } },
+          data: { equipmentId: item.equipmentId },
+        });
+        if (count === 0) throw taken;
+      }
+    });
     return recordsService.findById(id);
   },
 

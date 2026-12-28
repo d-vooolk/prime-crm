@@ -15,7 +15,7 @@ export const WARRANTY_OPTIONS = [NO_WARRANTY, '1 месяц', '6 месяцев'
 // Подставляется в новую сделку и в новую запись юр. лица
 export const DEFAULT_WARRANTY = '1 месяц';
 
-// Варианты из CloseRecordModal в родительном падеже — «в течение 1 месяца»
+// Варианты из окна сделки в родительном падеже — «в течение 1 месяца»
 export const WARRANTY_GENITIVE: { [term: string]: string } = {
   '1 месяц': '1 месяца',
   '6 месяцев': '6 месяцев',

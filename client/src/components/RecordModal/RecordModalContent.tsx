@@ -1,17 +1,16 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Form } from 'antd';
-import { clientsApi } from '@/api/clients.api';
 import { RecordOrigin } from '@/api/records.api';
-import { useCompanySettings, useServicemen } from '@/hooks/useReferenceData';
+import { useServicemen } from '@/hooks/useReferenceData';
 import { useNotify } from '@/hooks/useNotify';
-import { Car, Client, Record as CrmRecord } from '@/types';
+import { Record as CrmRecord } from '@/types';
 import { UNSAVED_CLASS } from '@/utils/unsavedInput';
 import { DEFAULT_WARRANTY } from '@/utils/print/warranty';
 import { ActTemplateModal } from '../RecordDetailModal/ActTemplateModal';
 import { useRecordPrint, type DocumentKind } from '../RecordDetailModal/useRecordPrint';
 import { RecordFormData } from './types';
-import { carFields, carToPreselect, errorNames, formErrors, FormErrors, isRescheduled, recordToFormData } from './recordForm';
-import { signatoryFields } from './legal';
+import { errorNames, formErrors, FormErrors, isRescheduled, recordToFormData } from './recordForm';
+import { useRecordForm } from './useRecordForm';
 import { saveRecord } from './saveRecord';
 import { ClientBlock } from './parts/ClientBlock';
 import { CarBlock } from './parts/CarBlock';
@@ -35,19 +34,15 @@ interface Props {
 }
 
 const NO_ERRORS: FormErrors = {};
-const digitsOf = (phone: string) => phone.replace(/\D/g, '');
 
-/** Содержимое окна записи. Состояние живёт, пока окно открыто */
+/** Содержимое окна записи: новая или активная (сделка — DealModalContent). Состояние живёт, пока окно открыто */
 export const RecordModalContent: React.FC<Props> = ({
   initial, editRecord, origin, isMobile, onSaved, onSavedInPlace, onCancel,
 }) => {
   const notify = useNotify();
-  const [data, setData] = useState(initial);
-  // С чем сравнивать, чтобы понять, есть ли несохранённое
-  const [baseline, setBaseline] = useState(initial);
+  const { data, cars, dirty, change, applyDefaults, selectClient, resetClient, reset } = useRecordForm(initial, editRecord);
   // После печати новая запись уже создана: дальше её правим, а не создаём вторую
   const [record, setRecord] = useState(editRecord);
-  const [cars, setCars] = useState<Car[]>([]);
   const [notifyReschedule, setNotifyReschedule] = useState(true);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,78 +51,11 @@ export const RecordModalContent: React.FC<Props> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const print = useRecordPrint(record ?? null);
   const { data: servicemen } = useServicemen();
-  const { data: companySettings } = useCompanySettings();
 
-  const closed = record?.status === 'CLOSED';
-  const dirty = useMemo(() => JSON.stringify(data) !== JSON.stringify(baseline), [data, baseline]);
   // Всё уже сохранено перед печатью
   const savedInPlace = !!record && record !== editRecord && !dirty;
   const rescheduled = !!record && isRescheduled(data, record);
-  const errors = showErrors ? formErrors(data, closed) : NO_ERRORS;
-
-  const change = useCallback((patch: Partial<RecordFormData>) => setData(prev => ({ ...prev, ...patch })), []);
-  // Значения по умолчанию — не ввод человека: несохранёнными не считаются
-  const applyDefaults = useCallback((patch: Partial<RecordFormData>) => {
-    setData(prev => ({ ...prev, ...patch }));
-    setBaseline(prev => ({ ...prev, ...patch }));
-  }, []);
-
-  // ─── Клиент и его машины ──────────────────────────
-
-  const selectClient = useCallback((client: Client) => {
-    const clientCars = client.cars || [];
-    setCars(clientCars);
-    setData(prev => {
-      const next = {
-        ...prev,
-        clientId: client.id,
-        clientName: client.name,
-        clientPhone: client.phone,
-        // Заметка о клиенте — отдельно: примечание записи (в т.ч. от бота) она не заменяет
-        clientCardNotes: client.notes,
-      };
-      const car = carToPreselect(next, clientCars);
-      return car ? { ...next, ...carFields(car) } : next;
-    });
-  }, []);
-
-  const resetClient = useCallback((phone?: string) => {
-    setCars([]);
-    setData(prev => ({
-      ...prev,
-      clientId: undefined,
-      clientCardNotes: undefined,
-      clientPhone: phone ?? '+375 ',
-      clientName: '',
-      // Машина прежнего клиента новому не подходит; введённая вручную — остаётся
-      ...(prev.carId && carFields()),
-    }));
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (editRecord) {
-      // Правка: машины клиента — чтобы выбрать другую; не загрузились — остаётся машина записи
-      setCars([editRecord.car]);
-      clientsApi.getById(editRecord.clientId)
-        .then(client => {
-          if (cancelled) return;
-          setCars(client.cars?.length ? client.cars : [editRecord.car]);
-          applyDefaults({ clientCardNotes: client.notes });
-        })
-        .catch(() => undefined);
-    } else if (!initial.clientId && digitsOf(initial.clientPhone).length >= 12) {
-      // Окно открыли с готовым номером (заявка, звонок): клиент с ним уже есть — выбираем его,
-      // чтобы были видны его машины и не завёлся дубль. Молча: это подсказка
-      clientsApi.searchByPhone(initial.clientPhone)
-        .then(found => {
-          const match = found.find(c => digitsOf(c.phone) === digitsOf(initial.clientPhone));
-          if (match && !cancelled) selectClient(match);
-        })
-        .catch(() => undefined);
-    }
-    return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const errors = showErrors ? formErrors(data) : NO_ERRORS;
 
   // ─── Значения по умолчанию ────────────────────────
 
@@ -137,18 +65,15 @@ export const RecordModalContent: React.FC<Props> = ({
     if (def) applyDefaults({ receptionist: def.name });
   }, [servicemen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Юрлицу сразу нужны гарантия на работу и наш подписант (директор) — они печатаются в договоре
+  // Юрлицу сразу нужна гарантия на работу — она печатается в договоре
   useEffect(() => {
-    if (!data.isLegalEntity) return;
-    if (!data.legalWarranty) applyDefaults({ legalWarranty: DEFAULT_WARRANTY });
-    const director = companySettings && !data.executorSignatoryName && signatoryFields('director', companySettings);
-    if (director) applyDefaults(director);
-  }, [data.isLegalEntity, companySettings]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (data.isLegalEntity && !data.legalWarranty) applyDefaults({ legalWarranty: DEFAULT_WARRANTY });
+  }, [data.isLegalEntity]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── Сохранение и печать ──────────────────────────
 
   const validate = (): boolean => {
-    const found = formErrors(data, closed);
+    const found = formErrors(data);
     if (Object.keys(found).length === 0) return true;
     setShowErrors(true);
     notify.warning('Заполните обязательные поля', `Не хватает: ${errorNames(found)}`);
@@ -180,7 +105,7 @@ export const RecordModalContent: React.FC<Props> = ({
       return;
     }
     if (!await persist()) return;
-    if (!closed) notify.success(record ? 'Запись обновлена' : 'Запись создана');
+    notify.success(record ? 'Запись обновлена' : 'Запись создана');
     onSaved();
   };
 
@@ -191,14 +116,9 @@ export const RecordModalContent: React.FC<Props> = ({
     }
     const saved = await persist();
     if (!saved) return;
-    const fresh = { ...recordToFormData(saved), clientCardNotes: data.clientCardNotes };
     setRecord(saved);
-    setData(fresh);
-    setBaseline(fresh);
+    reset({ ...recordToFormData(saved), clientCardNotes: data.clientCardNotes }, saved.car);
     setShowErrors(false);
-    setCars(prev => (prev.some(c => c.id === saved.carId)
-      ? prev.map(c => (c.id === saved.carId ? saved.car : c))
-      : [...prev, saved.car]));
     onSavedInPlace();
     notify.success(record ? 'Запись обновлена' : 'Запись создана');
     await print.print(kind, saved);
@@ -225,7 +145,7 @@ export const RecordModalContent: React.FC<Props> = ({
             onChange={change}
             reschedule={rescheduled ? { notify: notifyReschedule, onChange: setNotifyReschedule } : undefined}
           />
-          <ServicesBlock data={data} errors={errors} onChange={change} closed={closed} />
+          <ServicesBlock data={data} errors={errors} onChange={change} />
           <ExtraFields data={data} onChange={change} withSource={!!data.clientId} />
         </div>
         <SummaryPanel
@@ -236,8 +156,7 @@ export const RecordModalContent: React.FC<Props> = ({
           submitLabel={savedInPlace ? 'Готово' : record ? 'Сохранить' : 'Записать'}
           onSubmit={() => { void handleSubmit(); }}
           onCancel={savedInPlace ? undefined : onCancel}
-          // Закрытую сделку после правки сначала пересохраняют в окне закрытия — печать из её карточки
-          onPrint={closed ? undefined : kind => { void handlePrint(kind); }}
+          onPrint={kind => { void handlePrint(kind); }}
           printSaves={!record || dirty}
         />
       </Form>

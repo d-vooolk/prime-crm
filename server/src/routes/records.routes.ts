@@ -44,6 +44,8 @@ router.delete('/:id', requireRole(ROLES.CREATOR), recordsController.delete);
 
 // «Скрыть сумму» — запись не входит в суммы расписания
 router.patch('/:id/sum-hidden', manager, recordsController.setSumHidden);
+// Основной сотрудник и модули, если пусты, — выбираются прямо в карточке записи
+router.patch('/:id/details', manager, recordsController.fillDetails);
 // «Готов к выдаче» — отмечает любая роль: о готовности первым знает мастер
 router.patch('/:id/ready', recordsController.setReady);
 // Обнаруженные недостатки, фото и видео нюансов авто — добавляет любая роль

@@ -4,6 +4,7 @@ import type { Record, RecordItem } from '@/types';
 import { formatDate, formatPrice } from '@/utils/formatters';
 import { TWO_COLUMNS } from '@/config/descriptions';
 import { PAYMENT_METHOD_LABELS, paymentMethodOf, paymentParts } from './paymentMethod';
+import { EquipmentFill } from '../DetailFill';
 import styles from './RecordItems.module.scss';
 import { nameWithSide } from '@/utils/itemSide';
 
@@ -12,10 +13,12 @@ interface Props {
   isEmployee: boolean;
   /** Способ оплаты закрытой сделки; в облегчённом режиме (после тревожной кнопки) скрыт */
   showPayment: boolean;
+  /** Модуль услуги не указан — выбрать его прямо здесь; не задано — нельзя */
+  onFill?: (patch: { items: { id: string; equipmentId: string }[] }) => Promise<void>;
 }
 
 /** Услуги записи с итогом и, если сделка закрыта, её данные */
-export const RecordItems: React.FC<Props> = ({ record: r, isEmployee, showPayment }) => {
+export const RecordItems: React.FC<Props> = ({ record: r, isEmployee, showPayment, onFill }) => {
   const total = r.deal
     ? r.deal.finalPrice
     : r.items.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -36,6 +39,11 @@ export const RecordItems: React.FC<Props> = ({ record: r, isEmployee, showPaymen
         return (
           <div>
             <div>{nameWithSide(row.service.name, row.side)}</div>
+            {/* У закрытой сделки модули — отдельной строкой ниже */}
+            {!r.deal && row.equipment && <div className={styles.equipment}>{row.equipment.name}</div>}
+            {onFill && row.service.hasEquipment && !row.equipmentId && (
+              <EquipmentFill onFill={equipmentId => onFill({ items: [{ id: row.id, equipmentId }] })} />
+            )}
             {row.service.isWarranty && warrantyOwner(row) && (
               <div className={styles.warrantyOwner}>Гарантия за работу: {warrantyOwner(row)}</div>
             )}

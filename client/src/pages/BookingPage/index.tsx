@@ -31,7 +31,8 @@ function proposalFormData(p: BookingProposal): Partial<RecordFormData> {
     date: dayjs(p.scheduledAt).startOf('day').toISOString(),
     time: dayjs(p.scheduledAt).format('HH:mm'),
     // Цены — как согласовали с клиентом в переписке
-    services: p.lines.map(s => ({
+    services: p.lines.map((s, i) => ({
+      key: `line-${i}`,
       serviceId: s.id,
       serviceName: s.name,
       categoryName: s.categoryName,

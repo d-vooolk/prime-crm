@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Checkbox, InputNumber, Modal } from 'antd';
 import type { Record } from '@/types';
 import { formatPrice } from '@/utils/formatters';
-import { ActLine, actLinesOf, actLinesTotal } from '../closeDeal.utils';
+import { ActLine, actLinesOf, actLinesTotal } from '../../deal';
 import styles from './CorrectedActModal.module.scss';
 import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
-  open: boolean;
-  record: Record;
+  /** Запись с позициями из окна сделки; null — окно закрыто */
+  record: Record | null;
   /** Раздельная оплата — для сверки суммы акта */
   cashAmount: number;
   cardAmount: number;
@@ -18,13 +18,13 @@ interface Props {
 }
 
 /** Исправленный акт при раздельной оплате: убрать услуги или поменять суммы и сразу распечатать */
-export const CorrectedActModal: React.FC<Props> = ({ open, record, cashAmount, cardAmount, loading, onCancel, onPrint }) => {
+export const CorrectedActModal: React.FC<Props> = ({ record, cashAmount, cardAmount, loading, onCancel, onPrint }) => {
   const [lines, setLines] = useState<ActLine[]>([]);
 
-  // Каждый раз — с позиций записи: исправленный акт нигде не хранится
+  // Каждый раз — с позиций сделки: исправленный акт нигде не хранится
   useEffect(() => {
-    if (open) setLines(actLinesOf(record));
-  }, [open, record]);
+    if (record) setLines(actLinesOf(record));
+  }, [record]);
 
   const update = (itemId: string, patch: Partial<ActLine>) =>
     setLines(prev => prev.map(l => (l.itemId === itemId ? { ...l, ...patch } : l)));
@@ -33,7 +33,7 @@ export const CorrectedActModal: React.FC<Props> = ({ open, record, cashAmount, c
 
   return (
     <Modal
-      open={open}
+      open={!!record}
       onCancel={onCancel}
       title="Исправить акт"
       width={520}
@@ -52,7 +52,7 @@ export const CorrectedActModal: React.FC<Props> = ({ open, record, cashAmount, c
       </div>
 
       <div className={styles.list}>
-        {record.items.map(item => {
+        {record?.items.map(item => {
           const line = lines.find(l => l.itemId === item.id);
           if (!line) return null;
           return (

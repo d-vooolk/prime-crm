@@ -4,43 +4,46 @@ import cn from 'classnames';
 import { DeleteOutlined, DollarOutlined, DownOutlined } from '@ant-design/icons';
 import { formatPrice } from '@/utils/formatters';
 import { splitEntryName } from '@/utils/itemSide';
+import type { RowErrors } from '../../deal';
 import { SelectedService, ServiceRowContext } from '../../types';
 import { groupThousands, hasSplit } from '../../calc';
 import { PrepayTag } from '../PrepayTag';
 import { SideSwitch } from '../SideSwitch';
-import { ItemServiceman, SplitButton } from '../ItemServiceman';
+import { ItemServiceman, PerformerSelect, SplitButton } from '../ItemServiceman';
 import styles from './ServiceRow.module.scss';
 
 interface Props {
   row: SelectedService;
   ctx: ServiceRowContext;
-  invalid: boolean;
+  errors: RowErrors;
 }
 
-/** Кто делает услугу — только если это не основной сотрудник записи */
-function performerNote(row: SelectedService, main: string): string | null {
+/** Кто делает услугу. В записи — только если это не основной сотрудник, в окне сделки — всегда */
+function performerNote(row: SelectedService, main: string, always: boolean): string | null {
   if (row.isProduct) return null;
   if (hasSplit(row)) return row.servicemanSplit!.map(splitEntryName).join(', ');
+  if (always) return row.servicemanName || main || null;
   return row.servicemanName && row.servicemanName !== main ? row.servicemanName : null;
 }
 
 /** Услуга в записи: название, сторона и цена; количество, сотрудник и предоплата — по нажатию */
-export const ServiceRow: React.FC<Props> = ({ row, ctx, invalid }) => {
+export const ServiceRow: React.FC<Props> = ({ row, ctx, errors }) => {
   const [open, setOpen] = useState(false);
-  const performer = performerNote(row, ctx.defaultServiceman);
+  const performer = performerNote(row, ctx.defaultServiceman, !!ctx.profitOf);
+  const profit = ctx.profitOf && !row.isProduct ? `прибыль ${formatPrice(ctx.profitOf(row))}` : null;
   const warrantyOwner = row.isWarranty && !row.isProduct
     ? row.warrantyServiceman || ctx.defaultServiceman || row.servicemanName : null;
 
   return (
-    <div className={styles.row} data-invalid={invalid || undefined}>
+    <div className={styles.row} data-invalid={errors.side || errors.equipment || undefined}>
       <div className={styles.main}>
         <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <DownOutlined className={cn(styles.arrow, { [styles.arrowOpen]: open })} />
           <span className={styles.info}>
             <span className={styles.name}>{row.serviceName}</span>
-            {(performer || warrantyOwner) && (
+            {(performer || warrantyOwner || profit) && (
               <span className={styles.meta}>
-                {[performer, warrantyOwner && `гарантия — ${warrantyOwner}`].filter(Boolean).join(' · ')}
+                {[performer, profit, warrantyOwner && `гарантия — ${warrantyOwner}`].filter(Boolean).join(' · ')}
               </span>
             )}
           </span>
@@ -50,7 +53,7 @@ export const ServiceRow: React.FC<Props> = ({ row, ctx, invalid }) => {
           <InputNumber
             min={0}
             value={row.price}
-            onChange={v => ctx.update(row.serviceId, { price: v || 0 })}
+            onChange={v => ctx.update(row.key, { price: v || 0 })}
             className={styles.price}
             formatter={groupThousands}
             inputMode="decimal"
@@ -63,7 +66,7 @@ export const ServiceRow: React.FC<Props> = ({ row, ctx, invalid }) => {
             danger
             icon={<DeleteOutlined />}
             aria-label={`Убрать: ${row.serviceName}`}
-            onClick={() => ctx.remove(row.serviceId)}
+            onClick={() => ctx.remove(row.key)}
           />
         </div>
       </div>
@@ -75,14 +78,18 @@ export const ServiceRow: React.FC<Props> = ({ row, ctx, invalid }) => {
             size="small"
             className={styles.equipment}
             placeholder="Выберите Bi-Led модуль..."
+            status={errors.equipment ? 'error' : undefined}
             value={row.equipmentId || undefined}
-            onChange={v => ctx.update(row.serviceId, { equipmentId: v })}
+            onChange={v => ctx.update(row.key, { equipmentId: v })}
             allowClear
             options={ctx.equipmentOptions}
             optionFilterProp="label"
             showSearch
             popupMatchSelectWidth={false}
           />
+        )}
+        {errors.performer && (
+          <div className={styles.missingPerformer}><PerformerSelect row={row} ctx={ctx} invalid /></div>
         )}
         <PrepayTag row={row} />
         {row.isProduct && <Tag className={styles.product}>Товар</Tag>}
@@ -98,7 +105,7 @@ export const ServiceRow: React.FC<Props> = ({ row, ctx, invalid }) => {
               max={99}
               size="small"
               value={row.quantity}
-              onChange={v => ctx.update(row.serviceId, { quantity: v || 1 })}
+              onChange={v => ctx.update(row.key, { quantity: v || 1 })}
             />
           </label>
           {!row.isProduct && ctx.employeeOptions.length > 0 && (

@@ -6,6 +6,7 @@ import { formatDate, formatTime } from '@/utils/formatters';
 import { RecordMediaGallery } from '@/components/RecordMediaGallery';
 import { MessengerLinks } from '@/components/MessengerLinks';
 import { TWO_COLUMNS } from '@/config/descriptions';
+import { ServicemanFill } from '../DetailFill';
 import styles from './RecordInfo.module.scss';
 
 interface Props {
@@ -13,10 +14,12 @@ interface Props {
   isEmployee: boolean;
   onOpenHistory: () => void;
   onOpenWiki: () => void;
+  /** Основного сотрудника нет — выбрать его прямо здесь; не задано — нельзя */
+  onFill?: (patch: { serviceman: string }) => Promise<void>;
 }
 
 /** Клиент, юрлицо, автомобиль и данные записи */
-export const RecordInfo: React.FC<Props> = ({ record: r, isEmployee, onOpenHistory, onOpenWiki }) => (
+export const RecordInfo: React.FC<Props> = ({ record: r, isEmployee, onOpenHistory, onOpenWiki, onFill }) => (
   <>
     {/* Примечание — первым и цитатой: внизу среди данных записи его не замечали */}
     {r.notes && (
@@ -113,8 +116,10 @@ export const RecordInfo: React.FC<Props> = ({ record: r, isEmployee, onOpenHisto
     <Descriptions size="small" column={TWO_COLUMNS}>
       <Descriptions.Item label="Принято">{formatDate(r.scheduledAt)}</Descriptions.Item>
       <Descriptions.Item label="Время">{formatTime(r.scheduledAt)}</Descriptions.Item>
-      {r.serviceman && (
-        <Descriptions.Item label="Сотрудник">{r.serviceman}</Descriptions.Item>
+      {(r.serviceman || onFill) && (
+        <Descriptions.Item label="Сотрудник">
+          {r.serviceman || (onFill && <ServicemanFill onFill={onFill} />)}
+        </Descriptions.Item>
       )}
       {r.receptionist && (
         <Descriptions.Item label="Мастер приёмщик">{r.receptionist}</Descriptions.Item>

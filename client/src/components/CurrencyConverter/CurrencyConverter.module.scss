@@ -53,6 +53,8 @@
 
 .partRow {
   display: flex;
+  // В узкой колонке окна сделки кнопки уходят под сумму
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-xs);
 }
@@ -63,7 +65,7 @@
 }
 
 .amountInput {
-  flex: 1;
+  flex: 1 1 100px;
   min-width: 0;
 }
 

@@ -20,17 +20,27 @@ interface Props {
   /** Печать документов; не задано — печатать нельзя (закрытая сделка — из карточки записи) */
   onPrint?: (kind: DocumentKind) => void;
   /** Перед печатью запись сохранится */
-  printSaves: boolean;
+  printSaves?: boolean;
+  /** Оплата сделки — между суммами и кнопками; на телефоне она среди блоков окна */
+  payment?: React.ReactNode;
+  /** Сколько ещё указать, чтобы закрыть сделку; нажатие ведёт к первому */
+  missing?: { names: string[]; onShow: () => void };
 }
 
 /** Итог записи: на компьютере — колонка справа, на телефоне — сумма и кнопка внизу */
 export const SummaryPanel: React.FC<Props> = ({
-  data, isMobile, saving, printing, submitLabel, onSubmit, onCancel, onPrint, printSaves,
+  data, isMobile, saving, printing, submitLabel, onSubmit, onCancel, onPrint, printSaves = false, payment, missing,
 }) => {
   const { total, totalTime, totalPrepaid, remaining } = servicesTotals(data.services);
   const [failedPhoto, setFailedPhoto] = useState('');
   const submit = (
     <Button type="primary" size="large" loading={saving} disabled={printing} onClick={onSubmit}>{submitLabel}</Button>
+  );
+
+  const missingButton = missing && missing.names.length > 0 && (
+    <button type="button" className={styles.missing} title={missing.names.join(', ')} onClick={missing.onShow}>
+      Осталось указать: {missing.names.length}
+    </button>
   );
 
   if (isMobile) {
@@ -39,6 +49,7 @@ export const SummaryPanel: React.FC<Props> = ({
         <div>
           <div className={styles.total}>{formatPrice(total)}</div>
           {totalPrepaid > 0 && <div className={styles.muted}>остаток {formatPrice(remaining)}</div>}
+          {missingButton}
         </div>
         {submit}
       </div>
@@ -74,6 +85,7 @@ export const SummaryPanel: React.FC<Props> = ({
           </div>
           {totalTime > 0 && <div className={styles.muted}>Ориентировочно {formatHoursMinutes(totalTime)}</div>}
         </div>
+        {payment && <div className={styles.payment}>{payment}</div>}
       </div>
 
       <div className={styles.actions}>
@@ -89,6 +101,7 @@ export const SummaryPanel: React.FC<Props> = ({
             {printSaves && <div className={styles.muted}>Перед печатью запись сохранится</div>}
           </div>
         )}
+        {missingButton}
         {submit}
         {onCancel && <Button onClick={onCancel} disabled={saving || printing}>Отмена</Button>}
       </div>

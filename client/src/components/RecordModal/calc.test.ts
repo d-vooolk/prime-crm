@@ -8,7 +8,7 @@ import {
 } from './calc';
 
 const item = (over: Partial<SelectedService> = {}): SelectedService => ({
-  serviceId: 's1', serviceName: 'Замена линз', categoryName: 'Фары',
+  key: 'k1', serviceId: 's1', serviceName: 'Замена линз', categoryName: 'Фары',
   price: 100, quantity: 1, estimatedTime: 60, ...over,
 });
 
@@ -193,7 +193,7 @@ describe('предоплата', () => {
 
 describe('patchItem — услуга по сторонам', () => {
   const row = {
-    serviceId: 's', serviceName: 'Стекло', categoryName: 'Фары', price: 100, quantity: 1, estimatedTime: 60,
+    key: 'k', serviceId: 's', serviceName: 'Стекло', categoryName: 'Фары', price: 100, quantity: 1, estimatedTime: 60,
     bySides: true, side: 'LEFT' as const,
   };
 
@@ -220,7 +220,7 @@ describe('patchItem — услуга по сторонам', () => {
 
 describe('patchItem — цена за пару («Пара» по умолчанию)', () => {
   const biled = {
-    serviceId: 'b', serviceName: 'Bi-Led', categoryName: 'Фары', price: 1100, quantity: 1, estimatedTime: 180,
+    key: 'k', serviceId: 'b', serviceName: 'Bi-Led', categoryName: 'Фары', price: 1100, quantity: 1, estimatedTime: 180,
     bySides: true, defaultSide: 'PAIR' as const, standardPrice: 1100, side: 'PAIR' as const,
   };
 

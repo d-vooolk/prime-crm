@@ -8,6 +8,7 @@ import { hasStaffAndCash } from '@/utils/roles';
 import { DatePicker } from '@/components/Shared/DatePicker';
 import { renderServicemanOption, servicemanLabelRender, toServicemanOption } from '@/components/ServicemanBadge';
 import { RecordFormData } from '../../types';
+import { withMainServiceman } from '../../calc';
 import { FormErrors } from '../../recordForm';
 import { Block, Field, Fields } from '../Block';
 import styles from './ScheduleFields.module.scss';
@@ -16,6 +17,8 @@ interface Props {
   data: RecordFormData;
   errors: FormErrors;
   onChange: (data: Partial<RecordFormData>) => void;
+  /** Окно сделки: основной сотрудник — над услугами */
+  hideServiceman?: boolean;
   /** Запись переносят на другое время: отправить ли клиенту SMS */
   reschedule?: { notify: boolean; onChange: (notify: boolean) => void };
 }
@@ -27,7 +30,7 @@ const HOUR_OPTIONS = Array.from({ length: 11 }, (_, i) => i + 9).map(h => ({ val
 const MINUTE_OPTIONS = Array.from({ length: 12 }, (_, i) => i * 5).map(m => ({ value: m, label: String(m).padStart(2, '0') }));
 
 /** Визит: дата, время, основной сотрудник и примечание */
-export const ScheduleFields: React.FC<Props> = ({ data, errors, onChange, reschedule }) => {
+export const ScheduleFields: React.FC<Props> = ({ data, errors, onChange, hideServiceman = false, reschedule }) => {
   // В облегчённом режиме (после тревожной кнопки) сотрудников нет
   const withStaff = hasStaffAndCash(useAuthStore(s => s.user));
   const { data: servicemen = EMPTY_SERVICEMEN } = useServicemen();
@@ -62,11 +65,13 @@ export const ScheduleFields: React.FC<Props> = ({ data, errors, onChange, resche
             />
           </div>
         </Field>
-        {withStaff && (
+        {withStaff && !hideServiceman && (
           <Field label="Сотрудник" wide>
             <Select
               value={data.serviceman || undefined}
-              onChange={v => onChange({ serviceman: v ?? '' })}
+              onChange={(v?: string) => onChange({
+                serviceman: v ?? '', services: withMainServiceman(data.services, data.serviceman, v ?? ''),
+              })}
               placeholder="Выберите сотрудника"
               allowClear
               options={employeeOptions}

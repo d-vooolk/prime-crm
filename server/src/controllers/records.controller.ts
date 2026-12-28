@@ -100,6 +100,9 @@ const closeSchema = z.object({
     amount: z.coerce.number().positive().finite(),
     rate: z.coerce.number().positive().finite(),
   })).max(10).nullable().optional(),
+  // Правки записи из окна сделки — сохраняются вместе с закрытием
+  changes: updateSchema.omit({ notifyReschedule: true }).optional(),
+  itemIds: z.array(z.string().max(100)).max(200).optional(),
 });
 
 const cancelSchema = z.object({
@@ -156,6 +159,10 @@ const smsSchema = z.object({ type: z.enum(['ON_CREATE', 'REMINDER', 'CAR_READY',
 const defectsSchema = z.object({ defects: z.string().max(10000).nullable() });
 const sumHiddenSchema = z.object({ sumHidden: z.boolean() });
 const readySchema = z.object({ ready: z.boolean() });
+const detailsSchema = z.object({
+  serviceman: z.string().trim().min(1).max(150).optional(),
+  items: z.array(z.object({ id: z.string().min(1).max(100), equipmentId: z.string().min(1).max(100) })).max(200).optional(),
+});
 const salaryMonthSchema = z.object({
   servicemanName: z.string().trim().min(1, 'Укажите сотрудника'),
   // Расчётный месяц ЗП; null — сбросить перенос
@@ -247,7 +254,9 @@ export const recordsController = {
   async close(req: Request, res: Response, next: NextFunction) {
     try {
       const data = parse(closeSchema, req.body);
-      const record = await recordsService.close(String(req.params.id), await isLiteMode() ? cashlessClose(data) : data);
+      const lite = await isLiteMode();
+      if (lite && data.changes?.items) data.changes.items = cashlessItems(data.changes.items);
+      const record = await recordsService.close(String(req.params.id), lite ? cashlessClose(data) : data);
       res.json({ data: record });
     } catch (e) { next(e); }
   },
@@ -302,6 +311,12 @@ export const recordsController = {
       const { ready } = parse(readySchema, req.body);
       const record = await recordsService.setReady(String(req.params.id), ready);
       res.json({ data: forViewer(req, record) });
+    } catch (e) { next(e); }
+  },
+
+  async fillDetails(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json({ data: await recordsService.fillDetails(String(req.params.id), parse(detailsSchema, req.body)) });
     } catch (e) { next(e); }
   },
 

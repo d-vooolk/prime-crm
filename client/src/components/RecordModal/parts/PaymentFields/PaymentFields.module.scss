@@ -1,0 +1,48 @@
+.payment,
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lines {
+  gap: 6px;
+}
+
+// Составной селектор — чтобы перебить antd
+.methods:global(.ant-radio-group) {
+  display: flex;
+
+  :global(.ant-radio-button-wrapper) {
+    flex: 1 1 auto;
+    padding-inline: 8px;
+    text-align: center;
+  }
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+
+  span {
+    color: var(--color-text-secondary);
+  }
+}
+
+.currency:global(.ant-btn) {
+  align-self: flex-start;
+  padding: 0;
+}
+
+.paid {
+  color: var(--color-status-closed);
+  font-weight: 600;
+}
+
+.error {
+  margin-top: 4px;
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}

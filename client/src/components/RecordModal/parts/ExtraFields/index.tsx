@@ -27,19 +27,21 @@ function useSourceOptions(data: RecordFormData) {
 }
 
 /** Откуда пришёл клиент — для статистики каналов привлечения на дашборде */
-export const SourceField: React.FC<Props> = ({ data, onChange }) => {
+export const SourceField: React.FC<Props & { required?: boolean; error?: string }> = ({ data, onChange, required, error }) => {
   // В облегчённом режиме (после тревожной кнопки) источников клиента нет
   const withStaff = hasStaffAndCash(useAuthStore(s => s.user));
   const options = useSourceOptions(data);
   if (!withStaff) return null;
   return (
-    <Field label="Источник клиента" wide>
+    <Field label="Источник клиента" required={required} error={error} wide>
       <Select
         value={data.clientSourceId ?? undefined}
         onChange={v => onChange({ clientSourceId: v ?? null })}
         placeholder="Откуда узнал о нас"
-        allowClear
+        allowClear={!required}
         options={options}
+        showSearch
+        optionFilterProp="label"
       />
     </Field>
   );

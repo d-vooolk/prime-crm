@@ -21,7 +21,7 @@ export const SideSwitch: React.FC<Props> = ({ row, ctx }) => {
       options={SIDE_OPTIONS}
       // У старых позиций сторона не задана — ничего не выделено
       value={row.side ?? ('' as ItemSide)}
-      onChange={side => ctx.update(row.serviceId, { side })}
+      onChange={side => ctx.update(row.key, { side })}
     />
   );
 };

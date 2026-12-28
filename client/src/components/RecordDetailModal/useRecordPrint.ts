@@ -23,6 +23,12 @@ export const documentsOf = (isLegalEntity: boolean): { kind: DocumentKind; label
   ? [{ kind: 'contract', label: 'Договор' }, { kind: 'invoice', label: 'Счёт' }, { kind: 'act', label: 'Акт' }]
   : [{ kind: 'workOrder', label: 'Заявка' }, { kind: 'act', label: 'Акт' }]);
 
+/** Акт закрытой сделки без выбора шаблона: у юрлица — свой, у физлица — по категории первой услуги */
+export function printDealAct(rec: Record, { settings, templates }: Awaited<ReturnType<typeof loadPrintData>>) {
+  if (rec.isLegalEntity) printLegalAct(rec, settings);
+  else printCompletionAct(rec, settings, pickActTemplate(rec, actTemplatesOf(templates))?.content);
+}
+
 /** Печать документов по записи: заявка, акт, договор, счёт */
 export function useRecordPrint(record: Record | null) {
   const queryClient = useQueryClient();
