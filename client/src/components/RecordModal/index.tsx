@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { Modal, Grid } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { RecordOrigin } from '@/api/records.api';
@@ -40,18 +40,18 @@ export const RecordModal: React.FC<Props> = ({
   // Сумма и автомобиль для анимации закрытия; null — анимации нет
   const [celebration, setCelebration] = useState<{ amount: number; caption: string } | null>(null);
   const deal = !!editRecord && (closing || editRecord.status === 'CLOSED');
-  // Запись сохранили перед печатью, окно осталось открытым — список обновим, когда его закроют
-  const savedInPlace = useRef(false);
+  // Запись сохранили, окно осталось открытым — список обновим, когда его закроют
+  const [savedInPlace, setSavedInPlace] = useState(false);
 
   useLayoutEffect(() => {
     if (!open) return;
-    savedInPlace.current = false;
+    setSavedInPlace(false);
     // Экран мог остаться сдвинутым после клавиатуры — тогда крестик уехал бы под статус-бар
     resetViewportShift();
   }, [open]);
 
   const handleClose = () => {
-    if (savedInPlace.current) onSuccess();
+    if (savedInPlace) onSuccess();
     onClose();
   };
 
@@ -84,7 +84,7 @@ export const RecordModal: React.FC<Props> = ({
     handleSaved();
   };
 
-  const title = !editRecord ? 'Новая запись' : !deal ? 'Редактировать запись' : editRecord.status === 'CLOSED' ? 'Сделка' : 'Закрыть сделку';
+  const title = !editRecord ? (savedInPlace ? 'Запись создана' : 'Новая запись') : !deal ? 'Редактировать запись' : editRecord.status === 'CLOSED' ? 'Сделка' : 'Закрыть сделку';
 
   return (
     <>
@@ -124,7 +124,7 @@ export const RecordModal: React.FC<Props> = ({
             origin={origin}
             isMobile={isMobile}
             onSaved={handleSaved}
-            onSavedInPlace={() => { savedInPlace.current = true; }}
+            onSavedInPlace={() => setSavedInPlace(true)}
             onCancel={handleClose}
           />
         )}

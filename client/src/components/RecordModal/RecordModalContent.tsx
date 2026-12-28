@@ -28,7 +28,7 @@ interface Props {
   isMobile: boolean;
   /** Сохранили и закончили */
   onSaved: () => void;
-  /** Сохранили перед печатью, окно остаётся открытым */
+  /** Сохранили, окно остаётся открытым: новая запись или печать */
   onSavedInPlace: () => void;
   onCancel: () => void;
 }
@@ -41,7 +41,7 @@ export const RecordModalContent: React.FC<Props> = ({
 }) => {
   const notify = useNotify();
   const { data, cars, dirty, change, applyDefaults, selectClient, resetClient, reset } = useRecordForm(initial, editRecord);
-  // После печати новая запись уже создана: дальше её правим, а не создаём вторую
+  // Новая запись после сохранения остаётся в окне: дальше её правим, а не создаём вторую
   const [record, setRecord] = useState(editRecord);
   const [notifyReschedule, setNotifyReschedule] = useState(true);
   const [showErrors, setShowErrors] = useState(false);
@@ -52,7 +52,7 @@ export const RecordModalContent: React.FC<Props> = ({
   const print = useRecordPrint(record ?? null);
   const { data: servicemen } = useServicemen();
 
-  // Всё уже сохранено перед печатью
+  // Всё уже сохранено, окно осталось открытым
   const savedInPlace = !!record && record !== editRecord && !dirty;
   const rescheduled = !!record && isRescheduled(data, record);
   const errors = showErrors ? formErrors(data) : NO_ERRORS;
@@ -99,13 +99,30 @@ export const RecordModalContent: React.FC<Props> = ({
     }
   };
 
+  /** Сохранить, не закрывая окно: дальше в нём правят эту же запись */
+  const saveInPlace = async (): Promise<CrmRecord | null> => {
+    const saved = await persist();
+    if (!saved) return null;
+    setRecord(saved);
+    reset({ ...recordToFormData(saved), clientCardNotes: data.clientCardNotes }, saved.car);
+    setShowErrors(false);
+    onSavedInPlace();
+    notify.success(record ? 'Запись обновлена' : 'Запись создана');
+    return saved;
+  };
+
   const handleSubmit = async () => {
     if (savedInPlace) {
       onCancel();
       return;
     }
+    // Новая запись остаётся на экране: можно сразу напечатать документы или поправить. Закрывает «Готово»
+    if (!editRecord) {
+      await saveInPlace();
+      return;
+    }
     if (!await persist()) return;
-    notify.success(record ? 'Запись обновлена' : 'Запись создана');
+    notify.success('Запись обновлена');
     onSaved();
   };
 
@@ -114,14 +131,8 @@ export const RecordModalContent: React.FC<Props> = ({
       await print.print(kind, record);
       return;
     }
-    const saved = await persist();
-    if (!saved) return;
-    setRecord(saved);
-    reset({ ...recordToFormData(saved), clientCardNotes: data.clientCardNotes }, saved.car);
-    setShowErrors(false);
-    onSavedInPlace();
-    notify.success(record ? 'Запись обновлена' : 'Запись создана');
-    await print.print(kind, saved);
+    const saved = await saveInPlace();
+    if (saved) await print.print(kind, saved);
   };
 
   return (
