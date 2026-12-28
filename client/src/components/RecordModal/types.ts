@@ -28,7 +28,7 @@ export interface SelectedService {
   standardPrice?: number;
   /**
    * Кто выполнял услугу.
-   * undefined — не задано, подставляется основной мастер записи (шаг 1);
+   * undefined — не задано, подставляется основной сотрудник записи;
    * null — назначение снято; строка — выбран конкретный сотрудник.
    */
   servicemanName?: string | null;
@@ -117,7 +117,7 @@ export const emptyFormData: RecordFormData = {
   services: [],
 };
 
-/** Действия над позицией услуги — общие для таблицы (десктоп) и карточек (мобильный) */
+/** Действия над позицией услуги — для строк списка услуг */
 export interface ServiceRowContext {
   update: (serviceId: string, patch: Partial<SelectedService>) => void;
   remove: (serviceId: string) => void;
@@ -126,7 +126,7 @@ export interface ServiceRowContext {
   cancelSplit: (serviceId: string) => void;
   equipmentOptions: { value: string; label: string }[];
   employeeOptions: ServicemanOption[];
-  /** Основной мастер записи (шаг 1) — подставляется, пока сотрудник по услуге не выбран */
+  /** Основной сотрудник записи — подставляется, пока сотрудник по услуге не выбран */
   defaultServiceman: string;
   prepaymentLocked?: boolean;
   /** Закрытая сделка: сторона не обязательна */

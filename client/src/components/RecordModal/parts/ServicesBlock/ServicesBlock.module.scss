@@ -1,0 +1,13 @@
+// Составной селектор — чтобы перебить размеры antd
+.picker:global(.ant-select) {
+  width: 100%;
+
+  &:not(:last-child) {
+    margin-bottom: 10px;
+  }
+}
+
+.error {
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}

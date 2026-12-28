@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import type { Record as CrmRecord } from '@/types';
+import type { Car, Record as CrmRecord } from '@/types';
 import type { CreateRecordDto } from '@/api/records.api';
 import type { RecordFormData, SelectedService } from './types';
 import { isPhoneValid } from './calc';
@@ -77,24 +77,77 @@ export function recordToFormData(record: CrmRecord): RecordFormData {
   };
 }
 
-/** Каких обязательных полей шага «Клиент и авто» не хватает — подписи для предупреждения */
-export function missingClientFields(data: RecordFormData): string[] {
-  const missing: string[] = [];
-  if (!data.clientName) missing.push('ФИО клиента');
-  if (!isPhoneValid(data.clientPhone)) missing.push('номер телефона');
-  if (!data.carBrandId) missing.push('марка автомобиля');
-  if (!data.carModelId) missing.push('модель автомобиля');
-  if (!data.carYear) missing.push('год автомобиля');
-  if (!data.date) missing.push('дата');
-  if (!data.time) missing.push('время');
-  if (data.isLegalEntity && !data.legalWarranty) missing.push('гарантия на работу');
-  return missing;
+/**
+ * Машина из старой программы, которой не нашлось в справочнике (id вида legacy-*, сервер — recordCar.logic.ts).
+ * Показываем, какая была, но выбрать нельзя: без справочника нет поколения и фото
+ */
+export const isLegacyCar = (car: Pick<Car, 'brandId' | 'modelId'>) =>
+  car.brandId.startsWith('legacy-') || car.modelId.startsWith('legacy-');
+
+/** Поля формы из машины клиента; без машины — пустые */
+export const carFields = (car?: Car): Partial<RecordFormData> => ({
+  carId: car?.id,
+  carBrandId: car?.brandId || '',
+  carBrand: car?.brand || '',
+  carModelId: car?.modelId || '',
+  carModel: car?.model || '',
+  carGenerationId: car?.generationId || '',
+  carGenerationName: car?.generationName || '',
+  carYear: car?.year || '',
+  carPlateNumber: car?.plateNumber || '',
+  carMileage: car?.mileage || '',
+});
+
+/**
+ * Машина клиента, которую можно выбрать сразу. Авто уже указано (предложение ИИ-бота) — такая же,
+ * чтобы не завести дубль; не указано — единственная. Подходящих несколько — выбирает администратор
+ */
+export function carToPreselect(data: RecordFormData, cars: Car[]): Car | undefined {
+  if (data.carId) return undefined;
+  const known = cars.filter(car => !isLegacyCar(car));
+  const fit = data.carBrandId || data.carModelId
+    ? known.filter(car => car.brandId === data.carBrandId && car.modelId === data.carModelId
+      && (!data.carGenerationId || car.generationId === data.carGenerationId))
+    : cars.length === 1 ? known : [];
+  return fit.length === 1 ? fit[0] : undefined;
 }
+
+export type FormField =
+  | 'clientPhone' | 'clientName' | 'carBrandId' | 'carModelId' | 'carGenerationId' | 'carYear'
+  | 'date' | 'time' | 'legalWarranty' | 'services' | 'sides';
+
+/** Незаполненные поля: подпись под полем */
+export type FormErrors = Partial<Record<FormField, string>>;
+
+const FIELD_NAMES: Record<FormField, string> = {
+  clientPhone: 'телефон', clientName: 'ФИО', carBrandId: 'марка', carModelId: 'модель', carGenerationId: 'поколение',
+  carYear: 'год', date: 'дата', time: 'время', legalWarranty: 'гарантия на работу', services: 'услуги', sides: 'сторона услуги',
+};
+
+/** Чего не хватает для сохранения. sidesOptional — закрытая сделка: сторону у прошлых услуг не знают */
+export function formErrors(data: RecordFormData, sidesOptional = false): FormErrors {
+  const errors: FormErrors = {};
+  if (!isPhoneValid(data.clientPhone)) errors.clientPhone = 'Введите номер полностью';
+  if (!data.clientName.trim()) errors.clientName = 'Укажите ФИО';
+  if (!data.carBrandId) errors.carBrandId = 'Выберите марку';
+  if (!data.carModelId) errors.carModelId = 'Выберите модель';
+  if (!data.carYear) errors.carYear = 'Выберите год';
+  if (!data.date) errors.date = 'Выберите дату';
+  if (!data.time) errors.time = 'Выберите время';
+  if (data.isLegalEntity && !data.legalWarranty) errors.legalWarranty = 'Выберите срок';
+  if (data.services.length === 0) errors.services = 'Добавьте хотя бы одну услугу';
+  if (!sidesOptional && data.services.some(s => s.bySides && !s.side)) errors.sides = 'Укажите сторону';
+  return errors;
+}
+
+/** Список незаполненного — для предупреждения */
+export const errorNames = (errors: FormErrors) =>
+  (Object.keys(errors) as FormField[]).map(key => FIELD_NAMES[key]).join(', ');
 
 /**
  * Назначения сотрудников отправляем только если они заданы: если оба поля
  * опустить, сервер сохранит то, что было у позиции раньше, а при закрытии
- * сделки подставится основной мастер записи (шаг 1).
+ * сделки подставится основной сотрудник записи.
  */
 export function servicemanAssignment(s: SelectedService): Pick<CreateRecordDto['items'][number], 'servicemanName' | 'servicemanSplit'> {
   if (s.servicemanSplit?.length) {

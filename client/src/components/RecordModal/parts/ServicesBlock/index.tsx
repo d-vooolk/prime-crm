@@ -1,34 +1,32 @@
 import React, { useMemo, useState } from 'react';
-import { Select, Empty, Grid } from 'antd';
+import { Select } from 'antd';
 import { Category, Equipment, Serviceman, ServicemanSplitEntry } from '@/types';
 import { formatPrice } from '@/utils/formatters';
 import { useAllServicemen, useEquipment, useServiceCategories } from '@/hooks/useReferenceData';
-import { RecordFormData, SelectedService, ServiceRowContext } from '../../types';
-import { PrepaidFields, addService, itemNetProfit, patchItem, servicesTotals, sortCategoriesByUsage } from '../../calc';
-import { ServicesTable } from '../../parts/ServicesTable';
-import { ServicesMobileList } from '../../parts/ServicesMobileList';
-import { SplitModal } from '../../parts/SplitModal';
-import { PrepayModal } from '../../parts/PrepayModal';
 import { toServicemanOption } from '@/components/ServicemanBadge';
-import styles from './Step2Services.module.scss';
-
-const { useBreakpoint } = Grid;
+import { RecordFormData, SelectedService, ServiceRowContext } from '../../types';
+import { FormErrors } from '../../recordForm';
+import { PrepaidFields, addService, itemNetProfit, patchItem, sortCategoriesByUsage } from '../../calc';
+import { Block } from '../Block';
+import { ServiceRow } from '../ServiceRow';
+import { SplitModal } from '../SplitModal';
+import { PrepayModal } from '../PrepayModal';
+import styles from './ServicesBlock.module.scss';
 
 interface Props {
   data: RecordFormData;
+  errors: FormErrors;
   onChange: (data: Partial<RecordFormData>) => void;
-  prepaymentLocked?: boolean;
-  /** Закрытая сделка: сторона не обязательна, пустой переключатель не подсвечивается */
-  sidesOptional?: boolean;
+  /** Закрытая сделка: предоплату не меняют, сторона не обязательна */
+  closed: boolean;
 }
 
 const EMPTY_CATEGORIES: Category[] = [];
 const EMPTY_EQUIPMENT: Equipment[] = [];
 const EMPTY_SERVICEMEN: Serviceman[] = [];
 
-/** Шаг 2: выбор услуг, цены, исполнители и предоплата */
-export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocked, sidesOptional }) => {
-  const isMobile = !useBreakpoint().md;
+/** Услуги записи: выбор, цены, исполнители и предоплата */
+export const ServicesBlock: React.FC<Props> = ({ data, errors, onChange, closed }) => {
   const { data: categories = EMPTY_CATEGORIES } = useServiceCategories();
   const { data: equipment = EMPTY_EQUIPMENT } = useEquipment();
   const { data: allServicemen = EMPTY_SERVICEMEN } = useAllServicemen();
@@ -65,13 +63,13 @@ export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocke
     remove: serviceId => onChange({ services: data.services.filter(s => s.serviceId !== serviceId) }),
     openPrepay: row => setPrepayServiceId(row.serviceId),
     openSplit: row => setSplitServiceId(row.serviceId),
-    // Снимаем разделение — позиция снова наследует основного мастера записи
+    // Снимаем разделение — позиция снова наследует основного сотрудника записи
     cancelSplit: serviceId => updateServices(serviceId, { servicemanSplit: null, servicemanName: null }),
     equipmentOptions: equipment.map(e => ({ value: e.id, label: e.name })),
     employeeOptions,
     defaultServiceman: data.serviceman,
-    prepaymentLocked,
-    sidesOptional,
+    prepaymentLocked: closed,
+    sidesOptional: closed,
   };
 
   const saveSplit = (serviceId: string, entries: ServicemanSplitEntry[]) => {
@@ -84,31 +82,31 @@ export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocke
     setPrepayServiceId(null);
   };
 
-  const totals = servicesTotals(data.services);
-  const splitService = splitServiceId ? data.services.find(s => s.serviceId === splitServiceId) ?? null : null;
-  const prepayService = prepayServiceId ? data.services.find(s => s.serviceId === prepayServiceId) ?? null : null;
+  const byId = (id: string | null) => (id ? data.services.find(s => s.serviceId === id) ?? null : null);
+  const splitService = byId(splitServiceId);
 
   return (
-    <div>
-      <div className={styles.picker}>
-        <Select
-          showSearch
-          className={styles.fullWidth}
-          value={undefined}
-          onChange={handleServiceSelect}
-          placeholder="Выберите услугу для добавления..."
-          optionFilterProp="label"
-          options={serviceOptions}
-        />
-      </div>
+    <Block title="Услуги">
+      <Select
+        showSearch
+        className={styles.picker}
+        value={null}
+        status={errors.services ? 'error' : undefined}
+        onChange={(id: string | null) => { if (id) handleServiceSelect(id); }}
+        placeholder="Добавить услугу или товар..."
+        optionFilterProp="label"
+        options={serviceOptions}
+      />
+      {errors.services && <div className={styles.error} data-invalid>{errors.services}</div>}
 
-      {data.services.length === 0 ? (
-        <Empty description="Услуги не выбраны" className={styles.empty} />
-      ) : isMobile ? (
-        <ServicesMobileList services={data.services} totals={totals} ctx={ctx} />
-      ) : (
-        <ServicesTable services={data.services} totals={totals} ctx={ctx} />
-      )}
+      {data.services.map(row => (
+        <ServiceRow
+          key={row.serviceId}
+          row={row}
+          ctx={ctx}
+          invalid={!!errors.sides && !!row.bySides && !row.side}
+        />
+      ))}
 
       <SplitModal
         item={splitService}
@@ -118,12 +116,11 @@ export const Step2Services: React.FC<Props> = ({ data, onChange, prepaymentLocke
         onSave={saveSplit}
         onCancel={() => setSplitServiceId(null)}
       />
-
       <PrepayModal
-        item={prepayService}
+        item={byId(prepayServiceId)}
         onSave={savePrepayment}
         onCancel={() => setPrepayServiceId(null)}
       />
-    </div>
+    </Block>
   );
 };

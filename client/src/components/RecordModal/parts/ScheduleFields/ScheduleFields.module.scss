@@ -1,14 +1,13 @@
-@use '@/styles/variables' as *;
-
-.fullWidth:global(.ant-picker) {
-  width: 100%;
-}
-
 .time {
   display: flex;
   gap: var(--spacing-sm);
 }
 
-.timePart:global(.ant-select) {
-  flex: 1;
+// Составные селекторы — чтобы перебить отступы antd
+.sms:global(.ant-checkbox-wrapper) {
+  margin-top: 12px;
+}
+
+.notes:global(.ant-input) {
+  margin-top: 12px;
 }

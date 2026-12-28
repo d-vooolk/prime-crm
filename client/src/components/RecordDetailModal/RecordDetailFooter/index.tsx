@@ -6,6 +6,7 @@ import {
   MessageOutlined, BellOutlined, DownOutlined,
 } from '@ant-design/icons';
 import type { Record, SmsType } from '@/types';
+import { documentsOf, type DocumentKind } from '../useRecordPrint';
 import styles from './RecordDetailFooter.module.scss';
 
 export type SmsKind = SmsType;
@@ -23,17 +24,14 @@ interface Props {
   onRestore: () => void;
   onDelete: () => void;
   onSendSms: (type: SmsKind) => void;
-  onPrintWorkOrder: () => void;
-  onPrintAct: () => void;
-  onPrintContract: () => void;
-  onPrintInvoice: () => void;
+  onPrint: (kind: DocumentKind) => void;
 }
 
 /** Кнопки карточки записи: на телефоне — в несколько рядов, на десктопе — в одну строку */
 export const RecordDetailFooter: React.FC<Props> = ({
   record: r, isMobile, isEmployee, canDelete, smsSending, printing,
   onEdit, onCancel, onCloseDeal, onRestore, onDelete, onSendSms,
-  onPrintWorkOrder, onPrintAct, onPrintContract, onPrintInvoice,
+  onPrint,
 }) => {
   const { modal } = App.useApp();
   const editable = r.status === 'ACTIVE' || r.status === 'CLOSED';
@@ -166,20 +164,9 @@ export const RecordDetailFooter: React.FC<Props> = ({
               {reviewButton}
             </>
           )}
-          {r.isLegalEntity ? (
-            <>
-              <Button icon={<PrinterOutlined />} loading={printing} onClick={onPrintContract}>Договор</Button>
-              <Button icon={<PrinterOutlined />} loading={printing} onClick={onPrintInvoice}>Счёт</Button>
-              <Button icon={<PrinterOutlined />} loading={printing} onClick={onPrintAct}>Акт</Button>
-            </>
-          ) : (
-            <>
-              <Button icon={<PrinterOutlined />} loading={printing} onClick={onPrintWorkOrder}>Заявка</Button>
-              {r.deal && (
-                <Button icon={<PrinterOutlined />} loading={printing} onClick={onPrintAct}>Акт</Button>
-              )}
-            </>
-          )}
+          {documentsOf(!!r.isLegalEntity).map(d => (
+            <Button key={d.kind} icon={<PrinterOutlined />} loading={printing} onClick={() => onPrint(d.kind)}>{d.label}</Button>
+          ))}
         </div>
       )}
       {!isEmployee && (

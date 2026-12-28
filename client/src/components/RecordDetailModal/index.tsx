@@ -219,10 +219,7 @@ export const RecordDetailModal: React.FC<Props> = ({ record, open, onClose, onRe
             onRestore={handleRestore}
             onDelete={handleDelete}
             onSendSms={handleSendSms}
-            onPrintWorkOrder={print.workOrder}
-            onPrintAct={print.act}
-            onPrintContract={print.contract}
-            onPrintInvoice={print.invoice}
+            onPrint={kind => { void print.print(kind); }}
           />
         }
       >

@@ -36,6 +36,10 @@ export function generationYears(gen: Pick<CarGeneration, 'year_from' | 'year_to'
   return Array.from({ length }, (_, i) => String(to - i));
 }
 
+/** Годы выпуска модели без поколений в справочнике — общий диапазон, иначе год было бы не выбрать */
+export const modelYears = (currentYear = new Date().getFullYear()): string[] =>
+  Array.from({ length: 41 }, (_, i) => String(currentYear - i));
+
 /** Хотя бы 11 цифр — полный белорусский номер с кодом страны */
 export const isPhoneValid = (phone: string) => phone.replace(/\D/g, '').length >= 11;
 

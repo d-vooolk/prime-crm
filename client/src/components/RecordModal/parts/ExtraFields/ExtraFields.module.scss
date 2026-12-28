@@ -1,0 +1,26 @@
+// Составной селектор — чтобы перебить оформление antd Collapse под блоки окна
+.extra:global(.ant-collapse) {
+  border-color: var(--color-border);
+  border-radius: var(--border-radius);
+  background: var(--color-surface-2);
+
+  :global(.ant-collapse-item) {
+    border-bottom: 0;
+  }
+
+  :global(.ant-collapse-content) {
+    border-top-color: var(--color-border);
+    background: transparent;
+  }
+}
+
+.title {
+  margin-right: var(--spacing-xs);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.summary {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}

@@ -418,7 +418,9 @@ export const recordsService = {
         const oldPlate = normalizePlate(existingCar.plateNumber ?? '');
         // Другой номер у машины с другими визитами — это другая такая же машина, а не исправление
         // номера: иначе он сменился бы и в старых записях. Визит один — номер просто исправляется
-        const anotherCar = !sameModel || (!!plate && !!oldPlate && plate !== oldPlate
+        // В окне записи выбрали другую машину клиента (автопарк: та же модель и год) — это не правка номера
+        const pickedAnother = !!car.id && car.id !== existingCar.id;
+        const anotherCar = !sameModel || pickedAnother || (!!plate && !!oldPlate && plate !== oldPlate
           && (await tx.record.count({ where: { carId: existingCar.id, id: { not: id } } })) > 0);
         if (anotherCar) {
           updateData.carId = (await resolveCar(tx, record.clientId, car)).id;

@@ -1,14 +1,17 @@
 import React from 'react';
-import { Form, Input, Select, Row, Col } from 'antd';
+import { Input, Select } from 'antd';
 import { CarBrand } from '@/types';
 import { useCarBrands } from '@/hooks/useReferenceData';
 import { RecordFormData } from '../../types';
-import { formatMileage, formatPlateNumber, generationYears } from '../../calc';
+import { formatMileage, formatPlateNumber, generationYears, modelYears } from '../../calc';
+import { FormErrors } from '../../recordForm';
+import { Field, Fields } from '../Block';
 import { useCarCatalog } from './useCarCatalog';
 import styles from './CarFields.module.scss';
 
 interface Props {
   data: RecordFormData;
+  errors: FormErrors;
   onChange: (data: Partial<RecordFormData>) => void;
 }
 
@@ -28,7 +31,7 @@ const generationLabel = (g: { name: string; year_from?: number | null; year_to?:
   (g.year_from ? `${g.name} (${g.year_from}–${g.year_to || '...'})` : g.name);
 
 /** Марка, модель, поколение, год, номер и пробег */
-export const CarFields: React.FC<Props> = ({ data, onChange }) => {
+export const CarFields: React.FC<Props> = ({ data, errors, onChange }) => {
   const { data: brands = EMPTY_BRANDS } = useCarBrands();
   const { models, generations, loadingModels, loadingGenerations } = useCarCatalog(data.carBrandId, data.carModelId);
 
@@ -53,111 +56,92 @@ export const CarFields: React.FC<Props> = ({ data, onChange }) => {
 
   const handleGenerationChange = (genId: string) => {
     const gen = generations.find(g => g.id === genId);
-    onChange({ carGenerationId: genId, carGenerationName: gen?.name || '', carYear: '' });
+    // Год остаётся, если подходит и новому поколению; год в поколении один — ставится сам
+    const years = generationYears(gen);
+    const carYear = years.includes(data.carYear) ? data.carYear : years.length === 1 ? years[0] : '';
+    onChange({ carGenerationId: genId || '', carGenerationName: gen?.name || '', carYear });
   };
 
-  const yearOptions = generationYears(generations.find(g => g.id === data.carGenerationId));
+  const hasGenerations = generations.length > 0;
+  const needGeneration = hasGenerations && !data.carGenerationId && !data.carYear;
+  const yearOptions = hasGenerations
+    ? generationYears(generations.find(g => g.id === data.carGenerationId))
+    : modelYears();
 
   return (
-    <>
-      <Row gutter={16}>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Марка" required>
-            <Select
-              showSearch
-              value={data.carBrandId || undefined}
-              onChange={handleBrandChange}
-              placeholder="Выберите марку"
-              optionFilterProp="label"
-              labelRender={({ value }) => <BrandLabel brand={brands.find(b => b.id === value)} />}
-            >
-              {brands.map(b => (
-                <Select.Option key={b.id} value={b.id} label={b.name}>
-                  <BrandLabel brand={b} large />
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Модель" required>
-            <Select
-              showSearch
-              value={data.carModelId || undefined}
-              onChange={handleModelChange}
-              placeholder="Выберите модель"
-              disabled={!data.carBrandId}
-              loading={loadingModels}
-              optionFilterProp="label"
-              options={models.map(m => ({ value: m.id, label: m.name }))}
-            />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Поколение">
-            <Select
-              showSearch
-              value={data.carGenerationId || undefined}
-              onChange={handleGenerationChange}
-              placeholder="Поколение"
-              disabled={!data.carModelId}
-              loading={loadingGenerations}
-              allowClear
-              optionFilterProp="label"
-              options={generations.map(g => ({ value: g.id, label: generationLabel(g) }))}
-            />
-          </Form.Item>
-        </Col>
-      </Row>
-
-      <Row gutter={16}>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Год выпуска" required>
-            <Select
-              value={data.carYear || undefined}
-              onChange={v => onChange({ carYear: v })}
-              placeholder="Выберите год"
-              disabled={!data.carGenerationId}
-              options={yearOptions.map(y => ({ value: y, label: y }))}
-            />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Гос. номер">
-            <Input
-              value={data.carPlateNumber || ''}
-              onChange={e => onChange({ carPlateNumber: formatPlateNumber(e.target.value) })}
-              placeholder="1234 АА-7"
-              maxLength={9}
-            />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Form.Item label="Пробег (км)">
-            <Input
-              value={data.carMileage || ''}
-              onChange={e => onChange({ carMileage: formatMileage(e.target.value) })}
-              placeholder="150 000"
-              suffix="км"
-            />
-          </Form.Item>
-        </Col>
-      </Row>
-
-      {data.isLegalEntity && (
-        <Row gutter={16}>
-          <Col xs={24} sm={12}>
-            <Form.Item label="VIN номер">
-              <Input
-                value={data.legalVin || ''}
-                onChange={e => onChange({ legalVin: e.target.value.toUpperCase() })}
-                placeholder="WAUZZZ4B7BN012345"
-                className={styles.vin}
-              />
-            </Form.Item>
-          </Col>
-        </Row>
-      )}
-    </>
+    <Fields>
+      <Field label="Марка" required error={errors.carBrandId}>
+        <Select
+          showSearch
+          value={data.carBrandId || undefined}
+          onChange={handleBrandChange}
+          placeholder="Выберите марку"
+          optionFilterProp="label"
+          labelRender={({ value, label }) => {
+            const brand = brands.find(b => b.id === value);
+            return brand ? <BrandLabel brand={brand} /> : label ?? data.carBrand;
+          }}
+        >
+          {brands.map(b => (
+            <Select.Option key={b.id} value={b.id} label={b.name}>
+              <BrandLabel brand={b} large />
+            </Select.Option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Модель" required error={errors.carModelId}>
+        <Select
+          showSearch
+          value={data.carModelId || undefined}
+          onChange={handleModelChange}
+          placeholder="Выберите модель"
+          disabled={!data.carBrandId}
+          loading={loadingModels}
+          optionFilterProp="label"
+          options={models.map(m => ({ value: m.id, label: m.name }))}
+        />
+      </Field>
+      {/* От поколения зависят годы: без него год не выбрать, поэтому оно обязательно, пока есть в справочнике */}
+      <Field label="Поколение" required={hasGenerations} error={needGeneration && errors.carYear ? 'Выберите поколение' : undefined}>
+        <Select
+          showSearch
+          value={data.carGenerationId || undefined}
+          onChange={handleGenerationChange}
+          placeholder={data.carModelId && !loadingGenerations && !hasGenerations ? 'Нет в справочнике' : 'Поколение'}
+          disabled={!data.carModelId || !hasGenerations}
+          loading={loadingGenerations}
+          allowClear
+          optionFilterProp="label"
+          options={generations.map(g => ({ value: g.id, label: generationLabel(g) }))}
+        />
+      </Field>
+      <Field label="Год выпуска" required error={needGeneration ? undefined : errors.carYear}>
+        <Select
+          showSearch
+          value={data.carYear || undefined}
+          onChange={v => onChange({ carYear: v })}
+          placeholder={needGeneration ? 'Сначала поколение' : 'Выберите год'}
+          disabled={!data.carModelId || loadingGenerations || (hasGenerations && !data.carGenerationId)}
+          options={yearOptions.map(y => ({ value: y, label: y }))}
+        />
+      </Field>
+      <Field label="Гос. номер">
+        <Input
+          value={data.carPlateNumber || ''}
+          onChange={e => onChange({ carPlateNumber: formatPlateNumber(e.target.value) })}
+          placeholder="1234 АА-7"
+          maxLength={9}
+        />
+      </Field>
+      <Field label="Пробег">
+        <Input
+          value={data.carMileage || ''}
+          onChange={e => onChange({ carMileage: formatMileage(e.target.value) })}
+          placeholder="150 000"
+          inputMode="numeric"
+          suffix="км"
+        />
+      </Field>
+    </Fields>
   );
 };

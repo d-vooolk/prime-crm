@@ -1,0 +1,15 @@
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.addressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preWrap:global(.ant-input) {
+  white-space: pre-wrap;
+}

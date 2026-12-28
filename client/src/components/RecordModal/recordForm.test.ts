@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { Car } from '@/types';
 import { emptyFormData, RecordFormData, SelectedService } from './types';
-import { buildRecordPayload, isRescheduled, missingClientFields, scheduledAtIso, servicemanAssignment } from './recordForm';
+import { buildRecordPayload, carToPreselect, errorNames, formErrors, isRescheduled, scheduledAtIso, servicemanAssignment } from './recordForm';
 
 const item = (over: Partial<SelectedService> = {}): SelectedService => ({
   serviceId: 's1', serviceName: 'Услуга', categoryName: 'Кат', price: 100, quantity: 1, estimatedTime: 30, ...over,
@@ -16,18 +17,24 @@ const filled: RecordFormData = {
   serviceman: 'Вася',
 };
 
-describe('missingClientFields', () => {
+describe('formErrors', () => {
+  const ready = { ...filled, services: [item()] };
   it('всё заполнено', () => {
-    expect(missingClientFields(filled)).toEqual([]);
+    expect(formErrors(ready)).toEqual({});
   });
   it('пустая форма — все обязательные поля по порядку', () => {
-    expect(missingClientFields({ ...emptyFormData, time: '' })).toEqual([
-      'ФИО клиента', 'номер телефона', 'марка автомобиля', 'модель автомобиля', 'год автомобиля', 'дата', 'время',
-    ]);
+    expect(errorNames(formErrors({ ...emptyFormData, time: '' })))
+      .toBe('телефон, ФИО, марка, модель, год, дата, время, услуги');
   });
   it('юр. лицу нужна гарантия на работу', () => {
-    expect(missingClientFields({ ...filled, isLegalEntity: true })).toEqual(['гарантия на работу']);
-    expect(missingClientFields({ ...filled, isLegalEntity: true, legalWarranty: '1 месяц' })).toEqual([]);
+    expect(formErrors({ ...ready, isLegalEntity: true })).toHaveProperty('legalWarranty');
+    expect(formErrors({ ...ready, isLegalEntity: true, legalWarranty: '1 месяц' })).toEqual({});
+  });
+  it('сторона обязательна, кроме закрытой сделки', () => {
+    const noSide = { ...ready, services: [item({ bySides: true })] };
+    expect(formErrors(noSide)).toHaveProperty('sides');
+    expect(formErrors(noSide, true)).toEqual({});
+    expect(formErrors({ ...ready, services: [item({ bySides: true, side: 'LEFT' })] })).toEqual({});
   });
 });
 
@@ -91,5 +98,21 @@ describe('гарантийная услуга', () => {
   it('«Чья гарантия» уходит на сервер только у гарантийной услуги', () => {
     expect(payloadOf(true)).toBe('Иван');
     expect(payloadOf(false)).toBeNull();
+  });
+});
+
+describe('carToPreselect', () => {
+  const car = (over: Partial<Car> = {}): Car => ({ id: 'c1', clientId: 'k', brand: 'BMW', brandId: 'b', model: 'X5', modelId: 'm', year: '2020', ...over });
+  it('единственная машина клиента — сразу', () => {
+    expect(carToPreselect(emptyFormData, [car()])?.id).toBe('c1');
+  });
+  it('машин несколько или единственной нет в справочнике — выбирает администратор', () => {
+    expect(carToPreselect(emptyFormData, [car(), car({ id: 'c2' })])).toBeUndefined();
+    expect(carToPreselect(emptyFormData, [car({ brandId: 'legacy-bmw' })])).toBeUndefined();
+  });
+  it('авто уже указано — берётся такая же, другая не подставляется', () => {
+    expect(carToPreselect(filled, [car({ id: 'c2', modelId: 'other' }), car()])?.id).toBe('c1');
+    expect(carToPreselect(filled, [car({ modelId: 'other' })])).toBeUndefined();
+    expect(carToPreselect({ ...filled, carId: 'c9' }, [car()])).toBeUndefined();
   });
 });
