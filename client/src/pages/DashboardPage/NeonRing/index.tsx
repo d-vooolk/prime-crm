@@ -7,16 +7,14 @@ interface Props {
   /** 0..1 */
   value: number;
   tone: Tone;
-  /** Диаметр, px: малое кольцо (72) в плитках, большое (132) — уровень и цель месяца */
-  size?: 'sm' | 'lg';
   children?: React.ReactNode;
 }
 
 /** Кольцо прогресса с неоновым свечением; заполняется анимацией при появлении */
-export const NeonRing: React.FC<Props> = ({ value, tone, size = 'lg', children }) => {
+export const NeonRing: React.FC<Props> = ({ value, tone, children }) => {
   const clamped = Math.min(1, Math.max(0, value || 0));
   return (
-    <div className={cn(styles.ring, styles[size], styles[tone])}>
+    <div className={cn(styles.ring, styles[tone])}>
       <svg viewBox="0 0 120 120" aria-hidden="true">
         {/* Деления по кругу — «приборная» шкала */}
         <circle className={styles.ticks} cx="60" cy="60" r="56" pathLength={60} />

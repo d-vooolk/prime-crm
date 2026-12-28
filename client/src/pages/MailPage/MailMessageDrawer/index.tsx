@@ -80,10 +80,11 @@ export const MailMessageDrawer: React.FC<Props> = ({ id, onClose, onReply, onCre
     }
   };
 
-  // Письма больше нет: сначала закрываем окно, иначе обновление перезапросит
-  // открытое письмо и покажет «Письмо не найдено»
+  // Письма больше нет: закрываем окно и убираем письмо из кеша. Одного закрытия мало — оно
+  // применится только со следующей отрисовкой, и обновление успевало перезапросить письмо: «Письмо не найдено»
   const closeRemoved = () => {
     onClose();
+    if (id) queryClient.removeQueries({ queryKey: mailKeys.message(id) });
     void invalidate();
   };
 

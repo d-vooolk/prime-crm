@@ -3,7 +3,10 @@ import cn from 'classnames';
 import { Skeleton } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { AreaChart, Area, ResponsiveContainer } from 'recharts';
+import { formatPrice } from '@/utils/formatters';
 import { Tone, useChartColors } from '../useChartColors';
+import type { MonthGoal } from '../gamification';
+import { NeonRing } from '../NeonRing';
 import styles from './KpiTile.module.scss';
 
 interface Props {
@@ -15,11 +18,13 @@ interface Props {
   deltaPct?: number | null;
   /** Помесячный ряд для спарклайна (от старых к новым) */
   spark?: number[];
+  /** Сумма текущего месяца против рекордного — кольцом с процентами; без истории не показываем */
+  goal?: MonthGoal | null;
   loading?: boolean;
 }
 
 /** Плитка показателя: неоновая иконка, крупное число, изменение к прошлому месяцу и спарклайн */
-export const KpiTile: React.FC<Props> = ({ tone, icon, label, value, deltaPct, spark, loading }) => {
+export const KpiTile: React.FC<Props> = ({ tone, icon, label, value, deltaPct, spark, goal, loading }) => {
   const colors = useChartColors();
   const uid = useId().replace(/:/g, '');
   const sparkData = useMemo(() => (spark ?? []).slice(-12).map((v, i) => ({ i, v })), [spark]);
@@ -45,6 +50,20 @@ export const KpiTile: React.FC<Props> = ({ tone, icon, label, value, deltaPct, s
               {Math.abs(Math.round(deltaPct))}%
             </span>
           )}
+        </div>
+      )}
+      {!loading && goal && goal.best > 0 && (
+        <div className={styles.goal} title={`Лучший месяц — ${formatPrice(goal.best)}`}>
+          {/* Вниз, а не к ближайшему: 100% — только когда рекорд достигнут */}
+          <NeonRing value={goal.progress} tone={tone}>{Math.floor(goal.progress * 100)}%</NeonRing>
+          <div className={styles.goalText}>
+            {goal.isRecord ? <b>Новый рекорд месяца!</b> : (
+              <>
+                <span>До рекорда месяца</span>
+                <b>{formatPrice(goal.best - goal.current)}</b>
+              </>
+            )}
+          </div>
         </div>
       )}
       {sparkData.length > 1 && (

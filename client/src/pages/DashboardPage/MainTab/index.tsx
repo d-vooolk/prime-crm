@@ -7,11 +7,10 @@ import { MonthlyRecordCountItem, MonthlyRevenueItem } from '@/api/accounting.api
 import { formatPrice } from '@/utils/formatters';
 import { useDashboardData, useWarrantySummary } from '../hooks';
 import { AvgCheckItem, buildAvgCheckData, formatThousands, overallAvgCheck } from '../utils';
-import { growthStreak, monthGoal, MonthPoint, workshopLevel } from '../gamification';
+import { monthGoal, MonthPoint } from '../gamification';
 import { ChartTooltip } from '../ChartTooltip';
 import { MonthlyLineChart } from '../MonthlyLineChart';
 import { KpiTile } from '../KpiTile';
-import { GamePanel } from '../GamePanel';
 import { TopServicesDonut } from '../TopServicesDonut';
 import styles from './MainTab.module.scss';
 
@@ -49,7 +48,7 @@ const Panel: React.FC<PanelProps> = ({ kicker, title, className, children }) => 
 const toPoints = <T extends { year: number; month: number }>(items: T[], value: (item: T) => number): MonthPoint[] =>
   items.map(i => ({ year: i.year, month: i.month, value: value(i) }));
 
-/** Вкладка «Основные показатели»: игровая панель, плитки за период, неоновые графики и топ услуг */
+/** Вкладка «Основные показатели»: плитки за период, неоновые графики и топ услуг */
 export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
   const screens = useBreakpoint();
   const [period, setPeriod] = useState<Period>('month');
@@ -60,26 +59,14 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
   const avgCheckData = useMemo(() => buildAvgCheckData(monthlyRevenue, monthlyRecordCount), [monthlyRevenue, monthlyRecordCount]);
   const overallAvg = useMemo(() => overallAvgCheck(avgCheckData), [avgCheckData]);
 
-  // ─── Геймификация ─────────────────────────────────
-  const game = useMemo(() => {
+  // Текущий месяц против прошлого и рекордного
+  const goals = useMemo(() => {
     const now = dayjs();
     const year = now.year();
     const month = now.month() + 1;
-    const isPast = (p: MonthPoint) => p.year < year || (p.year === year && p.month < month);
-
-    const recordPoints = toPoints<MonthlyRecordCountItem>(monthlyRecordCount, i => i.count);
-    const revenuePoints = toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount);
-    const recordsGoal = monthGoal(recordPoints, year, month);
-    const revenueGoal = canSeeRevenue ? monthGoal(revenuePoints, year, month) : null;
-    const streakSource = canSeeRevenue ? revenuePoints : recordPoints;
-    const streak = growthStreak(streakSource.filter(isPast).map(p => p.value));
-    const totalRecords = recordPoints.reduce((s, p) => s + p.value, 0);
-
     return {
-      level: workshopLevel(totalRecords),
-      recordsGoal,
-      revenueGoal,
-      streak,
+      records: monthGoal(toPoints<MonthlyRecordCountItem>(monthlyRecordCount, i => i.count), year, month),
+      revenue: canSeeRevenue ? monthGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
     };
   }, [monthlyRecordCount, monthlyRevenue, canSeeRevenue]);
 
@@ -112,21 +99,13 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
         />
       )}
 
-      <GamePanel
-        level={game.level}
-        goal={game.revenueGoal ?? game.recordsGoal}
-        goalKind={game.revenueGoal ? 'revenue' : 'records'}
-        streak={game.streak}
-        loading={loading && monthlyRecordCount.length === 0}
-      />
-
       <div className={canSeeAvgCard ? styles.tiles5 : styles.tiles4}>
         <KpiTile
           tone="cyan"
           icon={<CheckCircleOutlined />}
           label="Закрытых сделок"
           value={summary?.closedCount ?? 0}
-          deltaPct={monthDelta(game.recordsGoal)}
+          deltaPct={monthDelta(goals.records)}
           spark={monthlyRecordCount.map(m => m.count)}
           loading={loading}
         />
@@ -135,7 +114,8 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
           icon={<DollarOutlined />}
           label="Выручка"
           value={formatPrice(summary?.totalRevenue ?? 0)}
-          deltaPct={monthDelta(game.revenueGoal)}
+          deltaPct={monthDelta(goals.revenue)}
+          goal={goals.revenue}
           spark={canSeeRevenue ? monthlyRevenue.map(m => m.amount) : undefined}
           loading={loading}
         />

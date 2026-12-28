@@ -77,6 +77,20 @@ export interface SalaryFund {
   accrued: number;
   paid: number;
   remaining: number;
+  /** По сотрудникам: кому выдать больше — сверху; суммы строк равны итогам */
+  employees: SalaryFundRow[];
+}
+
+export interface SalaryFundRow {
+  name: string;
+  /** Процент с работ */
+  work: number;
+  baseSalary: number;
+  bonus: number;
+  fine: number;
+  accrued: number;
+  paid: number;
+  remaining: number;
 }
 
 export const accountingApi = {

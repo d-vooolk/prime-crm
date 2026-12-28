@@ -1,48 +1,10 @@
-/**
- * Геймификация дашборда: уровень мастерской по числу записей, цель месяца (рекорд),
- * серия роста и достижения. Всё считается из помесячных рядов — отдельно на сервере не хранится.
- */
+/** Показатели месяца для плиток дашборда: рекорд и изменение к прошлому месяцу — из помесячных рядов */
 
 export interface MonthPoint {
   year: number;
   /** 1–12 */
   month: number;
   value: number;
-}
-
-// ─── Уровень мастерской ─────────────────────────────
-
-export interface LevelInfo {
-  level: number;
-  title: string;
-  /** Записей набрано на текущем уровне */
-  earned: number;
-  /** Сколько нужно записей с начала уровня до следующего */
-  needed: number;
-  /** 0..1 — заполненность шкалы до следующего уровня */
-  progress: number;
-}
-
-/** Порог уровня n: 25·n·(n−1) записей → 1: 0, 2: 50, 3: 150, 4: 300, 5: 500, 10: 2250 */
-export const levelThreshold = (level: number) => 25 * level * (level - 1);
-
-const LEVEL_TITLES: { from: number; title: string }[] = [
-  { from: 1, title: 'Старт' },
-  { from: 3, title: 'Разгон' },
-  { from: 5, title: 'Профи' },
-  { from: 8, title: 'Эксперт' },
-  { from: 11, title: 'Легенда' },
-];
-
-export function workshopLevel(totalRecords: number): LevelInfo {
-  const total = Math.max(0, Math.floor(totalRecords));
-  let level = 1;
-  while (levelThreshold(level + 1) <= total) level++;
-  const from = levelThreshold(level);
-  const needed = levelThreshold(level + 1) - from;
-  const earned = total - from;
-  const title = [...LEVEL_TITLES].reverse().find(t => level >= t.from)?.title ?? LEVEL_TITLES[0].title;
-  return { level, title, earned, needed, progress: earned / needed };
 }
 
 // ─── Цель месяца ────────────────────────────────────
@@ -87,16 +49,4 @@ export function lastDeltaPct(values: number[]): number | null {
   const prev = values[values.length - 2];
   const last = values[values.length - 1];
   return prev > 0 ? ((last - prev) / prev) * 100 : null;
-}
-
-// ─── Серия роста ────────────────────────────────────
-
-/** Сколько завершённых месяцев подряд (с последнего) значение росло к предыдущему */
-export function growthStreak(completed: number[]): number {
-  let streak = 0;
-  for (let i = completed.length - 1; i > 0; i--) {
-    if (completed[i] > completed[i - 1]) streak++;
-    else break;
-  }
-  return streak;
 }

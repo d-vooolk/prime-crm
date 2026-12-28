@@ -1,25 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { growthStreak, lastDeltaPct, levelThreshold, monthGoal, workshopLevel } from './gamification';
-
-describe('workshopLevel', () => {
-  it('пороги уровней растут', () => {
-    expect([1, 2, 3, 4, 5].map(levelThreshold)).toEqual([0, 50, 150, 300, 500]);
-  });
-
-  it('без записей — первый уровень с пустой шкалой', () => {
-    expect(workshopLevel(0)).toMatchObject({ level: 1, title: 'Старт', earned: 0, needed: 50, progress: 0 });
-  });
-
-  it('на пороге — уже следующий уровень', () => {
-    expect(workshopLevel(150)).toMatchObject({ level: 3, title: 'Разгон', earned: 0, needed: 150 });
-  });
-
-  it('прогресс внутри уровня', () => {
-    const info = workshopLevel(400);
-    expect(info.level).toBe(4);
-    expect(info.progress).toBeCloseTo(0.5);
-  });
-});
+import { lastDeltaPct, monthGoal } from './gamification';
 
 describe('monthGoal', () => {
   const series = [
@@ -47,13 +27,7 @@ describe('monthGoal', () => {
   });
 });
 
-describe('growthStreak и lastDeltaPct', () => {
-  it('считает рост с конца до первого спада', () => {
-    expect(growthStreak([5, 3, 4, 6, 9])).toBe(3);
-    expect(growthStreak([5, 6, 4])).toBe(0);
-    expect(growthStreak([])).toBe(0);
-  });
-
+describe('lastDeltaPct', () => {
   it('изменение последнего значения', () => {
     expect(lastDeltaPct([100, 120])).toBeCloseTo(20);
     expect(lastDeltaPct([0, 120])).toBeNull();

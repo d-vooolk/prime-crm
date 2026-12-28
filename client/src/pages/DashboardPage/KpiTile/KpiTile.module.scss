@@ -128,6 +128,29 @@
   background: var(--color-error-bg);
 }
 
+.goal {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+
+  @include mobile { gap: 8px; }
+}
+
+.goalText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--color-text-secondary);
+
+  b { color: var(--color-text-primary); }
+
+  @include mobile { font-size: 11px; }
+}
+
 .spark {
   margin: auto -18px 0;
   padding-top: 8px;

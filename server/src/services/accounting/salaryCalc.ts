@@ -174,6 +174,33 @@ export function salaryFundTotals(list: { adjustedTotal: number; paidTotal: numbe
   return { accrued: accrued / 100, paid: paid / 100, remaining: remaining / 100 };
 }
 
+/**
+ * Строки зарплатного фонда по сотрудникам: из чего сложилось начисленное, сколько выдано и осталось.
+ * Правила те же, что в salaryFundTotals, — суммы строк равны итогам. Без движений за период — не показываем
+ */
+export function salaryFundRows(list: {
+  servicemanName: string;
+  totalPayment: number;
+  baseSalary: number;
+  adjustments: Array<{ type: 'FINE' | 'BONUS'; amount: number }>;
+  adjustedTotal: number;
+  paidTotal: number;
+}[]) {
+  const sum = (s: (typeof list)[number], type: 'FINE' | 'BONUS') =>
+    Math.round(s.adjustments.filter(a => a.type === type).reduce((t, a) => t + a.amount, 0) * 100) / 100;
+  return list
+    .map(s => ({
+      name: s.servicemanName,
+      work: Math.round(s.totalPayment * 100) / 100,
+      baseSalary: s.baseSalary,
+      bonus: sum(s, 'BONUS'),
+      fine: sum(s, 'FINE'),
+      ...salaryFundTotals([s]),
+    }))
+    .filter(r => r.work || r.baseSalary || r.bonus || r.fine || r.paid)
+    .sort((a, b) => b.remaining - a.remaining || b.accrued - a.accrued || a.name.localeCompare(b.name, 'ru'));
+}
+
 /** Выплата целиком закрывает остаток — расчёт, иначе аванс */
 export const paymentType = (amount: number, remaining: number): 'ADVANCE' | 'FINAL' =>
   amount >= remaining ? 'FINAL' : 'ADVANCE';

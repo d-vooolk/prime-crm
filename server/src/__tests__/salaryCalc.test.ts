@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  salaryPeriod, servicemanShare, effectivePercent, paymentFor, adjustedTotal, paymentType, dealPayments, salaryFundTotals, salaryMonthFor,
+  salaryPeriod, servicemanShare, effectivePercent, paymentFor, adjustedTotal, paymentType, dealPayments, salaryFundRows, salaryFundTotals, salaryMonthFor,
 } from '../services/accounting/salaryCalc';
 import { effectiveSalaryMonth, baseSalaryFor, monthsWithBaseSalary } from '../services/salaryRates';
 
@@ -159,6 +159,37 @@ describe('salaryFundTotals', () => {
       { adjustedTotal: 0.1, paidTotal: 0 },
       { adjustedTotal: 0.2, paidTotal: 0 },
     ]).remaining).toBe(0.3);
+  });
+});
+
+describe('salaryFundRows', () => {
+  const row = (servicemanName: string, over = {}) =>
+    ({ servicemanName, totalPayment: 0, baseSalary: 0, adjustments: [], adjustedTotal: 0, paidTotal: 0, ...over });
+
+  it('раскладывает начисленное, сверху — кому выдать больше; без движений не показывает', () => {
+    const rows = salaryFundRows([
+      row('Иван', { totalPayment: 100, adjustedTotal: 100, paidTotal: 100 }),
+      row('Пётр', {
+        totalPayment: 1000, baseSalary: 500, adjustedTotal: 1530, paidTotal: 30,
+        adjustments: [{ type: 'BONUS', amount: 50 }, { type: 'FINE', amount: 20 }],
+      }),
+      row('Олег'),
+    ]);
+    expect(rows).toEqual([
+      { name: 'Пётр', work: 1000, baseSalary: 500, bonus: 50, fine: 20, accrued: 1530, paid: 30, remaining: 1500 },
+      { name: 'Иван', work: 100, baseSalary: 0, bonus: 0, fine: 0, accrued: 100, paid: 100, remaining: 0 },
+    ]);
+  });
+
+  it('суммы строк равны итогам фонда и при переплате, и при штрафах больше начисленного', () => {
+    const list = [
+      row('Иван', { totalPayment: 300, adjustedTotal: 300, paidTotal: 500 }),
+      row('Пётр', { adjustments: [{ type: 'FINE' as const, amount: 200 }], adjustedTotal: -200 }),
+      row('Олег', { totalPayment: 1000, adjustedTotal: 1000 }),
+    ];
+    const rows = salaryFundRows(list);
+    const total = (key: 'accrued' | 'paid' | 'remaining') => rows.reduce((s, r) => s + r[key], 0);
+    expect({ accrued: total('accrued'), paid: total('paid'), remaining: total('remaining') }).toEqual(salaryFundTotals(list));
   });
 });
 

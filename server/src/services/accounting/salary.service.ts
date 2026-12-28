@@ -7,7 +7,7 @@ import { pushInBackground, pushService } from '../push.service';
 import { currentContext } from '../../utils/requestContext';
 import { nameWithSide, sideForServiceman } from '../../utils/itemSide';
 import {
-  adjustedTotal, itemPercent, paymentFor, paymentType, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
+  adjustedTotal, itemPercent, paymentFor, paymentType, salaryFundRows, salaryFundTotals, salaryMonthFor, salaryPeriod, servicemanShare,
 } from './salaryCalc';
 
 export interface SalaryRecordItem {
@@ -214,13 +214,14 @@ export const salaryService = {
    * Зарплатный фонд текущего расчётного периода: начислено всем сотрудникам на сейчас
    * (работы, оклад, премии и штрафы), сколько уже выдано авансами и расчётами и сколько ещё выдать.
    * Уволенные учитываются, если им что-то начислено или выплачено в периоде. Сотрудники
-   * со снятой галочкой «Учитывать в зарплатном фонде» (справочник сотрудников) — нет
+   * со снятой галочкой «Учитывать в зарплатном фонде» (справочник сотрудников) — нет.
+   * employees — те же суммы по каждому сотруднику
    */
   async getSalaryFund() {
     const { year, month } = effectiveSalaryMonth();
     const servicemen = await prisma.serviceman.findMany({ where: { inSalaryFund: true }, select: { name: true } });
     const all = await Promise.all(servicemen.map(s => salaryService.getSalaryData(s.name, year, month)));
-    return { year, month, ...salaryFundTotals(all) };
+    return { year, month, ...salaryFundTotals(all), employees: salaryFundRows(all) };
   },
 
   async createSalaryPayment(data: {

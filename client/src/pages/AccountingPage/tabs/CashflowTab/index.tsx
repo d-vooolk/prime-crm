@@ -12,6 +12,7 @@ import { usePersons } from '../../hooks/usePersons';
 import { expenseColumns, incomeColumns } from '../../columns/cashColumns';
 import { LoadErrorAlert } from '../../parts/LoadErrorAlert';
 import { ExpenseModal } from '../../modals/ExpenseModal';
+import { SalaryFundModal } from '../../modals/SalaryFundModal';
 import { ManualIncomeModal } from '../../modals/ManualIncomeModal';
 import { CapitalTransferModal } from '../../modals/CapitalTransferModal';
 import shared from '../../shared.module.scss';
@@ -30,6 +31,7 @@ export const CashflowTab: React.FC<Props> = ({ month, onMonthChange, canEditTran
   const { actionColumns, editModal } = useTransactionActions(canEditTransactions);
   const { defaultPerson, managerServicemen } = usePersons();
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [fundOpen, setFundOpen] = useState(false);
   const [manualIncomeOpen, setManualIncomeOpen] = useState(false);
   const [capitalTransferOpen, setCapitalTransferOpen] = useState(false);
   // Приход и расход — по одной таблице на экран, переключателем
@@ -62,8 +64,21 @@ export const CashflowTab: React.FC<Props> = ({ month, onMonthChange, canEditTran
             />
           </Card>
 
-          {/* Сколько ещё выдать сотрудникам за текущий период: начислено минус уже выданное */}
-          <Card size="small" className={shared.balanceCard}>
+          {/* Сколько ещё выдать сотрудникам за текущий период: начислено минус уже выданное. Нажатие — по сотрудникам */}
+          <Card
+            size="small"
+            hoverable
+            role="button"
+            tabIndex={0}
+            aria-label="Зарплатный фонд по сотрудникам"
+            className={shared.balanceCard}
+            onClick={() => setFundOpen(true)}
+            onKeyDown={e => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              setFundOpen(true);
+            }}
+          >
             <Statistic
               title="Зарплатный фонд"
               value={fund?.remaining ?? 0}
@@ -142,6 +157,8 @@ export const CashflowTab: React.FC<Props> = ({ month, onMonthChange, canEditTran
           setCapitalTransferOpen(true);
         }}
       />
+
+      <SalaryFundModal open={fundOpen} fund={fund} loading={fundQuery.isLoading} onClose={() => setFundOpen(false)} />
 
       <ManualIncomeModal open={manualIncomeOpen} onClose={() => setManualIncomeOpen(false)} />
 
