@@ -28,6 +28,7 @@ const PERIOD_OPTIONS: { value: Period; label: string }[] = [
 interface Props {
   canSeeRevenue: boolean;
   canSeeAvgCard: boolean;
+  canSeeMonthGoal: boolean;
 }
 
 interface PanelProps {
@@ -50,7 +51,7 @@ const toPoints = <T extends { year: number; month: number }>(items: T[], value: 
   items.map(i => ({ year: i.year, month: i.month, value: value(i) }));
 
 /** Вкладка «Основные показатели»: плитки за период, неоновые графики и топ услуг */
-export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
+export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard, canSeeMonthGoal }) => {
   const screens = useBreakpoint();
   const [period, setPeriod] = useState<Period>('month');
   const { summary, topServices, monthlyRevenue, monthlyRecordCount, loading, error, reload } = useDashboardData(period);
@@ -68,9 +69,9 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
     return {
       records: monthGoal(toPoints<MonthlyRecordCountItem>(monthlyRecordCount, i => i.count), year, month),
       revenue: canSeeRevenue ? monthGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
-      yearRecord: canSeeRevenue ? yearGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
+      yearRecord: canSeeMonthGoal ? yearGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
     };
-  }, [monthlyRecordCount, monthlyRevenue, canSeeRevenue]);
+  }, [monthlyRecordCount, monthlyRevenue, canSeeRevenue, canSeeMonthGoal]);
 
   // Изменение к прошлому месяцу имеет смысл только для периода «Месяц»
   const monthDelta = (goal: { deltaPct: number | null } | null) => (period === 'month' ? goal?.deltaPct ?? null : null);

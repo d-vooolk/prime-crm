@@ -52,6 +52,25 @@ describe('готовые к выдаче', () => {
   });
 });
 
+describe('со скрытой суммой — самые последние', () => {
+  const rec = (id: string, status: 'ACTIVE' | 'CLOSED' | 'CANCELLED', sumHidden = false, readyAt: string | null = null) =>
+    ({ id, status, sumHidden, readyAt, scheduledAt: '2026-12-22T10:00:00.000Z' });
+  const ready = '2026-12-22T12:00:00.000Z';
+
+  it('в столбце дня — ниже отменённых; у закрытой отметка уже не действует', () => {
+    const list = [
+      rec('скрыта, готова', 'ACTIVE', true, ready), rec('скрыта', 'ACTIVE', true), rec('отменена', 'CANCELLED'),
+      rec('закрыта', 'CLOSED', true), rec('активна', 'ACTIVE'),
+    ];
+    expect(sortDayRecords(list).map(r => r.id)).toEqual(['активна', 'закрыта', 'отменена', 'скрыта', 'скрыта, готова']);
+  });
+
+  it('в незавершённых — под готовыми к выдаче', () => {
+    const list = [rec('скрыта', 'ACTIVE', true), rec('готова', 'ACTIVE', false, ready), rec('активна', 'ACTIVE')];
+    expect(sortIncomplete(list).map(r => r.id)).toEqual(['активна', 'готова', 'скрыта']);
+  });
+});
+
 describe('openSum', () => {
   const rec = (status: 'ACTIVE' | 'CLOSED' | 'CANCELLED', price: number, sumHidden = false) =>
     ({ status, sumHidden, items: [{ price, quantity: 1 }] } as unknown as Record);

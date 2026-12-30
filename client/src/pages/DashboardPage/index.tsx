@@ -1,7 +1,7 @@
 import React from 'react';
 import { Tabs } from 'antd';
 import { useAuthStore } from '@/store/authStore';
-import { canSeeAvgCard, canSeeExpenses, canSeeRevenue, isEmployee } from '@/utils/roles';
+import { canSeeAvgCard, canSeeExpenses, canSeeMonthGoal, canSeeRevenue, isEmployee } from '@/utils/roles';
 import { MainTab } from './MainTab';
 import { EmployeesTab } from './EmployeesTab';
 import { ExpensesTab } from './ExpensesTab';
@@ -37,7 +37,13 @@ export const DashboardPage: React.FC = () => {
           {
             key: 'main',
             label: 'Основные показатели',
-            children: <MainTab canSeeRevenue={canSeeRevenue(user)} canSeeAvgCard={canSeeAvgCard(user)} />,
+            children: (
+              <MainTab
+                canSeeRevenue={canSeeRevenue(user)}
+                canSeeAvgCard={canSeeAvgCard(user)}
+                canSeeMonthGoal={canSeeMonthGoal(user)}
+              />
+            ),
           },
           {
             key: 'employees',

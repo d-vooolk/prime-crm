@@ -7,7 +7,7 @@ import { formatPrice } from '@/utils/formatters';
 import { useAuthStore } from '@/store/authStore';
 import { isEmployee as isEmployeeRole } from '@/utils/roles';
 import styles from './RecordCard.module.scss';
-import { recordStage, STAGE_LABELS } from '@/utils/records';
+import { isSumHidden, recordStage, STAGE_LABELS } from '@/utils/records';
 import { nameWithSide } from '@/utils/itemSide';
 
 interface Props {
@@ -38,7 +38,7 @@ export const RecordCard: React.FC<Props> = ({ record, onClick }) => {
     : 0;
 
   // Сумма не входит в итог столбца — приглушаем и помечаем, чтобы итог не казался ошибкой
-  const sumHidden = status === 'ACTIVE' && !!record.sumHidden;
+  const sumHidden = isSumHidden(record);
 
   const time = dayjs(scheduledAt).format('HH:mm');
   const showPhoto = !!car.generationId && !photoError;

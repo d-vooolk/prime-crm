@@ -65,6 +65,8 @@ export const canSeeClientName = isManagerOrAbove;
 
 // ─── Дашборд ───────────────────────────────────────
 export const canSeeRevenue = isDirectorOrAbove;
+/** «Цель месяца»: выручка месяца против того же месяца прошлого года. Графики выручки — canSeeRevenue */
+export const canSeeMonthGoal = isManagerOrAbove;
 export const canSeeExpenses = isCreatorOrAbove;
 export const canSeeAvgCard = isManagerOrAbove;
 

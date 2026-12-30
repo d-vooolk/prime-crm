@@ -27,21 +27,30 @@ export function recordStage(r: Pick<Record, 'status' | 'readyAt'>): RecordStage 
 
 const STAGE_ORDER: globalThis.Record<RecordStage, number> = { ACTIVE: 0, READY: 1, CLOSED: 2, CANCELLED: 3 };
 
-/** Столбец дня в расписании: активные, готовые к выдаче, закрытые, в самом низу отменённые; внутри — по времени записи */
-export function sortDayRecords<T extends Pick<Record, 'status' | 'scheduledAt' | 'readyAt'>>(records: T[]): T[] {
+type Sortable = Pick<Record, 'status' | 'readyAt' | 'sumHidden'>;
+
+/** «Скрыть сумму» действует, пока запись активна: у закрытой сумма в списке снова обычная */
+export const isSumHidden = (r: Pick<Record, 'status' | 'sumHidden'>) => r.status === 'ACTIVE' && !!r.sumHidden;
+
+/** Со скрытой суммой — ниже всех, даже отменённых; остальные — по статусу */
+const byStage = (a: Sortable, b: Sortable) =>
+  Number(isSumHidden(a)) - Number(isSumHidden(b)) || STAGE_ORDER[recordStage(a)] - STAGE_ORDER[recordStage(b)];
+
+/** Столбец дня в расписании: активные, готовые к выдаче, закрытые, отменённые, в самом низу со скрытой суммой; внутри — по времени записи */
+export function sortDayRecords<T extends Sortable & Pick<Record, 'scheduledAt'>>(records: T[]): T[] {
   return [...records].sort((a, b) =>
-    STAGE_ORDER[recordStage(a)] - STAGE_ORDER[recordStage(b)]
+    byStage(a, b)
     || new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
 }
 
-/** Столбец «Незавершённые»: готовые к выдаче — под активными, внутри — порядок сервера (новые сверху) */
-export function sortIncomplete<T extends Pick<Record, 'status' | 'readyAt'>>(records: T[]): T[] {
-  return [...records].sort((a, b) => STAGE_ORDER[recordStage(a)] - STAGE_ORDER[recordStage(b)]);
+/** Столбец «Незавершённые»: готовые к выдаче — под активными, со скрытой суммой — последними, внутри — порядок сервера (новые сверху) */
+export function sortIncomplete<T extends Sortable>(records: T[]): T[] {
+  return [...records].sort(byStage);
 }
 
 /** Сумма столбца расписания: остаток к оплате по активным записям, кроме тех, у кого включено «Скрыть сумму» */
 export function openSum(records: Pick<Record, 'status' | 'sumHidden' | 'deal' | 'items'>[]): number {
   return records
-    .filter(r => r.status === 'ACTIVE' && !r.sumHidden)
+    .filter(r => r.status === 'ACTIVE' && !isSumHidden(r))
     .reduce((s, r) => s + recordUnpaid(r), 0);
 }
