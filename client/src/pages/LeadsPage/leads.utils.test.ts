@@ -26,10 +26,14 @@ describe('telHref', () => {
 
 describe('leadFormData', () => {
   it('текст заявки — в примечание, источник — из справочника', () => {
-    expect(leadFormData({ message: 'Потеют фары', page: '/fary', source: null, clientSourceId: 'src_site' }))
+    expect(leadFormData({ message: 'Потеют фары', page: '/fary', source: null, clientSourceId: 'src_site', vdfRequestId: null }))
       .toEqual({ clientNotes: 'Заявка с сайта: Потеют фары\nСтраница: /fary', clientSourceId: 'src_site' });
   });
+  it('заявка из магазина — с пометкой VDF и своим источником', () => {
+    expect(leadFormData({ message: 'Товар: Стекло фары', page: null, source: null, clientSourceId: 'src_vdf', vdfRequestId: 7 }))
+      .toEqual({ clientNotes: 'Заявка с VDF.BY на установку:\nТовар: Стекло фары', clientSourceId: 'src_vdf' });
+  });
   it('пустая заявка ничего не подставляет', () => {
-    expect(leadFormData({ message: null, page: null, source: null, clientSourceId: null })).toEqual({ clientNotes: '' });
+    expect(leadFormData({ message: null, page: null, source: null, clientSourceId: null, vdfRequestId: null })).toEqual({ clientNotes: '' });
   });
 });

@@ -15,6 +15,10 @@ const receiveSchema = z.object({
     .transform(list => list.slice(0, SITE_LEAD_MAX_PHOTOS)),
 });
 
+const receiveVdfSchema = receiveSchema.omit({ photos: true, source: true }).extend({
+  requestId: z.number().int().positive(),
+});
+
 const listSchema = z.object({ status: z.enum(['new', 'handled']).default('new') });
 const doneSchema = z.object({ done: z.boolean() });
 const recordSchema = z.object({ recordId: id });
@@ -23,6 +27,12 @@ export const siteLeadsController = {
   /** Сайт присылает заявку из формы (вход по ключу, а не по токену пользователя) */
   async receive(req: Request, res: Response) {
     res.status(201).json({ data: await siteLeadsService.receive(parse(receiveSchema, req.body)) });
+  },
+
+  /** Магазин vdf.by присылает заявку на установку; повтор той же заявки второй не создаёт */
+  async receiveVdf(req: Request, res: Response) {
+    const { requestId, ...lead } = parse(receiveVdfSchema, req.body);
+    res.status(201).json({ data: await siteLeadsService.receive({ ...lead, photos: [], vdfRequestId: requestId }) });
   },
 
   async list(req: Request, res: Response) {

@@ -17,11 +17,13 @@ export function toCrmPhone(raw: string): string {
 /** Ссылка для звонка с телефона */
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
 
-/** Что подставить в окно записи по заявке: текст заявки — в примечание, источник клиента — «Сайт» */
-export function leadFormData(lead: Pick<SiteLead, 'message' | 'page' | 'source' | 'clientSourceId'>): Partial<RecordFormData> {
+/** Что подставить в окно записи по заявке: текст заявки — в примечание, источник клиента — «VDF» или «Сайт» */
+export function leadFormData(lead: Pick<SiteLead, 'message' | 'page' | 'source' | 'clientSourceId' | 'vdfRequestId'>): Partial<RecordFormData> {
   return {
     clientNotes: [
-      lead.message && `Заявка с сайта: ${lead.message}`,
+      lead.message && (lead.vdfRequestId === null
+        ? `Заявка с сайта: ${lead.message}`
+        : `Заявка с VDF.BY на установку:\n${lead.message}`),
       lead.page && `Страница: ${lead.page}`,
       lead.source && `Откуда: ${lead.source}`,
     ].filter(Boolean).join('\n'),

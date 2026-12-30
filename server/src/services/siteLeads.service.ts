@@ -11,6 +11,16 @@ import { pushService, pushInBackground } from './push.service';
 import { recordMediaService } from './recordMedia.service';
 import { decodePhotoDataUrl, SITE_LEAD_MAX_PHOTOS } from './siteLeads.logic';
 
+/** Источник клиента по названию из справочника: «VDF» или «Сайт». Скрытый в настройках не подставляется */
+async function activeSourceId(names: string[]) {
+  const source = await prisma.clientSource.findFirst({
+    where: { isActive: true, OR: names.map(name => ({ name: { contains: name, mode: 'insensitive' as const } })) },
+    orderBy: { sortOrder: 'asc' },
+    select: { id: true },
+  });
+  return source?.id ?? null;
+}
+
 type LeadRow = Awaited<ReturnType<typeof prisma.siteLead.findMany>>[number];
 
 const randomName = (prefix: string, ext: string) => `${prefix}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
@@ -36,12 +46,18 @@ async function savePhotos(dataUrls: string[]) {
   return saved;
 }
 
-/** Заявки с сайта prime-auto.by: приём по ключу, список для менеджеров, «Выполнено» и «Записать» */
+/** Заявки с сайта prime-auto.by и из магазина vdf.by: приём по ключу, список для менеджеров, «Выполнено» и «Записать» */
 export const siteLeadsService = {
-  async receive(data: { name: string; phone: string; message?: string; page?: string; source?: string; photos: string[] }) {
+  async receive(data: { name: string; phone: string; message?: string; page?: string; source?: string; photos: string[]; vdfRequestId?: number }) {
+    const { vdfRequestId } = data;
     const photos = await savePhotos(data.photos);
+    const existing = vdfRequestId === undefined
+      ? null
+      : await prisma.siteLead.findUnique({ where: { vdfRequestId }, select: { id: true } });
+    if (existing) return existing;
     const lead = await prisma.siteLead.create({
       data: {
+        vdfRequestId: vdfRequestId ?? null,
         name: data.name,
         phone: data.phone,
         message: data.message ?? null,
@@ -52,7 +68,7 @@ export const siteLeadsService = {
     });
     const text = data.message ? ` — ${data.message.slice(0, 120)}` : '';
     pushInBackground(() => pushService.sendToRole(ROLES.MANAGER, {
-      title: 'Заявка с сайта',
+      title: vdfRequestId === undefined ? 'Заявка с сайта' : 'VDF: заявка на установку',
       body: `${data.name}, ${data.phone}${text}`,
       url: '/leads',
       tag: `site-lead-${lead.id}`,
@@ -67,13 +83,11 @@ export const siteLeadsService = {
       orderBy: status === 'new' ? { createdAt: 'desc' } : { handledAt: 'desc' },
       take: status === 'new' ? undefined : 100,
     });
-    // Источник клиента для записи по заявке — «Сайт» из справочника
-    const source = await prisma.clientSource.findFirst({
-      where: { isActive: true, name: { contains: 'сайт', mode: 'insensitive' } },
-      orderBy: { sortOrder: 'asc' },
-      select: { id: true },
-    });
-    return leads.map(lead => ({ ...withUrls(lead), clientSourceId: source?.id ?? null }));
+    const [siteSourceId, vdfSourceId] = await Promise.all([activeSourceId(['сайт']), activeSourceId(['vdf', 'вдф'])]);
+    return leads.map(lead => ({
+      ...withUrls(lead),
+      clientSourceId: lead.vdfRequestId === null ? siteSourceId : vdfSourceId,
+    }));
   },
 
   async newCount() {

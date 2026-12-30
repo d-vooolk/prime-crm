@@ -132,7 +132,8 @@ enum RecordMediaType {
 
 // Фото и видео нюансов авто в записи. Хранятся год (expiresAt), потом файл и строка
 // удаляются фоновой очисткой (services/recordMedia.service.ts)
-// Заявка с сайта prime-auto.by (форма «Оставить заявку»), приходит по ключу SITE_LEADS_KEY
+// Заявка с сайта prime-auto.by (форма «Оставить заявку»), приходит по ключу SITE_LEADS_KEY,
+// или заявка на установку из магазина vdf.by (VDF_INTEGRATION_KEY)
 model SiteLead {
   id            String         @id @default(cuid())
   name          String
@@ -141,6 +142,8 @@ model SiteLead {
   // Страница сайта, с которой отправили, и откуда человек пришёл на сайт
   page          String?
   source        String?
+  // Номер заявки в магазине vdf.by; пусто — заявка с prime-auto.by
+  vdfRequestId  Int?           @unique
   // Фото фары — имена файлов в UPLOADS_DIR/site-leads; при записи копируются в фото записи
   photos        String[]
   status        SiteLeadStatus @default(NEW)

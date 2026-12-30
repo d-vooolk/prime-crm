@@ -51,6 +51,8 @@ const vdfKey = requireIntegrationKey(() => env.vdfIntegrationKey);
 router.post('/vdf/orders', vdfKey, hiddenInLiteMode, vdfOrdersController.receive);
 // Оплаченные и отменённые заказы — для бухгалтерии магазина
 router.get('/vdf/states', vdfKey, hiddenInLiteMode, vdfOrdersController.states);
+// Заявки на установку — в раздел «Заявки» с пометкой VDF
+router.post('/vdf/leads', vdfKey, hiddenInLiteMode, siteLeadsController.receiveVdf);
 // Валюта, полученная магазином по долгу, — в капитал (в облегчённом режиме капитала нет)
 router.post('/vdf/capital', vdfKey, hiddenInLiteMode, vdfCapitalController.receive);
 router.delete('/vdf/capital/:ref', vdfKey, hiddenInLiteMode, vdfCapitalController.revoke);

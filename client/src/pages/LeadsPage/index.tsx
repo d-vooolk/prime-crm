@@ -20,7 +20,7 @@ import styles from './LeadsPage.module.scss';
 type Tab = 'new' | 'handled';
 
 /**
- * Заявки из формы сайта prime-auto.by (менеджер и выше). «Выполнено» — заявка обработана
+ * Заявки из формы сайта prime-auto.by и на установку из магазина vdf.by (менеджер и выше). «Выполнено» — заявка обработана
  * без записи; «Записать» — окно новой записи с именем и телефоном, фото заявки уходят в запись
  */
 export const LeadsPage: React.FC = () => {
@@ -93,7 +93,14 @@ export const LeadsPage: React.FC = () => {
       ) : (
         <div className={styles.list}>
           {leads.map(lead => (
-            <article key={lead.id} className={cn(styles.card, { [styles.cardNew]: lead.status === 'NEW' })}>
+            <article key={lead.id} className={cn(styles.card, { [styles.cardNew]: lead.status === 'NEW', [styles.cardVdf]: lead.vdfRequestId !== null })}>
+              {lead.vdfRequestId !== null && (
+                <div className={styles.vdfMark}>
+                  <span className={styles.vdfName}>VDF</span>
+                  <span>Заявка на установку из магазина</span>
+                </div>
+              )}
+
               <div className={styles.cardTop}>
                 <span className={styles.name}>{lead.name}</span>
                 <span className={styles.muted}>{formatDateTime(lead.createdAt)}</span>
