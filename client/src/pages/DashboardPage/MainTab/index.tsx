@@ -7,11 +7,12 @@ import { MonthlyRecordCountItem, MonthlyRevenueItem } from '@/api/accounting.api
 import { formatPrice } from '@/utils/formatters';
 import { useDashboardData, useWarrantySummary } from '../hooks';
 import { AvgCheckItem, buildAvgCheckData, formatThousands, overallAvgCheck } from '../utils';
-import { monthGoal, MonthPoint } from '../gamification';
+import { monthGoal, MonthPoint, yearGoal } from '../gamification';
 import { ChartTooltip } from '../ChartTooltip';
 import { MonthlyLineChart } from '../MonthlyLineChart';
 import { KpiTile } from '../KpiTile';
 import { TopServicesDonut } from '../TopServicesDonut';
+import { YearRecord } from '../YearRecord';
 import styles from './MainTab.module.scss';
 
 const { useBreakpoint } = Grid;
@@ -67,6 +68,7 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
     return {
       records: monthGoal(toPoints<MonthlyRecordCountItem>(monthlyRecordCount, i => i.count), year, month),
       revenue: canSeeRevenue ? monthGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
+      yearRecord: canSeeRevenue ? yearGoal(toPoints<MonthlyRevenueItem>(monthlyRevenue, i => i.amount), year, month) : null,
     };
   }, [monthlyRecordCount, monthlyRevenue, canSeeRevenue]);
 
@@ -81,6 +83,8 @@ export const MainTab: React.FC<Props> = ({ canSeeRevenue, canSeeAvgCard }) => {
 
   return (
     <div className={styles.tabContent}>
+      {goals.yearRecord && <YearRecord goal={goals.yearRecord} />}
+
       <div className={styles.tabHeader}>
         {screens.md ? (
           <Segmented<Period> value={period} onChange={setPeriod} options={PERIOD_OPTIONS} />

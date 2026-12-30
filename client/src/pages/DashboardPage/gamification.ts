@@ -43,6 +43,27 @@ export function monthGoal(series: MonthPoint[], year: number, month: number): Mo
   };
 }
 
+// ─── Рекорд прошлого года ───────────────────────────
+
+export interface YearGoal {
+  year: number;
+  month: number;
+  current: number;
+  /** С чем сравниваем: тот же месяц прошлого года, а без данных за него — прошлый месяц */
+  kind: 'year' | 'month';
+  target: MonthPoint;
+}
+
+/** Каждый месяц бьём результат прошлого года: декабрь против декабря. null — сравнивать не с чем */
+export function yearGoal(series: MonthPoint[], year: number, month: number): YearGoal | null {
+  const current = series.find(p => isSameMonth(p, year, month))?.value ?? 0;
+  const filled = (y: number, m: number) => series.find(p => isSameMonth(p, y, m) && p.value > 0);
+  const lastYear = filled(year - 1, month);
+  if (lastYear) return { year, month, current, kind: 'year', target: lastYear };
+  const previous = month === 1 ? filled(year - 1, 12) : filled(year, month - 1);
+  return previous ? { year, month, current, kind: 'month', target: previous } : null;
+}
+
 /** Изменение последнего значения к предыдущему, % (null — не с чем сравнивать) */
 export function lastDeltaPct(values: number[]): number | null {
   if (values.length < 2) return null;

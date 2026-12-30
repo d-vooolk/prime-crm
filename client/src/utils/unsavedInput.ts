@@ -33,6 +33,23 @@ export function hasUnsavedInput(container: Element): boolean {
   return false;
 }
 
+/** Окна и формы с кнопкой «Сохранить»: выбор из списка и переключатели в них — тоже ввод */
+const FORMS = '.ant-modal, .ant-drawer, [data-unsaved-guard], form';
+
+/** Переключатель, список, дата: прямо на странице это фильтр, терять в нём нечего */
+const isChoice = (el: Element) => !!el.closest('.ant-select, .ant-picker')
+  || (el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox'));
+
+/** Потеряется ли введённое, если перезапустить приложение. Выбранные фильтры страницы не считаются */
+export function hasUnsavedWork(): boolean {
+  if (document.querySelector(`.${UNSAVED_CLASS}`)) return true;
+  for (const [el, value] of initial) {
+    if (!el.isConnected) initial.delete(el);
+    else if (valueOf(el) !== value && (!isChoice(el) || el.closest(FORMS))) return true;
+  }
+  return false;
+}
+
 /** Сохранили — то, что сейчас в полях, больше не потеряется */
 export function markInputSaved(): void {
   for (const el of initial.keys()) {

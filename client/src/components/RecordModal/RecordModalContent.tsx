@@ -3,7 +3,9 @@ import { Form } from 'antd';
 import { RecordOrigin } from '@/api/records.api';
 import { useServicemen } from '@/hooks/useReferenceData';
 import { useNotify } from '@/hooks/useNotify';
+import { useAuthStore } from '@/store/authStore';
 import { Record as CrmRecord } from '@/types';
+import { hasStaffAndCash } from '@/utils/roles';
 import { UNSAVED_CLASS } from '@/utils/unsavedInput';
 import { DEFAULT_WARRANTY } from '@/utils/print/warranty';
 import { ActTemplateModal } from '../RecordDetailModal/ActTemplateModal';
@@ -11,6 +13,7 @@ import { useRecordPrint, type DocumentKind } from '../RecordDetailModal/useRecor
 import { RecordFormData } from './types';
 import { errorNames, formErrors, FormErrors, isRescheduled, recordToFormData } from './recordForm';
 import { useRecordForm } from './useRecordForm';
+import { useWarrantyOwner } from './useWarrantyOwner';
 import { saveRecord } from './saveRecord';
 import { ClientBlock } from './parts/ClientBlock';
 import { CarBlock } from './parts/CarBlock';
@@ -40,7 +43,7 @@ export const RecordModalContent: React.FC<Props> = ({
   initial, editRecord, origin, isMobile, onSaved, onSavedInPlace, onCancel,
 }) => {
   const notify = useNotify();
-  const { data, cars, dirty, change, applyDefaults, selectClient, resetClient, reset } = useRecordForm(initial, editRecord);
+  const { data, cars, dirty, change, update, applyDefaults, selectClient, resetClient, reset } = useRecordForm(initial, editRecord);
   // Новая запись после сохранения остаётся в окне: дальше её правим, а не создаём вторую
   const [record, setRecord] = useState(editRecord);
   const [notifyReschedule, setNotifyReschedule] = useState(true);
@@ -69,6 +72,10 @@ export const RecordModalContent: React.FC<Props> = ({
   useEffect(() => {
     if (data.isLegalEntity && !data.legalWarranty) applyDefaults({ legalWarranty: DEFAULT_WARRANTY });
   }, [data.isLegalEntity]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // В облегчённом режиме (после тревожной кнопки) сотрудников нет
+  const withStaff = hasStaffAndCash(useAuthStore(s => s.user));
+  useWarrantyOwner(data, update, !record && withStaff);
 
   // ─── Сохранение и печать ──────────────────────────
 

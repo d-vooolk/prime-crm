@@ -7,9 +7,17 @@ import type { AxiosAdapter, GenericAbortSignal } from 'axios';
  */
 export function createRestartable(send: AxiosAdapter) {
   const pending = new Set<() => void>();
+  let saving = 0;
 
   const adapter: AxiosAdapter = async (config) => {
-    if ((config.method ?? 'get').toLowerCase() !== 'get') return send(config);
+    if ((config.method ?? 'get').toLowerCase() !== 'get') {
+      saving++;
+      try {
+        return await send(config);
+      } finally {
+        saving--;
+      }
+    }
     const outer = config.signal as GenericAbortSignal | undefined;
     for (;;) {
       const attempt = new AbortController();
@@ -36,5 +44,7 @@ export function createRestartable(send: AxiosAdapter) {
     /** Оборвать всё, что в пути, и отправить заново */
     restartAll: () => [...pending].forEach(restart => restart()),
     pendingCount: () => pending.size,
+    /** Сохранение или загрузка файла ещё в пути */
+    isSaving: () => saving > 0,
   };
 }

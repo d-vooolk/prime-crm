@@ -1,0 +1,109 @@
+@use '@/styles/variables' as *;
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 20px 24px;
+  border-radius: var(--border-radius-lg);
+  background:
+    radial-gradient(420px 220px at 90px 50%, rgba(162, 219, 0, calc(var(--chart-glow-opacity) * 0.12)), transparent 70%),
+    var(--color-surface);
+  border: 1px solid var(--color-border);
+
+  @include mobile {
+    gap: 16px;
+    padding: 16px 14px;
+  }
+}
+
+.ring {
+  flex: none;
+
+  // Кольцо здесь крупнее, чем в плитках
+  > div {
+    width: 148px;
+    height: 148px;
+
+    @include mobile {
+      width: 104px;
+      height: 104px;
+    }
+  }
+}
+
+.percent {
+  font-size: 30px;
+
+  @include mobile { font-size: 21px; }
+}
+
+.info {
+  flex: 1;
+  min-width: 0;
+}
+
+.kicker {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.title {
+  margin: 2px 0 14px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+
+  @include mobile {
+    margin-bottom: 8px;
+    font-size: 16px;
+  }
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0;
+
+  dt {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+
+    &::first-letter { text-transform: uppercase; }
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-primary);
+  }
+
+  // Телефон: подпись слева, сумма справа
+  @include mobile {
+    flex-direction: column;
+    gap: 4px;
+
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0 8px;
+    }
+
+    dt { font-size: 11px; }
+    dd { font-size: 14px; }
+  }
+
+  .current { color: var(--color-accent); }
+}

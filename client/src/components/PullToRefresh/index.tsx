@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import cn from 'classnames';
 import { ReloadOutlined } from '@ant-design/icons';
+import { pageRequests } from '@/api/http';
 import { refreshPage } from '@/utils/pullRefresh';
 import { pullIntent, pullOffset, TRIGGER_PULL } from '@/utils/pullRefresh.logic';
-import { hasUnsavedInput } from '@/utils/unsavedInput';
+import { hasUnsavedWork } from '@/utils/unsavedInput';
 import styles from './PullToRefresh.module.scss';
 
 interface Props {
@@ -23,8 +24,8 @@ function atTop(target: Element, container: Element): boolean {
 }
 
 /**
- * Потянули страницу вниз — выезжает спиннер, и она обновляется (utils/pullRefresh). Потянули ещё раз,
- * пока спиннер крутится, — приложение перезапускается целиком, если нет несохранённого ввода
+ * Потянули страницу вниз — приложение перезапускается целиком. Есть несохранённый ввод или сохранение
+ * ещё в пути — вместо этого обновляются только данные страницы (utils/pullRefresh), чтобы ничего не потерять
  */
 export const PullToRefresh: React.FC<Props> = ({ containerRef }) => {
   const indicatorRef = useRef<HTMLDivElement>(null);
@@ -54,10 +55,14 @@ export const PullToRefresh: React.FC<Props> = ({ containerRef }) => {
     };
 
     const refresh = async () => {
-      if (refreshingRef.current) {
-        if (!hasUnsavedInput(document.body)) window.location.reload();
+      const unsaved = hasUnsavedWork();
+      // Второй жест, пока крутится спиннер, перезапускает и при зависшем сохранении: иначе из него не выйти
+      if (!unsaved && (refreshingRef.current || !pageRequests.isSaving())) {
+        setRefreshing(true);
+        window.location.reload();
         return;
       }
+      if (refreshingRef.current) return;
       refreshingRef.current = true;
       setRefreshing(true);
       try {

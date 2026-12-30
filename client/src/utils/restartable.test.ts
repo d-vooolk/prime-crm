@@ -42,6 +42,13 @@ describe('createRestartable', () => {
     expect(r.pendingCount()).toBe(0);
     r.restartAll();
     expect(send).toHaveBeenCalledTimes(1);
+    expect(r.isSaving()).toBe(true);
+  });
+
+  it('сохранение закончилось, в том числе ошибкой, — больше не в пути', async () => {
+    const r = createRestartable(() => Promise.reject(new Error('500')));
+    await expect(r.adapter(config({ method: 'post' }))).rejects.toThrow('500');
+    expect(r.isSaving()).toBe(false);
   });
 
   it('обычная ошибка доходит до страницы', async () => {

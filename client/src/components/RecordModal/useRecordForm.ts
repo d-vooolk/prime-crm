@@ -95,5 +95,5 @@ export function useRecordForm(initial: RecordFormData, editRecord?: CrmRecord) {
   }, []);
 
   const dirty = JSON.stringify(data) !== JSON.stringify(baseline);
-  return { data, cars, dirty, change, applyDefaults, selectClient, resetClient, reset };
+  return { data, cars, dirty, change, update: setData, applyDefaults, selectClient, resetClient, reset };
 }
